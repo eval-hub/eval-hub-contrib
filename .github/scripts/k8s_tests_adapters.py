@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 # The adapters the k8s-tests harness has an end-to-end section for, and how to reach it:
 # `section` is the value for `k8s-tests test --section`, and `image_flag` is the setting
@@ -62,24 +63,32 @@ def refusal() -> str | None:
 
 
 def changed_adapter_dirs(base_ref: str) -> list[str]:
-    """The adapter directories this branch changes.
+    """The adapter directories this branch changes, deletions included.
 
-    Deletions are excluded: removing an adapter is not a reason to run its benchmark.
+    A deleted file still means the adapter changed - dropping `main.py` has to run the
+    checks - so only an adapter whose directory is gone is skipped, because there is no
+    image left to build.
     """
     diff = subprocess.run(
-        ["git", "diff", "--name-only", "--diff-filter=d", f"origin/{base_ref}...HEAD"],
+        ["git", "diff", "--name-only", f"origin/{base_ref}...HEAD"],
         capture_output=True,
         text=True,
         check=True,
     )
     names: set[str] = set()
+    gone: set[str] = set()
     for path in diff.stdout.splitlines():
         parts = path.split("/")
         if len(parts) >= 3 and parts[0] == "adapters":
             if not SAFE_NAME.match(parts[1]):
                 print(f"::warning::Skipping suspicious adapter dir name: {parts[1]!r}")
                 continue
-            names.add(parts[1])
+            if (Path("adapters") / parts[1]).is_dir():
+                names.add(parts[1])
+            else:
+                gone.add(parts[1])
+    for name in sorted(gone):
+        print(f"adapters/{name}: gone from this branch, so there is no image to build and no check to run.")
     return sorted(names)
 
 
