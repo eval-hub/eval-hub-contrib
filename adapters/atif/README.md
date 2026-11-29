@@ -374,3 +374,5 @@ MLflow upload/download and tenant tests, disconnected sidecar tests, report UX,
 server/SDK input/provenance agreement, and release/dependency promotion remain
 separate acceptance gates. Do not mark the full strategy delivered based solely
 on these mocked tests.
+
+<!-- Temporary: touches the ATIF adapter so the k8s-tests workflow runs. Reverted before merge. -->
