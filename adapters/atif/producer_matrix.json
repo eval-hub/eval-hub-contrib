@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "about": "Producer x difference-class coverage for the ATIF adapter. Every row names the test that covers it; tests/test_producer_matrix.py fails when a row stops resolving or a pair goes missing.",
+  "difference_classes": {
+    "joining_and_naming": "Which file belongs to which task and rollout, and what the producer's own identities are called.",
+    "provenance": "Whether the bytes the adapter scored are the bytes the producer declared.",
+    "field_handling": "Producer metadata, declared root fields and step extras surviving without becoming scores."
+  },
+  "dispositions": {
+    "validated": "A producer-derived fixture exercises this pair end to end.",
+    "mechanism": "The mechanism is exercised by a synthetic case that is independent of which producer wrote the file; no producer-derived fixture is needed for it.",
+    "unvalidated": "No fixture exists and no coverage is claimed. Requires a reason and the date the gap was recorded."
+  },
+  "rows": [
+    {
+      "producer": "Harbor",
+      "difference_class": "joining_and_naming",
+      "disposition": "validated",
+      "test_id": "tests/test_review_regressions.py::test_real_harbor_task_history_and_id",
+      "fixture": "harbor-timeout.trajectory.json (ATIF-v1.6, Harbor 9a2e3b13)"
+    },
+    {
+      "producer": "Harbor",
+      "difference_class": "provenance",
+      "disposition": "mechanism",
+      "test_id": "tests/test_review_regressions.py::test_a_withheld_entry_makes_the_run_incomplete",
+      "fixture": "synthetic manifest entry with a wrong digest"
+    },
+    {
+      "producer": "Harbor",
+      "difference_class": "field_handling",
+      "disposition": "mechanism",
+      "test_id": "tests/test_review_regressions.py::test_projection_omits_media_and_producer_extras",
+      "fixture": "synthetic trajectory with media and producer extras"
+    },
+    {
+      "producer": "NeMo Gym",
+      "difference_class": "joining_and_naming",
+      "disposition": "validated",
+      "test_id": "tests/test_nemo_gym_fixtures.py::test_nemo_gym_fixture_joins_by_manifest",
+      "fixture": "nemo_gym_joining/ (Gym exporter output, two rollouts of one task)"
+    },
+    {
+      "producer": "NeMo Gym",
+      "difference_class": "joining_and_naming",
+      "disposition": "validated",
+      "test_id": "tests/test_nemo_gym_fixtures.py::test_nemo_gym_fixture_keeps_producer_naming",
+      "fixture": "nemo_gym_joining/ (session, agent, model and trajectory identity)"
+    },
+    {
+      "producer": "NeMo Gym",
+      "difference_class": "provenance",
+      "disposition": "validated",
+      "test_id": "tests/test_nemo_gym_fixtures.py::test_nemo_gym_fixture_digest_mismatch_is_withheld",
+      "fixture": "nemo_gym_provenance/ (one-byte edit against the declared digest)"
+    },
+    {
+      "producer": "NeMo Gym",
+      "difference_class": "field_handling",
+      "disposition": "validated",
+      "test_id": "tests/test_nemo_gym_fixtures.py::test_nemo_gym_fixture_field_handling_survives_declared_extra",
+      "fixture": "nemo_gym_field_handling/ (declared root extra, final_metrics without a score)"
+    },
+    {
+      "producer": "Training Hub",
+      "difference_class": "joining_and_naming",
+      "disposition": "unvalidated",
+      "reason": "No ATIF writer exists in the release; RHAISTRAT-2815 is a draft with no assignee and no fixVersion.",
+      "recorded": "2026-11-29"
+    },
+    {
+      "producer": "Training Hub",
+      "difference_class": "provenance",
+      "disposition": "unvalidated",
+      "reason": "No ATIF writer exists in the release; RHAISTRAT-2815 is a draft with no assignee and no fixVersion.",
+      "recorded": "2026-11-29"
+    },
+    {
+      "producer": "Training Hub",
+      "difference_class": "field_handling",
+      "disposition": "unvalidated",
+      "reason": "No ATIF writer exists in the release; RHAISTRAT-2815 is a draft with no assignee and no fixVersion.",
+      "recorded": "2026-11-29"
+    }
+  ]
+}
