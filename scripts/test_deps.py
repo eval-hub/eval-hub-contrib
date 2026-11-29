@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Tests for the lock generator's parsing and rendering.
+
+Run with: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+No network and no uv: everything here is a pure function of its input, so this
+suite is cheap enough to run on every pull request.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import deps  # noqa: E402
+
+
+def make_adapter(tmp: Path, declaration: str) -> deps.Adapter:
+    (tmp / "requirements.txt").write_text(declaration)
+    return deps.Adapter(
+        name="probe",
+        path=tmp,
+        manifest={"channel": "cpu-test", "python": "3.12", "platforms": ["x86_64"]},
+        direct=deps.parse_direct(tmp / "requirements.txt"),
+    )
+
+
+class ParseManifestTest(unittest.TestCase):
+    def test_flat_keys_lists_comments_and_quotes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "aipcc.yaml"
+            path.write_text(
+                "# comment\n"
+                "channel: cpu-torch9-el9  # trailing comment\n"
+                'python: "3.13"\n'
+                "platforms: [x86_64, aarch64]\n"
+                "\n"
+            )
+            manifest = deps.parse_manifest(path)
+        self.assertEqual(manifest["channel"], "cpu-torch9-el9")
+        self.assertEqual(manifest["python"], "3.13")
+        self.assertEqual(manifest["platforms"], ["x86_64", "aarch64"])
+
+
+class ParseDirectTest(unittest.TestCase):
+    def test_extras_ranges_and_comments(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "requirements.txt"
+            path.write_text(
+                "# leading comment\n"
+                "eval-hub-sdk[adapter]~=1.0.6\n"
+                "clear_eval[tool-calls]>=2.0.0  # trailing\n"
+                "pandas>=2.0.0\n"
+                "-c constraints.txt\n"
+                "\n"
+            )
+            direct = deps.parse_direct(path)
+        self.assertEqual(
+            direct,
+            {
+                "eval-hub-sdk": "[adapter]~=1.0.6",
+                "clear-eval": "[tool-calls]>=2.0.0",
+                "pandas": ">=2.0.0",
+            },
+        )
+
+
+class ParseLockTest(unittest.TestCase):
+    LOCK = """\
+pkg-a==1.0 \\
+    --hash=sha256:aaa
+pkg_b==2.0 \\
+    --hash=sha256:bbb \\
+    --hash=sha256:ccc
+    # via
+    #   pkg-a
+other==3.0
+    # via pkg-a
+"""
+
+    def test_hashes_and_via(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "lock.txt"
+            path.write_text(self.LOCK)
+            parsed = deps.parse_lock(path)
+        self.assertEqual(sorted(parsed), ["other", "pkg-a", "pkg-b"])
+        self.assertEqual(parsed["pkg-a"].version, "1.0")
+        self.assertEqual(parsed["pkg-a"].hashes, {"sha256:aaa"})
+        self.assertEqual(parsed["pkg-b"].hashes, {"sha256:bbb", "sha256:ccc"})
+        self.assertEqual(parsed["pkg-b"].via, ["pkg-a"])
+        self.assertEqual(parsed["other"].version, "3.0")
+
+    def test_marker_is_rejected_rather_than_dropped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "lock.txt"
+            path.write_text('colorama==0.4.6 ; sys_platform == "win32"\n')
+            with self.assertRaises(SystemExit) as raised:
+                deps.parse_lock(path)
+        self.assertIn("unsupported resolver output", str(raised.exception))
+
+    def test_direct_url_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "lock.txt"
+            path.write_text("thing @ https://example.invalid/thing.tar.gz\n")
+            with self.assertRaises(SystemExit):
+                deps.parse_lock(path)
+
+
+class RenderTest(unittest.TestCase):
+    def dists(self) -> dict[str, deps.Resolved]:
+        return {
+            "pkg-b": deps.Resolved(
+                version="2.0",
+                hashes={"sha256:" + "b" * 64, "sha256:" + "a" * 64},
+                via=["pkg-a"],
+            ),
+            "pkg-a": deps.Resolved(version="1.0", hashes={"sha256:" + "c" * 64}, via=["-r requirements.txt"]),
+        }
+
+    def test_sorted_and_byte_stable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            first = deps.render(adapter, "channel", self.dists(), deps.PYPI_INDEX, ["x86_64"])
+            second = deps.render(adapter, "channel", self.dists(), deps.PYPI_INDEX, ["x86_64"])
+        self.assertEqual(first, second)
+        self.assertLess(first.index("pkg-a=="), first.index("pkg-b=="))
+        self.assertIn("--index-url https://pypi.org/simple", first)
+        self.assertIn("--generate-hashes", first)
+        self.assertIn("--no-build", first)
+
+    def test_every_rendered_hash_is_a_clean_digest(self) -> None:
+        """A continuation backslash belongs to the line, never to the hash value."""
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            text = deps.render(adapter, "channel", self.dists(), deps.PYPI_INDEX, ["x86_64"])
+        hash_lines = [line for line in text.splitlines() if "--hash=" in line]
+        self.assertEqual(len(hash_lines), 3)
+        for line in hash_lines:
+            value = line.split("--hash=")[1].strip().removesuffix("\\").strip()
+            self.assertRegex(value, r"^sha256:[0-9a-f]{64}$")
+
+    def test_pypi_flavour_has_no_hashes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            text = deps.render(adapter, "pypi", self.dists(), deps.PYPI_INDEX, ["x86_64"])
+        self.assertNotIn("--hash=", text)
+        self.assertNotIn("--no-build", text)
+
+    def test_hashless_distribution_on_the_channel_is_an_error(self) -> None:
+        dists = {"pkg-a": deps.Resolved(version="1.0", via=["-r requirements.txt"])}
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            with self.assertRaises(SystemExit) as raised:
+                deps.render(adapter, "channel", dists, deps.PYPI_INDEX, ["x86_64"])
+        self.assertIn("no published hash", str(raised.exception))
+
+
+class DeclarationDigestTest(unittest.TestCase):
+    def test_a_comment_edit_does_not_change_the_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\npkg-b==2.0\n")
+            before = deps.declaration_digest(adapter)
+            adapter.declaration.write_text("# a new comment\npkg-a>=1.0\n\npkg-b==2.0  # and another\n")
+            after = deps.declaration_digest(adapter)
+        self.assertEqual(before, after)
+
+    def test_a_pin_edit_changes_the_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            before = deps.declaration_digest(adapter)
+            adapter.declaration.write_text("pkg-a>=2.0\n")
+            after = deps.declaration_digest(adapter)
+        self.assertNotEqual(before, after)
+
+
+class PlatformTest(unittest.TestCase):
+    def test_short_name_is_expanded(self) -> None:
+        self.assertEqual(deps.uv_platform("aarch64"), "aarch64-manylinux_2_34")
+
+    def test_explicit_triple_is_kept(self) -> None:
+        self.assertEqual(deps.uv_platform("x86_64-manylinux_2_28"), "x86_64-manylinux_2_28")
+
+
+if __name__ == "__main__":
+    unittest.main()

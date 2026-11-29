@@ -145,7 +145,9 @@ def parse_lock(path: Path) -> dict[str, Resolved]:
     current: tuple[str, Resolved] | None = None
     in_via = False
     for raw in path.read_text().splitlines():
-        line = raw.strip()
+        # uv terminates every line of a multi-line block except the last with a
+        # backslash; it is continuation syntax, not part of the hash.
+        line = raw.strip().removesuffix("\\").strip()
         if not line:
             current, in_via = None, False
             continue
@@ -166,7 +168,7 @@ def parse_lock(path: Path) -> dict[str, Resolved]:
             continue
         match = BLOCK_RE.match(line)
         if match:
-            if ";" in line or " @ " in line:
+            if ";" in line:
                 # Markers and direct URLs are not modelled: fail loudly rather than
                 # silently drop a constraint from the lock.
                 raise SystemExit(f"deps: {path.name}: unsupported resolver output: {line}")
@@ -174,6 +176,11 @@ def parse_lock(path: Path) -> dict[str, Resolved]:
             current = (name, Resolved(version=match.group(2)))
             resolved[name] = current[1]
             in_via = False
+            continue
+        if " @ " in line:
+            # A direct reference (git archive, URL) is not modelled: fail loudly
+            # rather than silently drop a distribution from the lock.
+            raise SystemExit(f"deps: {path.name}: unsupported direct reference: {line}")
     return resolved
 
 

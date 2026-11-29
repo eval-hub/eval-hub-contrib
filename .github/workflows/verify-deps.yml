@@ -53,6 +53,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Generator unit tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
       - name: Locks are current
         run: make deps-verify
 
