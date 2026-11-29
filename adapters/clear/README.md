@@ -150,7 +150,28 @@ podman build -f Containerfile -t quay.io/evalhub/community-ibm-clear:latest .
 
 From repo root: `podman build -f eval-hub-contrib/adapters/clear/Containerfile -t quay.io/evalhub/community-ibm-clear:latest eval-hub-contrib/adapters/clear`
 
-Bump the `clear-eval` version in `requirements.txt` when you adopt a newer IBM CLEAR release. Pin the container image tag in your eval-hub provider definition when you want immutable pulls.
+### Dependency locks
+
+The image installs from a generated lock rather than resolving `requirements.txt` at build time, so one Containerfile builds both tiers:
+
+| Tier | `BASE_IMAGE` | `REQUIREMENTS` | `INSTALL_BUILD_TOOLS` |
+|------|--------------|----------------|------------------------|
+| community (PyPI) | `ubi9/python-312:latest` (default) | `requirements.lock` (default) | `true` (default) |
+| RHOAI (AIPCC channel) | `quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest>` | `requirements.aipcc.lock` | `false` |
+
+```bash
+podman build -f Containerfile \
+  --build-arg BASE_IMAGE=quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest> \
+  --build-arg REQUIREMENTS=requirements.aipcc.lock \
+  --build-arg INSTALL_BUILD_TOOLS=false \
+  -t quay.io/rhoai/odh-eval-hub-ibm-clear-rhel9:latest .
+```
+
+`BASE_IMAGE` and `REQUIREMENTS` are a pair: the channel's wheels link against runtime libraries only the AIPCC base image ships (`numpy`/`scipy` need `libopenblasp.so.0`), so the channel lock installs on a plain UBI base but does not import.
+
+The two locks are resolutions of the same declaration: `requirements.lock` from PyPI, `requirements.aipcc.lock` from the channel named in `aipcc.yaml`, with hashes for all four architectures so it can feed a hermetic multi-arch build. After changing `requirements.txt`, run `make deps ADAPTERS=clear` from the repo root and commit both locks; `make deps-verify` fails if a lock is stale or hand-edited, and `make deps-report` prints the PyPI/channel difference. See [`docs/dependencies.md`](../../docs/dependencies.md).
+
+Bump the `clear-eval` version in `requirements.txt` (and regenerate the locks) when you adopt a newer IBM CLEAR release. Pin the container image tag in your eval-hub provider definition when you want immutable pulls.
 
 ## Judge routing and credentials
 
@@ -190,8 +211,11 @@ Set **`parameters.separate_tools: true`** to enable SPARC mode. In this mode, CL
 | Path | Purpose |
 |------|---------|
 | `main.py` | Adapter implementation and CLI entrypoint |
-| `Containerfile` | OCI image (UBI Python, `EVALHUB_MODE=k8s`) |
-| `requirements.txt` | Python dependencies |
+| `Containerfile` | OCI image (UBI Python or AIPCC base, `EVALHUB_MODE=k8s`); one file, two build arguments |
+| `requirements.txt` | Python dependency declaration — the only dependency file edited by hand |
+| `requirements.lock` | Generated PyPI resolution (community image, tests) |
+| `requirements.aipcc.lock` | Generated AIPCC channel resolution, hashed for four architectures (RHOAI image, prefetch) |
+| `aipcc.yaml` | AIPCC identity: channel, Python, platforms, base image |
 | `meta/job.json` | Example JobSpec (`litellm`, S3 ref, **`model.auth.secret_ref`** placeholder) |
 | `provider.yaml` | Provider + benchmark definition (eval-hub style) |
 | `examples/README.md` | Tutorial index (`examples/docs/*.md`, notebook, benchmark samples) |

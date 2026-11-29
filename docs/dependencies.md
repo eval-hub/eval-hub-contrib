@@ -1,0 +1,133 @@
+# Adapter dependency locks
+
+An adapter declares its Python dependencies **once**, in `requirements.txt`. Every
+file that pins them more precisely is generated from that declaration and a named
+index. This document is the convention; `scripts/deps.py` is the generator.
+
+The reason is the AIPCC split. A community adapter installs from PyPI; the RHOAI
+image of the same adapter installs from a curated AIPCC channel. Those are two
+resolutions of one dependency set, and keeping the second one by hand is how the
+two drift apart.
+
+## The four files
+
+| File | Written by | What it is |
+|---|---|---|
+| `requirements.txt` | a human | the declaration: direct pins and why they are there |
+| `aipcc.yaml` | a human | the adapter's AIPCC identity: channel, Python, architectures, base image |
+| `requirements.lock` | `make deps` | PyPI resolution — community image and tests |
+| `requirements.aipcc.lock` | `make deps` | channel resolution, hashes across every architecture — RHOAI image and Hermeto prefetch |
+| `aipcc-exceptions.txt` | a human, rarely | a deliberate version split between the two tiers, with a reason and an expiry |
+
+An adapter is **converted** once it has `aipcc.yaml`; that file is the opt-in
+marker, so converting one adapter never rewrites another's files.
+
+## Commands
+
+```bash
+make deps                      # regenerate the locks of every converted adapter
+make deps ADAPTERS=clear       # regenerate one adapter
+make deps-verify               # fail if a committed lock is not what the generator writes
+make deps-report               # print the PyPI/channel diff for the converted adapters
+```
+
+`make deps-verify` regenerates into a temporary directory and compares bytes. It
+fails on a hand-edited lock (in either direction) and on a declaration changed
+without regenerating. Editing a comment in `requirements.txt` does not invalidate
+a lock: the banner records a hash of the *pins*, not of the file.
+
+`make deps-report` writes nothing. It prints the direct-pin check and the list of
+resolved transitives that differ between the two indexes — the diff a reviewer
+reads instead of a thousand-line lockfile. CI attaches it to the run.
+
+## What the locks guarantee
+
+- **Direct pins are identical in both locks.** They come from one file, so the
+  generator cannot move them. A difference means either a bug or an entry in
+  `aipcc-exceptions.txt`.
+- **Resolved transitives may differ**, because the channel's ceiling is not
+  PyPI's. That is expected, is reported, and needs no approval.
+- **The channel lock carries hashes for every architecture in `aipcc.yaml`**, so
+  one file feeds a multi-arch Hermeto prefetch. If two architectures resolve
+  different versions of the same distribution, the generator fails rather than
+  emitting a lock that cannot build.
+- **The channel lock is resolved with `--no-build`**: AIPCC publishes wheels, so
+  a resolution that would need an sdist is a finding, not a slow build.
+
+## When the channel cannot serve a pin
+
+Three outcomes, in the order to consider them:
+
+1. **Onboard the distribution into AIPCC.** `make deps` prints the resolver cause
+   and the distribution names. The request goes in
+   `collections/onboarding/cpu-ubi9/requirements/<package>.txt` in the AIPCC
+   repository, and the weekly promotion job moves it into the channel.
+2. **Move the declaration to a version the channel publishes.** This changes what
+   the community image ships too, so it is a deliberate decision: if the moved
+   version changes behaviour, the adapter's own tests say so.
+3. **Ship a version split.** Different versions on the two tiers, recorded as one
+   dated line:
+
+   ```
+   # pin        community  AIPCC    reason                                      expires      ticket
+   lm-eval      0.4.13     0.4.12   channel has no 0.4.13; drops cruxeval_output 2027-01-31   RHAISTRAT-3148
+   ```
+
+A distribution that is **entirely absent** from the channel is a blocker, not an
+exception: a single-index hermetic build cannot install something the channel does
+not publish. `make deps-verify` reports it as `[GAP]` and exits non-zero.
+
+## Building the two tiers
+
+One `Containerfile` builds both, because the differences are two build arguments.
+`adapters/clear/Containerfile` shows the shape:
+
+```bash
+# community image — PyPI
+podman build -f adapters/clear/Containerfile -t quay.io/evalhub/community-ibm-clear:latest adapters/clear
+
+# RHOAI image — AIPCC channel, no build toolchain, Hermeto prefetch from
+# adapters/clear/requirements.aipcc.lock
+podman build -f adapters/clear/Containerfile \
+  --build-arg BASE_IMAGE=quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest> \
+  --build-arg REQUIREMENTS=requirements.aipcc.lock \
+  --build-arg INSTALL_BUILD_TOOLS=false \
+  -t quay.io/rhoai/odh-eval-hub-ibm-clear-rhel9:latest adapters/clear
+```
+
+Both locks are copied into the build context and installed with `--no-deps`: the
+lock is already the complete closure, so the resolver is not allowed to add
+anything. Each lock carries its own `--index-url`; under a hermetic build
+`--no-index` overrides it with the prefetched wheels.
+
+`BASE_IMAGE` and `REQUIREMENTS` are a pair, not independent knobs. The channel's
+wheels link against runtime libraries that only the AIPCC base image ships — with
+CLEAR, `numpy`/`scipy` need `libopenblasp.so.0` — so installing
+`requirements.aipcc.lock` on a plain UBI base succeeds and then fails on
+`import pandas`. Verified: the channel lock installs 192 packages on both bases,
+and only the AIPCC one imports.
+
+## Converting another adapter
+
+1. Add `adapters/<name>/aipcc.yaml` with the channel, Python version, platforms
+   and base image (`adapters/clear/aipcc.yaml` is the template).
+2. Run `make deps ADAPTERS=<name>`. If the channel cannot serve the declaration,
+   follow the three outcomes above before going further.
+3. Switch the `Containerfile` to install from `$(REQUIREMENTS)` instead of
+   `requirements.txt`, with `ARG BASE_IMAGE` / `ARG REQUIREMENTS` and the
+   build-toolchain switch if the PyPI resolution needs one.
+4. Run `make deps-verify` and the adapter's tests; build the community image once
+   to confirm the lock installs.
+5. Commit the three files together. CI (`verify-deps.yml`) keeps them honest from
+   then on.
+
+Converting an adapter does not change what it ships: the lock is the resolution
+the declaration already produced at build time, made explicit and reviewable.
+
+## Prior art
+
+`llama-stack-provider-trustyai-garak` and `llama-stack-provider-ragas` already
+keep one `pyproject.toml` plus one uv-compiled requirement set. They still compile
+a second lock in the downstream repository, and those two have drifted — which is
+why the lock here is generated once, from the upstream declaration, for both
+tiers.
