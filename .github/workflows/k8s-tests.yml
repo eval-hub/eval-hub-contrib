@@ -233,7 +233,10 @@ jobs:
           image="localhost/community-${ADAPTER}:${HEAD_SHA:0:12}"
           uv run k8s-tests --adapters "${ADAPTER}" "--${IMAGE_FLAG}" "${image}" up
           mkdir -p reports
-          uv run k8s-tests test --section "${SECTION}" --pytest-args "--junitxml=reports/junit.xml"
+          # --report, because a section has its own default filename (`adapters-atif`
+          # writes reports/adapters-atif.html). Naming it here keeps the artifact and the
+          # summary's link the same for every adapter the matrix grows to.
+          uv run k8s-tests test --section "${SECTION}" --report reports/report.html --pytest-args "--junitxml=reports/junit.xml"
 
       - name: Collect what the cluster looked like
         if: failure()
