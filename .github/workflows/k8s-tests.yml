@@ -237,11 +237,12 @@ jobs:
 
       - name: Collect what the cluster looked like
         if: failure()
-        working-directory: k8s-tests
-        # The report says which check failed; this says what the cluster was doing.
+        # Not from the harness directory: a clone that never ran leaves no such directory,
+        # and a step whose working directory is missing fails before its shell starts.
+        # The directory is created here so the artifact has the layout the summary names.
         run: |
           set +e
-          mkdir -p reports
+          mkdir -p "${WORKSPACE}/k8s-tests/reports"
           {
             echo "## pods"
             kubectl get pods --all-namespaces -o wide
@@ -254,7 +255,7 @@ jobs:
             echo
             echo "## evalhub instances"
             kubectl get evalhubs --all-namespaces -o yaml
-          } > reports/diagnostics.txt 2>&1 || true
+          } > "${WORKSPACE}/k8s-tests/reports/diagnostics.txt" 2>&1 || true
 
       - name: Upload the reports
         # Always, because a failing run is the one worth opening.
@@ -271,17 +272,28 @@ jobs:
         # one worth reading. The table is rendered from the JUnit report so nothing has
         # to be downloaded to see which checks passed.
         if: always()
-        working-directory: k8s-tests
+        # Likewise not from the harness directory: this step has to report that the
+        # checkout never happened, which it cannot do from inside a directory that does
+        # not exist. Entering it is guarded, and anything that goes wrong here leaves a
+        # sentence rather than failing the run twice.
         run: |
           {
             echo "### k8s-tests: ${ADAPTER}"
             echo
             echo "Section \`${SECTION}\`, adapter image built from [\`${HEAD_SHA:0:12}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${HEAD_SHA})."
             echo
-            echo "Tested [trustyai-service-operator at \`${OPERATOR_SHA}\`](https://github.com/trustyai-explainability/trustyai-service-operator/commit/${OPERATOR_SHA}) and k8s-tests at \`${K8S_TESTS_REF}\`."
+            if [ -n "${OPERATOR_SHA:-}" ]; then
+              echo "Tested [trustyai-service-operator at \`${OPERATOR_SHA}\`](https://github.com/trustyai-explainability/trustyai-service-operator/commit/${OPERATOR_SHA}) and k8s-tests at \`${K8S_TESTS_REF}\`."
+            else
+              echo "The operator clone never completed, so no operator commit was tested; k8s-tests is pinned at \`${K8S_TESTS_REF}\`."
+            fi
             echo
-            uv run k8s-tests summary reports/junit.xml ||
-              echo "_The summary could not be rendered; \`report.html\` in the artifact is the record._"
+            if [ -d "${WORKSPACE}/k8s-tests" ]; then
+              ( cd "${WORKSPACE}/k8s-tests" && uv run k8s-tests summary reports/junit.xml ) ||
+                echo "_The summary could not be rendered; \`report.html\` in the artifact is the record._"
+            else
+              echo "_The harness checkout never ran, so no checks were collected; the step logs above are the record._"
+            fi
             echo
             echo "The self-contained report is \`report.html\` in the \`k8s-tests-${ADAPTER}\` artifact;"
             echo "download it and open it in a browser. A failed run also carries \`diagnostics.txt\`."
