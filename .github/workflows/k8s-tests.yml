@@ -66,7 +66,10 @@ env:
 concurrency:
   # One adapter run per pull request at a time: a superseded push has nothing to say.
   group: k8s-tests-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A label does not supersede the commit under test. Cancelling for one would leave the
+  # pull request with no result at all, because the run it started is then skipped by the
+  # label filter below; only an event that changes the commit may cancel.
+  cancel-in-progress: ${{ github.event.action != 'labeled' }}
 
 jobs:
   detect:
