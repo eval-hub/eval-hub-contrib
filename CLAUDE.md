@@ -70,3 +70,4 @@ Each adapter subclass:
 2. Add `provider.yaml` (see `adapters/mteb/provider.yaml` for an annotated example)
 3. Add build/push/test targets to the root `Makefile`
 4. Add a CI workflow at `.github/workflows/test-<name>.yml`
+5. Once `k8s-tests` has an end-to-end section for the adapter, add one line to `COVERAGE` in `.github/scripts/k8s_tests_adapters.py` so pull requests that change it run that section (see CONTRIBUTING.md)

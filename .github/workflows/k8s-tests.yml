@@ -1,0 +1,285 @@
+name: k8s-tests adapter end-to-end
+
+# Runs the k8s-tests Kind harness against the image a pull request builds, but only for
+# the adapters that pull request changes.
+#
+# Only the adapters in COVERAGE (.github/scripts/k8s_tests_adapters.py) have a section to
+# run; ATIF is the only one today, and the rest are added one adapter at a time as their
+# sections land in k8s-tests. A PR touching adapters/atif/ runs the ATIF section and
+# nothing else; a PR touching an adapter with no section runs nothing and says so on the
+# run page.
+#
+# Scope: this runs in eval-hub/eval-hub-contrib only. A fork, or a midstream or
+# downstream copy, gets a notice instead of a Kind cluster. A pull request from a fork
+# additionally needs a maintainer's `ok-to-test` label, because it builds an image from
+# the contributor's own Containerfile and submits real jobs with it.
+#
+# Each job does the whole stack: clones trustyai-service-operator main (latest upstream,
+# not a pin), builds the module and workload operator images from it, creates a Kind
+# cluster, deploys the operators and EvalHub, builds the changed adapter's image from
+# this checkout with the adapter's own Containerfile, and submits the real benchmark the
+# section covers. The harness is cloned at a pinned commit, so the sections and flags
+# below and the checks that use them cannot drift apart silently.
+#
+# This is the heavier sibling of test-<adapter>.yml: those run the adapter's unit tests
+# with the framework calls monkeypatched, this one is the only place the Containerfile,
+# the provider.yaml runtime block and the job payload meet EvalHub itself.
+#
+# No secrets are involved - every clone is public, images are built locally and nothing
+# is pushed - so this is safe on pull_request (never pull_request_target), including for
+# a fork's contribution, which GitHub gates behind a maintainer's approval.
+
+on:
+  pull_request:
+    # `labeled`, because a pull request from a fork is allowed to run the checks only
+    # once a maintainer applies `ok-to-test`, and that is a label event on a pull
+    # request whose earlier runs were refused.
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'adapters/**'
+      - '.github/workflows/k8s-tests.yml'
+      - '.github/scripts/k8s_tests_adapters.py'
+  workflow_dispatch:
+    inputs:
+      adapter:
+        description: 'Adapter with a k8s-tests section to run (see COVERAGE in .github/scripts/k8s_tests_adapters.py).'
+        required: true
+        type: string
+      operator_ref:
+        description: 'trustyai-service-operator branch, tag or commit to test; empty uses main.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # The k8s-tests commit this workflow runs. Bump it deliberately: the harness's
+  # section names and image flags are what the matrix below spells out.
+  K8S_TESTS_REF: 9d762fcb6d834e3e4a25c2080a0a1fbcf6941daf
+  K8S_TESTS_URL: https://github.com/trustyai-explainability/k8s-tests.git
+  OPERATOR_URL: https://github.com/trustyai-explainability/trustyai-service-operator.git
+  # The commit under test, for the image tag and the run page: a pull_request event's
+  # GITHUB_SHA is the merge commit, which names nothing anyone can go and read.
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+concurrency:
+  # One adapter run per pull request at a time: a superseded push has nothing to say.
+  group: k8s-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: Which adapters changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A label that is not the gate would only re-run a decision that cannot have
+    # changed. Every other event runs, and the gate itself is decided in the step
+    # below, where a refusal can still say so on the run page.
+    #
+    # The repository scope is a job condition and not only a step's decision: a fork, or
+    # a midstream or downstream copy, runs no job at all rather than spending a runner
+    # minute to be told these checks are not for it. The script repeats the check, so the
+    # policy is one testable piece either way.
+    if: >-
+      github.repository == 'eval-hub/eval-hub-contrib' &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ok-to-test')
+    outputs:
+      matrix: ${{ steps.adapters.outputs.matrix }}
+      count: ${{ steps.adapters.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The branch's own history, because the changed adapter directories are read
+          # from a diff against the merge base with the base branch.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Map the changed adapters to k8s-tests sections
+        id: adapters
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          ADAPTER: ${{ inputs.adapter }}
+          # The gate: this workflow runs in the upstream repository only, and a pull
+          # request from a fork runs only with a maintainer's `ok-to-test` label.
+          BASE_REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        # Standard library only, so there is nothing to install before the decision
+        # whether to pay for the heavy jobs is made.
+        run: python3 .github/scripts/k8s_tests_adapters.py
+
+  e2e:
+    name: k8s-tests ${{ matrix.adapter.adapter }}
+    needs: detect
+    if: needs.detect.outputs.matrix != '[]' && needs.detect.outputs.matrix != ''
+    runs-on: ubuntu-latest
+    # Two Go operator images, a Kind node image, the adapter image and a real benchmark:
+    # the ceiling is for a hang, not for the run.
+    timeout-minutes: 90
+    strategy:
+      # One adapter's failure is that adapter's news; the others still report.
+      fail-fast: false
+      matrix:
+        adapter: ${{ fromJson(needs.detect.outputs.matrix) }}
+    env:
+      ADAPTER: ${{ matrix.adapter.adapter }}
+      SECTION: ${{ matrix.adapter.section }}
+      IMAGE_FLAG: ${{ matrix.adapter.image_flag }}
+      OPERATOR_REF: ${{ inputs.operator_ref }}
+      WORKSPACE: ${{ github.workspace }}
+    steps:
+      - name: Check out this repository at the commit under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A subdirectory, because the harness builds the adapter image out of this
+          # checkout and the workspace has to hold the two clones beside it.
+          path: eval-hub-contrib
+          persist-credentials: false
+
+      - name: Clone the operator
+        # Cloned rather than checked out with actions/checkout: this token belongs to
+        # this repository, and the operator clone needs no credential of its own.
+        run: |
+          git clone --depth 1 "${OPERATOR_URL}" "${WORKSPACE}/trustyai-service-operator"
+          if [ -n "${OPERATOR_REF:-}" ]; then
+            # The ref is data, not a command: only the shape of a branch, tag or commit
+            # is accepted, and the unmerged pull request refs the repository also serves
+            # are refused, so a manual run cannot be aimed at a fork's contribution.
+            case "${OPERATOR_REF}" in
+              refs/pull/* | pull/*)
+                echo "::error::${OPERATOR_REF} is an unmerged pull request; name a branch, tag or commit"
+                exit 1
+                ;;
+              *[!A-Za-z0-9._/-]* | [!A-Za-z0-9]*)
+                echo "::error::ref '${OPERATOR_REF}' is not a branch, tag or commit name"
+                exit 1
+                ;;
+            esac
+            git -C "${WORKSPACE}/trustyai-service-operator" fetch --depth 1 origin "${OPERATOR_REF}"
+            git -C "${WORKSPACE}/trustyai-service-operator" checkout --detach FETCH_HEAD
+          fi
+          sha=$(git -C "${WORKSPACE}/trustyai-service-operator" rev-parse HEAD)
+          echo "OPERATOR_REPO=${WORKSPACE}/trustyai-service-operator" >>"${GITHUB_ENV}"
+          echo "OPERATOR_SHA=${sha}" >>"${GITHUB_ENV}"
+          echo "testing trustyai-service-operator at ${sha}"
+
+      - name: Clone k8s-tests at the pinned commit
+        # Cloned by hand rather than with actions/checkout, because the ref is a commit
+        # rather than a branch or tag: this fetches that one commit and nothing else.
+        run: |
+          mkdir -p "${WORKSPACE}/k8s-tests"
+          git -C "${WORKSPACE}/k8s-tests" init --quiet
+          git -C "${WORKSPACE}/k8s-tests" remote add origin "${K8S_TESTS_URL}"
+          git -C "${WORKSPACE}/k8s-tests" fetch --depth 1 origin "${K8S_TESTS_REF}"
+          git -C "${WORKSPACE}/k8s-tests" checkout --detach FETCH_HEAD
+          test -f "${WORKSPACE}/k8s-tests/pyproject.toml" || {
+            echo "::error::${K8S_TESTS_REF} did not check out a k8s-tests tree"
+            exit 1
+          }
+
+      - name: Free the disk the build does not need
+        # The runner's preinstalled toolchains are several gigabytes, and what fills up
+        # first is the disk the image builds and the Kind node share.
+        run: sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Install kind and kubectl
+        env:
+          KIND_VERSION: v0.33.0
+          # The checks mint bearer tokens with `kubectl create token`, so 1.24 or newer.
+          KUBECTL_VERSION: v1.37.2
+          # A release version does not pin the bytes it names: these are the digests of
+          # the two assets, so a replaced or corrupted download stops here instead of
+          # being installed with sudo. Bump them together with the versions above.
+          KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+          KUBECTL_SHA256: c04487523e7aa7d1493f7808174c899db93d7a9cf57531420cd76b9bd415f8f4
+        run: |
+          curl -fsSLo /tmp/kind "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64"
+          curl -fsSLo /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "${KIND_SHA256}  /tmp/kind" | sha256sum --check --strict -
+          echo "${KUBECTL_SHA256}  /tmp/kubectl" | sha256sum --check --strict -
+          chmod +x /tmp/kind /tmp/kubectl
+          sudo install -m 0755 /tmp/kind /tmp/kubectl /usr/local/bin/
+          kind version
+          kubectl version --client
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: k8s-tests/uv.lock
+
+      - name: Install the harness environment
+        working-directory: k8s-tests
+        run: uv sync --frozen
+
+      - name: Build the stack and the adapter, then run the section
+        working-directory: k8s-tests
+        env:
+          # The adapter image is built from this pull request's checkout, with the
+          # adapter's own Containerfile, and loaded onto the Kind node - no registry.
+          EVALHUB_CONTRIB_REPO: ${{ github.workspace }}/eval-hub-contrib
+        # `up` is the four steps in order: cluster, images, load, deploy. Naming the
+        # adapter image makes `up` build it too, and `deploy` records it, so `test`
+        # checks the image this build produced rather than the operator's pin.
+        run: |
+          image="localhost/community-${ADAPTER}:${HEAD_SHA:0:12}"
+          uv run k8s-tests --adapters "${ADAPTER}" "--${IMAGE_FLAG}" "${image}" up
+          mkdir -p reports
+          uv run k8s-tests test --section "${SECTION}" --pytest-args "--junitxml=reports/junit.xml"
+
+      - name: Collect what the cluster looked like
+        if: failure()
+        working-directory: k8s-tests
+        # The report says which check failed; this says what the cluster was doing.
+        run: |
+          set +e
+          mkdir -p reports
+          {
+            echo "## pods"
+            kubectl get pods --all-namespaces -o wide
+            echo
+            echo "## recent events"
+            kubectl get events --all-namespaces --sort-by=.lastTimestamp | tail -n 100
+            echo
+            echo "## module resource"
+            kubectl get trustyais.components.platform.opendatahub.io default-trustyai -o yaml
+            echo
+            echo "## evalhub instances"
+            kubectl get evalhubs --all-namespaces -o yaml
+          } > reports/diagnostics.txt 2>&1 || true
+
+      - name: Upload the reports
+        # Always, because a failing run is the one worth opening.
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: k8s-tests-${{ matrix.adapter.adapter }}
+          path: k8s-tests/reports/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Say what the run tested, and list every check it ran
+        # Always: the run page is what a reviewer reads first, and a failed run is the
+        # one worth reading. The table is rendered from the JUnit report so nothing has
+        # to be downloaded to see which checks passed.
+        if: always()
+        working-directory: k8s-tests
+        run: |
+          {
+            echo "### k8s-tests: ${ADAPTER}"
+            echo
+            echo "Section \`${SECTION}\`, adapter image built from [\`${HEAD_SHA:0:12}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${HEAD_SHA})."
+            echo
+            echo "Tested [trustyai-service-operator at \`${OPERATOR_SHA}\`](https://github.com/trustyai-explainability/trustyai-service-operator/commit/${OPERATOR_SHA}) and k8s-tests at \`${K8S_TESTS_REF}\`."
+            echo
+            uv run k8s-tests summary reports/junit.xml ||
+              echo "_The summary could not be rendered; \`report.html\` in the artifact is the record._"
+            echo
+            echo "The self-contained report is \`report.html\` in the \`k8s-tests-${ADAPTER}\` artifact;"
+            echo "download it and open it in a browser. A failed run also carries \`diagnostics.txt\`."
+          } >>"${GITHUB_STEP_SUMMARY}"
