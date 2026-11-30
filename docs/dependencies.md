@@ -39,6 +39,11 @@ a lock: the banner records a hash of the *pins*, not of the file.
 resolved transitives that differ between the two indexes — the diff a reviewer
 reads instead of a thousand-line lockfile. CI attaches it to the run.
 
+Both resolutions see only the index the banner names: the generator strips
+inherited `UV_*`/`PIP_*` index settings and runs uv with `--no-config`, so neither a
+developer's mirror nor a `uv.toml` on the way up from the working directory can
+supply a pin the channel build would not find.
+
 ## What the locks guarantee
 
 - **The direct declarations are shared; their resolved versions need not be.**

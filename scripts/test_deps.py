@@ -370,6 +370,7 @@ class UvEnvironmentTest(unittest.TestCase):
 
         def fake_run(cmd, capture_output, text, env):
             seen.update(env)
+            seen["--argv"] = "\n".join(cmd)
             Path(cmd[cmd.index("--output-file") + 1]).write_text("pkg-a==1.0\n")
             return mock.Mock(returncode=0, stdout="", stderr="")
 
@@ -401,6 +402,13 @@ class UvEnvironmentTest(unittest.TestCase):
             self.assertNotIn(key, env)
         # Network and TLS settings are what the resolution needs; they stay.
         self.assertEqual(env["SSL_CERT_FILE"], "/etc/pki/tls/certs/ca-bundle.crt")
+
+    def test_uv_configuration_files_are_ignored(self) -> None:
+        """A uv.toml on the way up can add an index; --no-config stops it."""
+        env = self.compile_env({})
+        argv = env["--argv"].splitlines()
+        self.assertIn("--no-config", argv)
+        self.assertIn("--default-index", argv)
 
 
 class PlatformTest(unittest.TestCase):

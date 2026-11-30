@@ -241,6 +241,12 @@ def uv_compile(adapter: Adapter, index: str, platform: str, dest: Path, *, hashe
         "--python-version", adapter.python,
         "--python-platform", uv_platform(platform),
         "--default-index", index,
+        # A uv.toml or pyproject.toml on the way up from the working directory can
+        # add an index that takes part in the resolution even though --default-index
+        # wins over its default: an extra-index-url in a developer's configuration
+        # was enough to make uv fetch from it. Ignore configuration files outright,
+        # so the named index is the only source.
+        "--no-config",
         "--no-header", "--quiet",
         "--output-file", str(dest),
     ]
