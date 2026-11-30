@@ -96,6 +96,8 @@ class Adapter:
     manifest: dict
     #: direct pins, name -> specifier, in declaration order
     direct: dict[str, str] = field(default_factory=dict)
+    #: whether aipcc.yaml exists, which is the opt-in marker, channel or not
+    has_manifest: bool = False
 
     @property
     def declaration(self) -> Path:
@@ -373,8 +375,15 @@ def load(name: str) -> Adapter:
     path = ADAPTERS_DIR / name
     if not (path / DECLARATION).is_file():
         sys.exit(f"deps: no {DECLARATION} in adapters/{name}")
-    manifest = parse_manifest(path / MANIFEST) if (path / MANIFEST).is_file() else {}
-    return Adapter(name=name, path=path, manifest=manifest, direct=parse_direct(path / DECLARATION))
+    manifest_path = path / MANIFEST
+    manifest = parse_manifest(manifest_path) if manifest_path.is_file() else {}
+    return Adapter(
+        name=name,
+        path=path,
+        manifest=manifest,
+        direct=parse_direct(path / DECLARATION),
+        has_manifest=manifest_path.is_file(),
+    )
 
 
 def selected(explicit: list[str]) -> list[Adapter]:
@@ -405,6 +414,12 @@ def cmd_lock(adapters: list[Adapter]) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         workdir = Path(tmp)
         for adapter in adapters:
+            if adapter.has_manifest and not adapter.channel:
+                # aipcc.yaml claims the adapter is converted, so a missing channel
+                # is a misconfiguration; writing only its PyPI lock would hide it.
+                print(f"[CONFIG] {adapter.name}: {MANIFEST} has no channel", file=sys.stderr)
+                status = 2
+                continue
             for flavour, filename in (("pypi", PYPI_LOCK), ("channel", CHANNEL_LOCK)):
                 if filename not in wanted(adapter):
                     continue
@@ -424,8 +439,14 @@ def cmd_verify(adapters: list[Adapter]) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         workdir = Path(tmp)
         for adapter in adapters:
-            if not adapter.channel:
+            if not adapter.has_manifest:
                 print(f"[skip] {adapter.name}: no {MANIFEST}, not converted")
+                continue
+            if not adapter.channel:
+                # The manifest is present, so the adapter opted in; skipping it
+                # here would report green while neither lock was checked.
+                print(f"[CONFIG] {adapter.name}: {MANIFEST} has no channel", file=sys.stderr)
+                stale += 1
                 continue
             if not any(adapter.has_lock(f) for f in wanted(adapter)):
                 print(f"[MISSING] {adapter.name}: no locks committed (run `make deps ADAPTERS={adapter.name}`)")

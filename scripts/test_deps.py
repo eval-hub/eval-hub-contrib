@@ -20,13 +20,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deps  # noqa: E402
 
 
-def make_adapter(tmp: Path, declaration: str) -> deps.Adapter:
+DEFAULT_MANIFEST = {"channel": "cpu-test", "python": "3.12", "platforms": ["x86_64"]}
+
+
+def make_adapter(
+    tmp: Path,
+    declaration: str,
+    *,
+    manifest: dict | None = None,
+    has_manifest: bool = False,
+) -> deps.Adapter:
     (tmp / "requirements.txt").write_text(declaration)
     return deps.Adapter(
         name="probe",
         path=tmp,
-        manifest={"channel": "cpu-test", "python": "3.12", "platforms": ["x86_64"]},
+        manifest=DEFAULT_MANIFEST if manifest is None else manifest,
         direct=deps.parse_direct(tmp / "requirements.txt"),
+        has_manifest=has_manifest,
     )
 
 
@@ -176,6 +186,34 @@ class DeclarationDigestTest(unittest.TestCase):
             adapter.declaration.write_text("pkg-a>=2.0\n")
             after = deps.declaration_digest(adapter)
         self.assertNotEqual(before, after)
+
+
+class ManifestWithoutChannelTest(unittest.TestCase):
+    """aipcc.yaml without a channel is a configuration error, not a skip."""
+
+    def test_verify_fails_when_the_manifest_has_no_channel(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", manifest={}, has_manifest=True)
+            (Path(tmp) / deps.PYPI_LOCK).write_text("pkg-a==1.0\n")
+            with mock.patch("sys.stderr") as stderr:
+                status = deps.cmd_verify([adapter])
+            message = "".join(call.args[0] for call in stderr.write.call_args_list)
+        self.assertEqual(status, 1)
+        self.assertIn("has no channel", message)
+
+    def test_verify_skips_an_adapter_that_never_opted_in(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", manifest={}, has_manifest=False)
+            status = deps.cmd_verify([adapter])
+        self.assertEqual(status, 0)
+
+    def test_lock_refuses_the_same_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", manifest={}, has_manifest=True)
+            with mock.patch("sys.stderr"):
+                status = deps.cmd_lock([adapter])
+        self.assertEqual(status, 2)
+        self.assertFalse((Path(tmp) / deps.PYPI_LOCK).exists())
 
 
 class ResolutionWorkdirTest(unittest.TestCase):
