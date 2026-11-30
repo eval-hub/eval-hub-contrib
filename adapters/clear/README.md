@@ -160,8 +160,10 @@ The image installs from a generated lock rather than resolving `requirements.txt
 | RHOAI (AIPCC channel) | `quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest>` | `requirements.aipcc.lock` | `false` |
 
 ```bash
+# One argument: unquoted, `<tag>` and `<digest>` are shell redirections.
+AIPCC_BASE_IMAGE='quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest>'
 podman build -f Containerfile \
-  --build-arg BASE_IMAGE=quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest> \
+  --build-arg BASE_IMAGE="${AIPCC_BASE_IMAGE}" \
   --build-arg REQUIREMENTS=requirements.aipcc.lock \
   --build-arg INSTALL_BUILD_TOOLS=false \
   -t quay.io/rhoai/odh-eval-hub-ibm-clear-rhel9:latest .

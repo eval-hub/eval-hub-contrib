@@ -91,8 +91,11 @@ podman build -f adapters/clear/Containerfile -t quay.io/evalhub/community-ibm-cl
 
 # RHOAI image — AIPCC channel, no build toolchain, Hermeto prefetch from
 # adapters/clear/requirements.aipcc.lock
+# Set the complete reference first: unquoted, `<tag>` and `<digest>` are shell
+# redirections, not placeholders.
+AIPCC_BASE_IMAGE='quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest>'
 podman build -f adapters/clear/Containerfile \
-  --build-arg BASE_IMAGE=quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest> \
+  --build-arg BASE_IMAGE="${AIPCC_BASE_IMAGE}" \
   --build-arg REQUIREMENTS=requirements.aipcc.lock \
   --build-arg INSTALL_BUILD_TOOLS=false \
   -t quay.io/rhoai/odh-eval-hub-ibm-clear-rhel9:latest adapters/clear
