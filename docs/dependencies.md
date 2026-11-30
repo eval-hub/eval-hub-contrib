@@ -50,7 +50,10 @@ reads instead of a thousand-line lockfile. CI attaches it to the run.
 - **The channel lock carries hashes for every architecture in `aipcc.yaml`**, so
   one file feeds a multi-arch Hermeto prefetch. If two architectures resolve
   different versions of the same distribution, the generator fails rather than
-  emitting a lock that cannot build.
+  emitting a lock that cannot build. A distribution the channel publishes for
+  only some of those architectures gets a `platform_machine` marker on its pin
+  instead of applying to all of them, and `report` lists the same packages under
+  *Platform coverage*.
 - **The channel lock is resolved with `--no-build`**: AIPCC publishes wheels, so
   a resolution that would need an sdist is a finding, not a slow build.
 

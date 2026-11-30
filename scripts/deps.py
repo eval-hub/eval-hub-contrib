@@ -380,6 +380,23 @@ def banner(adapter: Adapter, flavour: str, index: str, platforms: list[str], has
     )
 
 
+def coverage_marker(name: str, dist: Resolved, platforms: list[str]) -> str:
+    """Say where a distribution that only some declared platforms publish applies.
+
+    The channel lock is one file for a multi-arch prefetch, so a pin the channel
+    publishes for x86_64 and aarch64 only has to carry that condition: installed
+    unconditionally it fails on ppc64le, where no matching wheel exists and the
+    build is resolved with --no-build.
+    """
+    covered = [platform for platform in platforms if platform in dist.platforms]
+    if len(covered) == len(platforms):
+        return ""
+    if not covered:
+        raise SystemExit(f"deps: {name} is resolved for none of the declared platforms")
+    machines = [uv_platform(platform).split("-", 1)[0] for platform in covered]
+    return " ; " + " or ".join(f'platform_machine == "{machine}"' for machine in machines)
+
+
 def render(adapter: Adapter, flavour: str, dists: dict[str, Resolved], index: str, platforms: list[str]) -> str:
     hashes = flavour != "pypi"
     out = [banner(adapter, flavour, index, platforms, hashes), f"--index-url {index}", ""]
@@ -387,7 +404,7 @@ def render(adapter: Adapter, flavour: str, dists: dict[str, Resolved], index: st
         dist = dists[name]
         if hashes and not dist.hashes:
             raise SystemExit(f"deps: {adapter.name}: {name}=={dist.version} has no published hash")
-        head = f"{name}=={dist.version}"
+        head = f"{name}=={dist.version}{coverage_marker(name, dist, platforms)}"
         if hashes and dist.hashes:
             hashes_sorted = sorted(dist.hashes)
             out.append(head + " \\")

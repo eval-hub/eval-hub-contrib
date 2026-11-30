@@ -124,12 +124,20 @@ other==3.0
 class RenderTest(unittest.TestCase):
     def dists(self) -> dict[str, deps.Resolved]:
         return {
+            # render refuses a distribution whose platform coverage is unknown, so
+            # every fixture names the platform it was resolved for.
             "pkg-b": deps.Resolved(
                 version="2.0",
                 hashes={"sha256:" + "b" * 64, "sha256:" + "a" * 64},
                 via=["pkg-a"],
+                platforms={"x86_64"},
             ),
-            "pkg-a": deps.Resolved(version="1.0", hashes={"sha256:" + "c" * 64}, via=["-r requirements.txt"]),
+            "pkg-a": deps.Resolved(
+                version="1.0",
+                hashes={"sha256:" + "c" * 64},
+                via=["-r requirements.txt"],
+                platforms={"x86_64"},
+            ),
         }
 
     def test_sorted_and_byte_stable(self) -> None:
@@ -162,12 +170,42 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("--no-build", text)
 
     def test_hashless_distribution_on_the_channel_is_an_error(self) -> None:
-        dists = {"pkg-a": deps.Resolved(version="1.0", via=["-r requirements.txt"])}
+        dists = {"pkg-a": deps.Resolved(version="1.0", via=["-r requirements.txt"], platforms={"x86_64"})}
         with tempfile.TemporaryDirectory() as tmp:
             adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
             with self.assertRaises(SystemExit) as raised:
                 deps.render(adapter, "channel", dists, deps.PYPI_INDEX, ["x86_64"])
         self.assertIn("no published hash", str(raised.exception))
+
+
+class PlatformCoverageTest(unittest.TestCase):
+    """A pin the channel publishes for some architectures only must say so."""
+
+    PLATFORMS = ["x86_64", "aarch64", "ppc64le", "s390x"]
+
+    def render(self, platforms: set[str]) -> str:
+        dists = {
+            "pkg-a": deps.Resolved(
+                version="1.0",
+                hashes={"sha256:" + "a" * 64},
+                platforms=platforms,
+            )
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            return deps.render(adapter, "channel", dists, deps.PYPI_INDEX, self.PLATFORMS)
+
+    def test_partial_coverage_is_written_as_a_platform_marker(self) -> None:
+        text = self.render({"x86_64", "aarch64"})
+        self.assertIn(
+            'pkg-a==1.0 ; platform_machine == "x86_64" or platform_machine == "aarch64"',
+            text,
+        )
+
+    def test_full_coverage_carries_no_marker(self) -> None:
+        text = self.render(set(self.PLATFORMS))
+        self.assertIn("pkg-a==1.0 \\", text)
+        self.assertNotIn("platform_machine", text)
 
 
 class DeclarationDigestTest(unittest.TestCase):
@@ -204,9 +242,9 @@ class VerificationSeedingTest(unittest.TestCase):
     """Verification asks whether the lock still holds, not what is newest."""
 
     def committed(self, adapter: deps.Adapter) -> tuple[str, str]:
-        dists = {"pkg-a": deps.Resolved(version="1.0")}
+        dists = {"pkg-a": deps.Resolved(version="1.0", platforms={"x86_64"})}
         pypi = deps.render(adapter, "pypi", dists, deps.PYPI_INDEX, ["x86_64"])
-        hashed = {"pkg-a": deps.Resolved(version="1.0", hashes={"sha256:aaa"})}
+        hashed = {"pkg-a": deps.Resolved(version="1.0", hashes={"sha256:aaa"}, platforms={"x86_64"})}
         channel_index = deps.CHANNEL_URL.format(channel="cpu-test")
         channel = deps.render(adapter, "channel", hashed, channel_index, ["x86_64"])
         return pypi, channel

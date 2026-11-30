@@ -242,7 +242,7 @@ h11==0.16.0 \
     #   nicegui
     #   uvicorn
     #   wsproto
-hf-xet==1.8.0 \
+hf-xet==1.8.0 ; platform_machine == "x86_64" or platform_machine == "aarch64" \
     --hash=sha256:31572a00ede4d404fc41d2b348a4aa664e011771bbd9decf7acbae8619714a09 \
     --hash=sha256:42576b9bbffa117aae969d81c00852b4d574114283ba890464fadb405cf0774d \
     --hash=sha256:715d319fb5da823af5c506268a8a2dbf4d31741a1cf85fc6405b12277e8cbb39 \
