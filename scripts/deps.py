@@ -43,6 +43,23 @@ DEFAULT_PYTHON = "3.12"
 #: Architecture names in aipcc.yaml are short (x86_64); uv wants a platform triple.
 MANYLINUX = "manylinux_2_34"
 
+#: Index settings that must not reach the resolver. ``--default-index`` sits
+#: below ``UV_INDEX`` in uv's precedence and an extra index is searched first, so
+#: a developer's mirror would silently decide what the lock pins while the lock
+#: header still names the public index. Network and TLS settings are kept.
+INDEX_ENV = (
+    "UV_INDEX",
+    "UV_INDEX_URL",
+    "UV_EXTRA_INDEX_URL",
+    "UV_DEFAULT_INDEX",
+    "UV_FIND_LINKS",
+    "UV_NO_INDEX",
+    "PIP_INDEX_URL",
+    "PIP_EXTRA_INDEX_URL",
+    "PIP_FIND_LINKS",
+    "PIP_NO_INDEX",
+)
+
 PYPI_LOCK = "requirements.lock"
 CHANNEL_LOCK = "requirements.aipcc.lock"
 MANIFEST = "aipcc.yaml"
@@ -194,6 +211,11 @@ def uv() -> str:
     return found
 
 
+def resolution_env() -> dict[str, str]:
+    """The caller's environment with every inherited index setting removed."""
+    return {key: value for key, value in os.environ.items() if key not in INDEX_ENV}
+
+
 def uv_compile(adapter: Adapter, index: str, platform: str, dest: Path, *, hashes: bool, no_build: bool) -> None:
     """Resolve the declaration for one platform into ``dest``."""
     cmd = [
@@ -208,7 +230,7 @@ def uv_compile(adapter: Adapter, index: str, platform: str, dest: Path, *, hashe
         cmd.append("--generate-hashes")
     if no_build:
         cmd.append("--no-build")
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, env=resolution_env())
     if result.returncode != 0:
         raise Blocker(channel_cause(result.stderr) or result.stderr.strip())
 

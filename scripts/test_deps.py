@@ -8,10 +8,12 @@ suite is cheap enough to run on every pull request.
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -174,6 +176,47 @@ class DeclarationDigestTest(unittest.TestCase):
             adapter.declaration.write_text("pkg-a>=2.0\n")
             after = deps.declaration_digest(adapter)
         self.assertNotEqual(before, after)
+
+
+class UvEnvironmentTest(unittest.TestCase):
+    """The named index has to be the only index the resolution can see."""
+
+    def compile_env(self, environment: dict[str, str]) -> dict[str, str]:
+        seen: dict[str, str] = {}
+
+        def fake_run(cmd, capture_output, text, env):
+            seen.update(env)
+            Path(cmd[cmd.index("--output-file") + 1]).write_text("pkg-a==1.0\n")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            with mock.patch.dict(os.environ, environment, clear=False):
+                with mock.patch.object(deps.subprocess, "run", fake_run):
+                    deps.uv_compile(
+                        adapter,
+                        deps.PYPI_INDEX,
+                        "x86_64",
+                        Path(tmp) / "out.txt",
+                        hashes=False,
+                        no_build=False,
+                    )
+        return seen
+
+    def test_inherited_index_settings_do_not_reach_uv(self) -> None:
+        env = self.compile_env(
+            {
+                "UV_INDEX": "https://mirror.example/simple",
+                "UV_EXTRA_INDEX_URL": "https://mirror.example/extra",
+                "UV_DEFAULT_INDEX": "https://mirror.example/simple",
+                "PIP_INDEX_URL": "https://mirror.example/simple",
+                "SSL_CERT_FILE": "/etc/pki/tls/certs/ca-bundle.crt",
+            }
+        )
+        for key in ("UV_INDEX", "UV_EXTRA_INDEX_URL", "UV_DEFAULT_INDEX", "PIP_INDEX_URL"):
+            self.assertNotIn(key, env)
+        # Network and TLS settings are what the resolution needs; they stay.
+        self.assertEqual(env["SSL_CERT_FILE"], "/etc/pki/tls/certs/ca-bundle.crt")
 
 
 class PlatformTest(unittest.TestCase):
