@@ -532,7 +532,7 @@ benchmarks:
     tags: [custom, lm-eval]
 
   # -------------------------------------------------------------------------
-  # LMEvalJob-compatible benchmarks (180 of the server's 193)
+  # LMEvalJob-compatible benchmarks (179 of the server's 193)
   #
   # Same IDs as the server's ``lm_evaluation_harness`` provider (bare lm-eval
   # task names), so existing collections and job specs can target this adapter
