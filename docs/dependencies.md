@@ -17,7 +17,6 @@ two drift apart.
 | `aipcc.yaml` | a human | the adapter's AIPCC identity: channel, Python, architectures, base image |
 | `requirements.lock` | `make deps` | PyPI resolution — community image and tests |
 | `requirements.aipcc.lock` | `make deps` | channel resolution, hashes across every architecture — RHOAI image and Hermeto prefetch |
-| `aipcc-exceptions.txt` | a human, rarely | a deliberate version split between the two tiers, with a reason and an expiry |
 
 An adapter is **converted** once it has `aipcc.yaml`; that file is the opt-in
 marker, so converting one adapter never rewrites another's files.
@@ -64,7 +63,7 @@ reads instead of a thousand-line lockfile. CI attaches it to the run.
 
 ## When the channel cannot serve a pin
 
-Three outcomes, in the order to consider them:
+Two outcomes, in the order to consider them:
 
 1. **Onboard the distribution into AIPCC.** `make deps` prints the resolver cause
    and the distribution names. The request goes in
@@ -73,17 +72,15 @@ Three outcomes, in the order to consider them:
 2. **Move the declaration to a version the channel publishes.** This changes what
    the community image ships too, so it is a deliberate decision: if the moved
    version changes behaviour, the adapter's own tests say so.
-3. **Ship a version split.** Different versions on the two tiers, recorded as one
-   dated line:
 
-   ```
-   # pin        community  AIPCC    reason                                      expires      ticket
-   lm-eval      0.4.13     0.4.12   channel has no 0.4.13; drops cruxeval_output 2027-01-31   RHAISTRAT-3148
-   ```
-
-A distribution that is **entirely absent** from the channel is a blocker, not an
-exception: a single-index hermetic build cannot install something the channel does
-not publish. `make deps-verify` reports it as `[GAP]` and exits non-zero.
+There is no third option that records the split and moves on. The channel lock is
+one resolution of the shared declaration, generated with hashes and installed with
+`--no-deps`, so a version the channel does not publish cannot appear in it: the
+generator fails before writing anything, and a note in the repository cannot
+change that. A distribution that is **entirely absent** from the channel is the
+same blocker in a larger form — a single-index hermetic build cannot install what
+the channel does not publish. `make deps-verify` reports either case as `[GAP]`
+and exits non-zero.
 
 ## Building the two tiers
 
@@ -129,7 +126,7 @@ pending until the product pipeline runs it.
 1. Add `adapters/<name>/aipcc.yaml` with the channel, Python version, platforms
    and base image (`adapters/clear/aipcc.yaml` is the template).
 2. Run `make deps ADAPTERS=<name>`. If the channel cannot serve the declaration,
-   follow the three outcomes above before going further.
+   follow the two outcomes above before going further.
 3. Switch the `Containerfile` to install from `$(REQUIREMENTS)` instead of
    `requirements.txt`, with `ARG BASE_IMAGE` / `ARG REQUIREMENTS` and the
    build-toolchain switch if the PyPI resolution needs one.

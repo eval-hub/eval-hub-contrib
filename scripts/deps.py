@@ -562,8 +562,8 @@ def cmd_report(adapters: list[Adapter]) -> int:
                 print(f"## {adapter.name}\n")
                 print(f"**Blocked.** The channel cannot serve this declaration:\n")
                 print(f"```\n{blocker}\n```\n")
-                print("Either onboard the missing distribution into AIPCC, move the declaration to a")
-                print("version the channel publishes, or record a dated split in aipcc-exceptions.txt.\n")
+                print("Either onboard the missing distribution into AIPCC, or move the declaration")
+                print("to a version the channel publishes.\n")
                 continue
 
         print(f"## {adapter.name}\n")
@@ -586,7 +586,8 @@ def cmd_report(adapters: list[Adapter]) -> int:
             print("|---|---|---|")
             for name, a, b in direct_moves:
                 print(f"| `{name}` | {a} | {b} |")
-            print("\nA difference here needs an entry in `aipcc-exceptions.txt`.\n")
+            print("\nA difference here means the two indexes resolved the range differently: move")
+            print("the declaration to a version both publish, or onboard the newer one.\n")
         else:
             print("all direct pins resolve to the same version on both indexes.\n")
 
