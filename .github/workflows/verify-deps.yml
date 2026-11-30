@@ -63,6 +63,10 @@ jobs:
       # transitives that differ between PyPI and the channel.
       - name: Dependency report
         if: always()
+        # `shell: bash` opts into `-eo pipefail`. The Linux default is `bash -e`
+        # without it, so `make deps-report` could fail while `tee` succeeded and
+        # this step would report success over an empty or partial report.
+        shell: bash
         run: make deps-report | tee deps-report.md
 
       - name: Upload dependency report
