@@ -107,8 +107,14 @@ anything. Each lock carries its own `--index-url`; under a hermetic build
 wheels link against runtime libraries that only the AIPCC base image ships — with
 CLEAR, `numpy`/`scipy` need `libopenblasp.so.0` — so installing
 `requirements.aipcc.lock` on a plain UBI base succeeds and then fails on
-`import pandas`. Verified: the channel lock installs 192 packages on both bases,
-and only the AIPCC one imports.
+`import pandas`.
+
+What was run: the channel lock installs 192 packages with every hash checked in a
+clean `ubi9/python-312` container, and through the `Containerfile` on a plain UBI
+base it installs 192 of 192 and then fails `import pandas` on the missing AIPCC
+runtime libraries. The build on the real AIPCC base image has **not** been run —
+that image is not anonymously pullable — so its install and import check is
+pending until the product pipeline runs it.
 
 ## Converting another adapter
 
