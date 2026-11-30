@@ -42,9 +42,14 @@ reads instead of a thousand-line lockfile. CI attaches it to the run.
 
 ## What the locks guarantee
 
-- **Direct pins are identical in both locks.** They come from one file, so the
-  generator cannot move them. A difference means either a bug or an entry in
-  `aipcc-exceptions.txt`.
+- **The direct declarations are shared; their resolved versions need not be.**
+  Both locks are generated from one `requirements.txt`, but a range such as
+  `pandas>=2.0.0` is resolved against each index independently, so the two locks
+  can pin different versions of a direct dependency — `make deps-report` prints
+  them in its direct-pin table. Only an exact `==` pin is identical in both by
+  construction. The report is the review surface for a moved direct pin; there is
+  no failing check for it, because a channel ceiling that stops short of the
+  newest PyPI release is a legitimate outcome.
 - **Resolved transitives may differ**, because the channel's ceiling is not
   PyPI's. That is expected, is reported, and needs no approval.
 - **The channel lock carries hashes for every architecture in `aipcc.yaml`**, so
