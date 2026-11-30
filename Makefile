@@ -132,7 +132,7 @@ deps-verify:
 	ADAPTERS="$(ADAPTERS)" $(PYTHON) scripts/deps.py verify
 
 deps-report:
-	ADAPTERS="$(ADAPTERS)" $(PYTHON) scripts/deps.py report
+	@ADAPTERS="$(ADAPTERS)" $(PYTHON) scripts/deps.py report
 
 # ATIF targets
 .PHONY: image-atif push-atif clean-atif test-atif smoke-atif lock-atif
