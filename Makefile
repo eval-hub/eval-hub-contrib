@@ -121,17 +121,18 @@ help:
 # its image installs from generated locks instead of resolving requirements.txt
 # at build time. See docs/dependencies.md.
 PYTHON ?= python3
-DEPENDENCY_ADAPTERS ?=
+# Empty selects every converted adapter; `make deps ADAPTERS=clear` narrows it.
+ADAPTERS ?=
 
 .PHONY: deps deps-verify deps-report
 deps:
-	ADAPTERS="$(DEPENDENCY_ADAPTERS)" $(PYTHON) scripts/deps.py lock
+	ADAPTERS="$(ADAPTERS)" $(PYTHON) scripts/deps.py lock
 
 deps-verify:
-	ADAPTERS="$(DEPENDENCY_ADAPTERS)" $(PYTHON) scripts/deps.py verify
+	ADAPTERS="$(ADAPTERS)" $(PYTHON) scripts/deps.py verify
 
 deps-report:
-	ADAPTERS="$(DEPENDENCY_ADAPTERS)" $(PYTHON) scripts/deps.py report
+	ADAPTERS="$(ADAPTERS)" $(PYTHON) scripts/deps.py report
 
 # ATIF targets
 .PHONY: image-atif push-atif clean-atif test-atif smoke-atif lock-atif
