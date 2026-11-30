@@ -178,6 +178,45 @@ class DeclarationDigestTest(unittest.TestCase):
         self.assertNotEqual(before, after)
 
 
+class ResolutionWorkdirTest(unittest.TestCase):
+    """One resolution's output file must never seed another's pins."""
+
+    def resolve_with(self, root: Path, adapter: deps.Adapter) -> dict[str, deps.Resolved]:
+        def fake_compile(adapter, index, platform, dest, *, hashes, no_build):
+            # uv's own behaviour: an output file that already exists wins.
+            dest.write_text(dest.read_text() if dest.exists() else "pkg-a==2.0\n")
+
+        with mock.patch.object(deps, "uv_compile", fake_compile):
+            dists, _, _ = deps.resolve(adapter, "channel", root)
+        return dists
+
+    def test_a_leftover_output_file_does_not_seed_the_next_adapter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # adapter A pinned pkg-a 0.0.1 and its output file is still there.
+            (root / "channel-x86_64-manylinux_2_34.txt").write_text("pkg-a==0.0.1\n")
+            adapter = make_adapter(root, "pkg-a>=1.0\n")
+            dists = self.resolve_with(root, adapter)
+        self.assertEqual(dists["pkg-a"].version, "2.0")
+
+    def test_each_resolution_gets_its_own_directory(self) -> None:
+        seen: list[Path] = []
+
+        def fake_compile(adapter, index, platform, dest, *, hashes, no_build):
+            seen.append(dest.parent)
+            dest.write_text("pkg-a==1.0\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = make_adapter(root, "pkg-a>=1.0\n")
+            second = make_adapter(root, "pkg-a>=1.0\n")
+            second.name = "other"
+            with mock.patch.object(deps, "uv_compile", fake_compile):
+                deps.resolve(first, "channel", root)
+                deps.resolve(second, "channel", root)
+        self.assertEqual(len(set(seen)), len(seen))
+
+
 class UvEnvironmentTest(unittest.TestCase):
     """The named index has to be the only index the resolution can see."""
 

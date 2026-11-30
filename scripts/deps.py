@@ -261,6 +261,12 @@ def resolve(adapter: Adapter, flavour: str, workdir: Path) -> tuple[dict[str, Re
         platforms = adapter.platforms
         hashes, no_build = True, True
 
+    # uv prefers the versions already pinned in the output file it writes, so the
+    # file must not outlive this resolution: one left behind by another adapter —
+    # or by the other flavour of this one — would seed these pins. Each
+    # resolution therefore gets a directory of its own under the caller's.
+    workdir = Path(tempfile.mkdtemp(dir=workdir, prefix=f"{adapter.name}-{flavour}-"))
+
     merged: dict[str, Resolved] = {}
     conflicts: dict[str, set[str]] = {}
     for platform in platforms:
