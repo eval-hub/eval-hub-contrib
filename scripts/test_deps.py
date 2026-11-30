@@ -188,6 +188,52 @@ class DeclarationDigestTest(unittest.TestCase):
         self.assertNotEqual(before, after)
 
 
+def fake_uv_from_preferences(adapter, index, platform, dest, *, hashes, no_build) -> None:
+    """Emulate uv: keep the versions already in the output file, else take 2.0."""
+    pins = dest.read_text().splitlines() if dest.exists() else ["pkg-a==2.0"]
+    lines: list[str] = []
+    for pin in pins:
+        name, version = pin.split("==")
+        lines.append(f"{name}=={version}")
+        if hashes:
+            lines.append("    --hash=sha256:aaa")
+    dest.write_text("\n".join(lines) + "\n")
+
+
+class VerificationSeedingTest(unittest.TestCase):
+    """Verification asks whether the lock still holds, not what is newest."""
+
+    def committed(self, adapter: deps.Adapter) -> tuple[str, str]:
+        dists = {"pkg-a": deps.Resolved(version="1.0")}
+        pypi = deps.render(adapter, "pypi", dists, deps.PYPI_INDEX, ["x86_64"])
+        hashed = {"pkg-a": deps.Resolved(version="1.0", hashes={"sha256:aaa"})}
+        channel_index = deps.CHANNEL_URL.format(channel="cpu-test")
+        channel = deps.render(adapter, "channel", hashed, channel_index, ["x86_64"])
+        return pypi, channel
+
+    def test_a_new_upstream_release_does_not_make_a_current_lock_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", has_manifest=True)
+            pypi, channel = self.committed(adapter)
+            (Path(tmp) / deps.PYPI_LOCK).write_text(pypi)
+            (Path(tmp) / deps.CHANNEL_LOCK).write_text(channel)
+            with mock.patch.object(deps, "uv_compile", fake_uv_from_preferences):
+                status = deps.cmd_verify([adapter])
+        self.assertEqual(status, 0)
+
+    def test_a_changed_declaration_is_still_reported_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", has_manifest=True)
+            pypi, channel = self.committed(adapter)
+            (Path(tmp) / deps.PYPI_LOCK).write_text(pypi)
+            (Path(tmp) / deps.CHANNEL_LOCK).write_text(channel)
+            # the committed lock no longer names the package the declaration needs
+            adapter.declaration.write_text("pkg-a>=1.0\npkg-b>=1.0\n")
+            with mock.patch.object(deps, "uv_compile", fake_uv_from_preferences):
+                status = deps.cmd_verify([adapter])
+        self.assertEqual(status, 1)
+
+
 class ManifestWithoutChannelTest(unittest.TestCase):
     """aipcc.yaml without a channel is a configuration error, not a skip."""
 

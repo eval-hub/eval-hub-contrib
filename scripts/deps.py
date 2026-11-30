@@ -203,6 +203,22 @@ def parse_lock(path: Path) -> dict[str, Resolved]:
     return resolved
 
 
+def parse_pins(path: Path) -> dict[str, Resolved]:
+    """Read the pins of a committed lock, ignoring what only the generator writes.
+
+    The banner, the ``--index-url`` line, the hash continuations and any marker
+    are not pins; this reads ``name==version`` and stops there, so the result can
+    be handed back to uv as the versions a verification resolution must prefer.
+    """
+    pins: dict[str, Resolved] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.split(";", 1)[0].strip().removesuffix("\\").strip()
+        match = BLOCK_RE.match(line)
+        if match:
+            pins[match.group(1).lower().replace("_", "-")] = Resolved(version=match.group(2))
+    return pins
+
+
 # --------------------------------------------------------------------------- #
 # resolution
 # --------------------------------------------------------------------------- #
@@ -250,8 +266,20 @@ def channel_cause(stderr: str) -> str:
     return cause
 
 
-def resolve(adapter: Adapter, flavour: str, workdir: Path) -> tuple[dict[str, Resolved], str, list[str]]:
-    """Resolve one flavour; return (distributions, index, platforms)."""
+def resolve(
+    adapter: Adapter,
+    flavour: str,
+    workdir: Path,
+    *,
+    seed: dict[str, Resolved] | None = None,
+) -> tuple[dict[str, Resolved], str, list[str]]:
+    """Resolve one flavour; return (distributions, index, platforms).
+
+    ``seed`` pins the resolution to the versions it names: uv treats an existing
+    output file as its preference list, and only ``--upgrade`` moves those pins.
+    Verification uses it to ask whether the declaration still resolves to what the
+    lock commits, rather than what happens to be newest on the index today.
+    """
     if flavour == "pypi":
         index = PYPI_INDEX
         platforms = [adapter.platforms[0]]
@@ -273,6 +301,12 @@ def resolve(adapter: Adapter, flavour: str, workdir: Path) -> tuple[dict[str, Re
     conflicts: dict[str, set[str]] = {}
     for platform in platforms:
         out = workdir / f"{flavour}-{platform}.txt"
+        if seed:
+            out.write_text(
+                "".join(f"{name}=={dist.version}\n" for name, dist in sorted(seed.items())),
+                encoding="utf-8",
+                newline="\n",
+            )
         try:
             uv_compile(adapter, index, platform, out, hashes=hashes, no_build=no_build)
         except Blocker as blocker:
@@ -455,14 +489,18 @@ def cmd_verify(adapters: list[Adapter]) -> int:
             for flavour, filename in (("pypi", PYPI_LOCK), ("channel", CHANNEL_LOCK)):
                 if filename not in wanted(adapter):
                     continue
+                committed = adapter.path / filename
+                # A lock is stale when the declaration no longer resolves to it, not
+                # when the index has published something newer since. Resolve at the
+                # committed versions; moving them is `make deps`, which is explicit.
+                seed = parse_pins(committed) if committed.is_file() else None
                 try:
-                    dists, index, platforms = resolve(adapter, flavour, workdir)
+                    dists, index, platforms = resolve(adapter, flavour, workdir, seed=seed)
                 except Blocker as blocker:
                     print(f"[GAP] {adapter.name}: {filename} cannot be resolved\n  {blocker}", file=sys.stderr)
                     stale += 1
                     continue
                 expected = render(adapter, flavour, dists, index, platforms)
-                committed = adapter.path / filename
                 if not committed.is_file():
                     print(f"[MISSING] {adapter.name}: {filename} is not committed (run `make deps`)")
                     stale += 1
