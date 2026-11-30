@@ -238,21 +238,23 @@ def fake_uv_from_preferences(adapter, index, platform, dest, *, hashes, no_build
     dest.write_text("\n".join(lines) + "\n")
 
 
+def committed_locks(adapter: deps.Adapter) -> tuple[str, str]:
+    """The pair of locks the generator writes for a one-package declaration."""
+    dists = {"pkg-a": deps.Resolved(version="1.0", platforms={"x86_64"})}
+    pypi = deps.render(adapter, "pypi", dists, deps.PYPI_INDEX, ["x86_64"])
+    hashed = {"pkg-a": deps.Resolved(version="1.0", hashes={"sha256:aaa"}, platforms={"x86_64"})}
+    channel_index = deps.CHANNEL_URL.format(channel="cpu-test")
+    channel = deps.render(adapter, "channel", hashed, channel_index, ["x86_64"])
+    return pypi, channel
+
+
 class VerificationSeedingTest(unittest.TestCase):
     """Verification asks whether the lock still holds, not what is newest."""
-
-    def committed(self, adapter: deps.Adapter) -> tuple[str, str]:
-        dists = {"pkg-a": deps.Resolved(version="1.0", platforms={"x86_64"})}
-        pypi = deps.render(adapter, "pypi", dists, deps.PYPI_INDEX, ["x86_64"])
-        hashed = {"pkg-a": deps.Resolved(version="1.0", hashes={"sha256:aaa"}, platforms={"x86_64"})}
-        channel_index = deps.CHANNEL_URL.format(channel="cpu-test")
-        channel = deps.render(adapter, "channel", hashed, channel_index, ["x86_64"])
-        return pypi, channel
 
     def test_a_new_upstream_release_does_not_make_a_current_lock_stale(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", has_manifest=True)
-            pypi, channel = self.committed(adapter)
+            pypi, channel = committed_locks(adapter)
             (Path(tmp) / deps.PYPI_LOCK).write_text(pypi)
             (Path(tmp) / deps.CHANNEL_LOCK).write_text(channel)
             with mock.patch.object(deps, "uv_compile", fake_uv_from_preferences):
@@ -262,7 +264,7 @@ class VerificationSeedingTest(unittest.TestCase):
     def test_a_changed_declaration_is_still_reported_stale(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", has_manifest=True)
-            pypi, channel = self.committed(adapter)
+            pypi, channel = committed_locks(adapter)
             (Path(tmp) / deps.PYPI_LOCK).write_text(pypi)
             (Path(tmp) / deps.CHANNEL_LOCK).write_text(channel)
             # the committed lock no longer names the package the declaration needs
@@ -270,6 +272,27 @@ class VerificationSeedingTest(unittest.TestCase):
             with mock.patch.object(deps, "uv_compile", fake_uv_from_preferences):
                 status = deps.cmd_verify([adapter])
         self.assertEqual(status, 1)
+
+
+class LockBytesTest(unittest.TestCase):
+    """The comparison is on bytes: line endings are part of what is committed."""
+
+    def test_crlf_lock_is_reported_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", has_manifest=True)
+            pypi, channel = committed_locks(adapter)
+            (Path(tmp) / deps.PYPI_LOCK).write_text(pypi, encoding="utf-8", newline="\r\n")
+            (Path(tmp) / deps.CHANNEL_LOCK).write_text(channel, encoding="utf-8", newline="\n")
+            with mock.patch.object(deps, "uv_compile", fake_uv_from_preferences):
+                status = deps.cmd_verify([adapter])
+        self.assertEqual(status, 1)
+
+    def test_the_writer_and_the_comparison_agree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "requirements.lock"
+            deps.write_lock(path, "pkg-a==1.0\n")
+            self.assertTrue(deps.lock_matches(path, "pkg-a==1.0\n"))
+            self.assertFalse(deps.lock_matches(path, "pkg-a==1.0\r\n"))
 
 
 class ManifestWithoutChannelTest(unittest.TestCase):

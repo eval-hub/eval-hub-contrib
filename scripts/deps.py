@@ -419,6 +419,21 @@ def render(adapter: Adapter, flavour: str, dists: dict[str, Resolved], index: st
     return "\n".join(out) + "\n"
 
 
+def write_lock(path: Path, text: str) -> None:
+    """Write a lock the way verification reads it back: UTF-8, LF, no translation."""
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def lock_matches(committed: Path, expected: str) -> bool:
+    """Compare the committed bytes, not decoded text.
+
+    ``read_text()`` applies universal newlines, so a lock whose only change is
+    CRLF line endings decoded equal to the LF output and verification called it
+    current. The bytes are what the prefetch and the build read.
+    """
+    return committed.read_bytes() == expected.encode("utf-8")
+
+
 # --------------------------------------------------------------------------- #
 # adapters
 # --------------------------------------------------------------------------- #
@@ -480,7 +495,7 @@ def cmd_lock(adapters: list[Adapter]) -> int:
                     print(f"[gap] {adapter.name}: {flavour} cannot resolve\n  {blocker}", file=sys.stderr)
                     status = 2
                     continue
-                (adapter.path / filename).write_text(render(adapter, flavour, dists, index, platforms))
+                write_lock(adapter.path / filename, render(adapter, flavour, dists, index, platforms))
                 print(f"[ok]  {adapter.name}: wrote {filename} ({len(dists)} packages)")
     return status
 
@@ -521,7 +536,7 @@ def cmd_verify(adapters: list[Adapter]) -> int:
                 if not committed.is_file():
                     print(f"[MISSING] {adapter.name}: {filename} is not committed (run `make deps`)")
                     stale += 1
-                elif committed.read_text() != expected:
+                elif not lock_matches(committed, expected):
                     print(f"[STALE] {adapter.name}: {filename} differs from the generator output"
                           f" (run `make deps ADAPTERS={adapter.name}`)")
                     stale += 1
