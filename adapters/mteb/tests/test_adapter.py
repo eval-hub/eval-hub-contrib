@@ -154,6 +154,7 @@ def test_oci_export_persists_artifacts(tmp_path, monkeypatch):
     meta_dir.mkdir()
     with open(Path("meta/job.json")) as f:
         job = json.load(f)
+    job["experiment_name"] = "unit-oci-and-mlflow"
     job["exports"] = {
         "oci": {
             "coordinates": {
@@ -404,7 +405,7 @@ def test_invalid_device_override_is_rejected(tmp_path, device):
         adapter._validate_config(adapter.job_spec)
 
 
-@pytest.mark.parametrize("failure", [None, "oci_missing", "oci_error", "mlflow_missing", "mlflow_error", "wrong_mean", "missing_samples", "bad_samples"])
+@pytest.mark.parametrize("failure", [None, "oci_missing", "oci_error", "wrong_mean", "missing_samples", "bad_samples"])
 def test_sample_artifacts_match_native_metric_and_export_safely(tmp_path, monkeypatch, failure):
     from evalhub.models.api import OCICoordinates
 
@@ -434,10 +435,6 @@ def test_sample_artifacts_match_native_metric_and_export_safely(tmp_path, monkey
         callbacks.create_oci_artifact.return_value = None
     elif failure == "oci_error":
         callbacks.create_oci_artifact.side_effect = RuntimeError("OCI denied upload")
-    elif failure == "mlflow_missing":
-        callbacks.mlflow.save.return_value = None
-    elif failure == "mlflow_error":
-        callbacks.mlflow.save.side_effect = RuntimeError("MLflow denied upload")
 
     def run(cmd, timeout):
         cfg = json.loads(Path(cmd[2]).read_text())
@@ -470,10 +467,10 @@ def test_sample_artifacts_match_native_metric_and_export_safely(tmp_path, monkey
         return
     result = adapter.run_benchmark_job(config, callbacks)
     assert result.overall_score == 0.5 and result.num_examples_evaluated == 2
-    assert result.mlflow_run_id == "native-run"
-    mlflow_files = {a.path: a.local_path.read_bytes() for a in callbacks.mlflow.save.call_args.kwargs["artifacts"]}
+    callbacks.mlflow.save.assert_not_called()
+    mlflow_files = {a.path: a.local_path.read_bytes() for a in adapter.mlflow_artifacts}
     assert mlflow_files == uploaded
-    assert set(uploaded) >= {"sample_results.jsonl", "manifest.json", "sample_references.json", "native_predictions/native.json"}
+    assert set(uploaded) >= {"evalhub_samples/sample_results.jsonl", "evalhub_samples/manifest.json", "evalhub_samples/sample_references.json", "evalhub_samples/native_predictions/native.json"}
 
 
 @pytest.mark.parametrize("value", [None, "false", 0, 1])
@@ -485,3 +482,156 @@ def test_sample_flag_requires_explicit_boolean(tmp_path, value):
     adapter = MTEBAdapter(job_spec_path=str(path))
     with pytest.raises(ValueError, match="must be a boolean"):
         adapter.run_benchmark_job(adapter.job_spec, create_autospec(JobCallbacks))
+
+
+def _entrypoint_job(tmp_path, monkeypatch, *, samples=True, experiment="unit", failure=None):
+    """Run the actual adapter from main with only native framework execution replaced."""
+    import main
+    job = json.loads(Path("meta/job.json").read_text())
+    job["parameters"] = {"tasks": ["EmotionClassification"], "save_sample_results": samples, "device": "cpu"}
+    job["experiment_name"] = experiment
+    meta = tmp_path / "meta"
+    meta.mkdir()
+    path = meta / "job.json"
+    path.write_text(json.dumps(job))
+    adapter = MTEBAdapter(job_spec_path=str(path))
+    callbacks = create_autospec(JobCallbacks)
+    callbacks.mlflow = MagicMock()
+    callbacks.mlflow.save.return_value = "run-id" if experiment else None
+    if failure == "missing":
+        callbacks.mlflow.save.return_value = None
+    elif failure == "sdk":
+        from evalhub.adapter.callbacks import _MlflowOps
+        ops = _MlflowOps(callbacks=callbacks)
+        monkeypatch.setattr(ops, "_save_odh", MagicMock(side_effect=RuntimeError("backend unavailable")))
+        callbacks.mlflow.save.side_effect = ops.save
+
+    def native(cmd, timeout):
+        config = json.loads(Path(cmd[2]).read_text())
+        output = Path(config["output_dir"])
+        model = output / "model/revision"
+        model.mkdir(parents=True)
+        (model / "task.json").write_text(json.dumps({"task_name": "EmotionClassification", "scores": {
+            "test": [{"main_score": 0.166667, "accuracy": 0.166667}]}}))
+        info = {"num_tasks_evaluated": 1}
+        if config["save_sample_results"]:
+            info.update(sample_count=3, sample_metric="EmotionClassification.test.accuracy", sample_mean=1/6)
+            folder = output / "evalhub_samples"
+            (folder / "native_predictions").mkdir(parents=True)
+            (folder / "sample_results.jsonl").write_text(''.join(json.dumps({"sample_id": str(i), "prediction": score})+'\n' for i, score in enumerate([0, .5, 0])))
+            (folder / "manifest.json").write_text(json.dumps({"primary_score": {"metric": info["sample_metric"]}, "estimand": "mean"}))
+            (folder / "sample_references.json").write_text('{}')
+            (folder / "native_predictions/native.json").write_text('[[0,0,0],[0,1,0]]')
+        (output / "evalhub_sampling_info.json").write_text(json.dumps(info))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(adapter, "_run_mteb_subprocess", native)
+    monkeypatch.setattr(main, "MTEBAdapter", lambda **kwargs: adapter)
+    monkeypatch.setattr(main.DefaultCallbacks, "from_adapter", lambda adapter: callbacks)
+    monkeypatch.setattr(main, "configure_telemetry", lambda: None)
+    return main, adapter, callbacks
+
+
+@pytest.mark.parametrize("samples", [False, True])
+@pytest.mark.parametrize("experiment", [None, "unit"])
+def test_main_owns_one_mlflow_export_and_preserves_rounded_accuracy(tmp_path, monkeypatch, samples, experiment):
+    main, adapter, callbacks = _entrypoint_job(tmp_path, monkeypatch, samples=samples, experiment=experiment)
+    with pytest.raises(SystemExit) as exc:
+        main.main()
+    assert exc.value.code == 0
+    if experiment:
+        callbacks.mlflow.save.assert_called_once()
+        args = callbacks.mlflow.save.call_args
+        assert args.args[1] is adapter.job_spec
+        assert args.args[0].overall_score == .166667
+        assert args.kwargs["artifacts"] is adapter.mlflow_artifacts
+    else:
+        callbacks.mlflow.save.assert_not_called()
+    # Retained files must still exist after run_benchmark_job's temporary-directory cleanup.
+    assert all(artifact.local_path.is_file() for artifact in adapter.mlflow_artifacts)
+    paths = {artifact.path for artifact in adapter.mlflow_artifacts}
+    assert ("evalhub_samples/sample_results.jsonl" in paths) == samples
+    assert callbacks.report_results.call_args.args[0].mlflow_run_id == ("run-id" if experiment else None)
+
+
+@pytest.mark.parametrize(("samples", "failure"), [(True, "sdk"), (False, "sdk"), (True, "missing")])
+def test_main_sample_export_failure_reports_failed_once(tmp_path, monkeypatch, samples, failure):
+    main, adapter, callbacks = _entrypoint_job(tmp_path, monkeypatch, samples=samples, failure=failure)
+    with pytest.raises(SystemExit) as exc:
+        main.main()
+    assert exc.value.code == 1
+    callbacks.mlflow.save.assert_called_once()
+    callbacks.report_results.assert_not_called()
+    failed = [call.args[0] for call in callbacks.report_status.call_args_list if call.args[0].status.value == "failed"]
+    assert len(failed) == 1
+    assert failed[0].error_message.message_code == "mlflow_save_failed"
+
+
+@pytest.mark.parametrize("samples", [False, True])
+def test_mount_detection_is_independent_of_sample_export(tmp_path, monkeypatch, samples):
+    main, adapter, callbacks = _entrypoint_job(tmp_path, monkeypatch, samples=samples)
+    mount = tmp_path / "staged"
+    mount.mkdir()
+    monkeypatch.setattr(main, "_STAGED_DATA_ROOT", mount)
+    original = adapter._run_mteb_subprocess
+    def native(cmd, timeout):
+        assert json.loads(Path(cmd[2]).read_text())["data_dir"] == str(mount)
+        return original(cmd, timeout)
+    monkeypatch.setattr(adapter, "_run_mteb_subprocess", native)
+    adapter.run_benchmark_job(adapter.job_spec, callbacks)
+
+
+def test_explicit_directory_overrides_mount_and_invalid_path_fails(tmp_path, monkeypatch):
+    main, adapter, callbacks = _entrypoint_job(tmp_path, monkeypatch, samples=False)
+    mount = tmp_path / "mounted"
+    mount.mkdir()
+    monkeypatch.setattr(main, "_STAGED_DATA_ROOT", mount)
+    explicit = tmp_path / "explicit"
+    explicit.mkdir()
+    adapter.job_spec.parameters["data_dir"] = str(explicit)
+    original = adapter._run_mteb_subprocess
+    def native(cmd, timeout):
+        assert json.loads(Path(cmd[2]).read_text())["data_dir"] == str(explicit)
+        return original(cmd, timeout)
+    monkeypatch.setattr(adapter, "_run_mteb_subprocess", native)
+    adapter.run_benchmark_job(adapter.job_spec, callbacks)
+    adapter.job_spec.parameters["data_dir"] = str(tmp_path / "missing")
+    with pytest.raises(ValueError, match="staged dataset directory"):
+        adapter.run_benchmark_job(adapter.job_spec, callbacks)
+
+
+def test_local_replay_cleans_only_reserved_sample_directory(tmp_path, monkeypatch):
+    main, adapter, callbacks = _entrypoint_job(tmp_path, monkeypatch)
+    adapter.run_benchmark_job(adapter.job_spec, callbacks)
+    root = adapter.mlflow_artifacts[0].local_path.parent
+    (root / "manifest.json").write_text('unrelated manifest')
+    (root / "evalhub_samples/stale.txt").write_text('stale')
+    adapter.run_benchmark_job(adapter.job_spec, callbacks)
+    assert not (root / "evalhub_samples/stale.txt").exists()
+    adapter.job_spec.parameters["save_sample_results"] = False
+    adapter.run_benchmark_job(adapter.job_spec, callbacks)
+    assert not (root / "evalhub_samples").exists()
+    assert (root / "manifest.json").read_text() == 'unrelated manifest'
+    assert not any(artifact.path.startswith("evalhub_samples/") for artifact in adapter.mlflow_artifacts)
+
+
+@pytest.mark.local
+def test_namespaced_artifacts_remain_readable_by_ci(tmp_path, monkeypatch):
+    main, adapter, callbacks = _entrypoint_job(tmp_path, monkeypatch)
+    adapter.run_benchmark_job(adapter.job_spec, callbacks)
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "evalhub-post-processor"))
+    from post_processor.data import read_table
+    root = adapter.mlflow_artifacts[0].local_path.parent
+    for config in [{}, {"format": "jsonl"}]:
+        table = read_table(root, config)
+        assert len(table.rows) == 3
+        assert table.primary_score == "EmotionClassification.test.accuracy"
+
+
+def test_no_experiment_needs_no_mlflow_callback(tmp_path, monkeypatch):
+    main, adapter, callbacks = _entrypoint_job(tmp_path, monkeypatch, experiment=None)
+    del callbacks.mlflow
+    with pytest.raises(SystemExit) as exc:
+        main.main()
+    assert exc.value.code == 0
+    callbacks.report_results.assert_called_once()

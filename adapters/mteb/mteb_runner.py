@@ -263,10 +263,16 @@ def _classification_task(task: Any) -> str:
     """Restrict staged/sample mode to one ordinary classification evaluation split."""
     kind = getattr(task.metadata.type, "value", task.metadata.type)
     splits = list(task.metadata.eval_splits)
-    if kind != "Classification" or len(splits) != 1 or getattr(task, "is_cross_validation", False):
-        raise ValueError("Staged data and sample export require one non-cross-validation Classification task/split")
-    if len(task.hf_subsets) != 1 or not isinstance(task.input_column_name, str):
-        raise ValueError("Staged data and sample export require one text classification subset")
+    if kind != "Classification":
+        raise ValueError(f"Staged data and sample export require Classification, got {kind}")
+    if getattr(task, "is_cross_validation", False):
+        raise ValueError("Staged data and sample export do not support cross-validation")
+    if len(splits) != 1:
+        raise ValueError(f"Staged data and sample export require one evaluation split, got {splits}")
+    if len(task.hf_subsets) != 1:
+        raise ValueError(f"Staged data and sample export require one subset, got {task.hf_subsets}")
+    if not isinstance(task.input_column_name, str):
+        raise ValueError("Staged data and sample export require one text input column")
     return splits[0]
 
 
@@ -280,15 +286,56 @@ def _classification_dataset(task: Any, subset: str, split: str) -> Any:
     return data
 
 
+def _validate_staged_labels(task: Any, data: Any, split: str, rows: list[dict[str, Any]]) -> Any:
+    """Validate labels and return their native feature for the replacement split."""
+    from datasets import ClassLabel
+
+    column = task.label_column_name
+    native = data[split]
+    feature = native.features[column]
+    labels = [row[column] for row in rows]
+    if isinstance(feature, ClassLabel):
+        expected = f"integer class IDs {dict(enumerate(feature.names))}"
+        valid = all(type(label) is int and 0 <= label < feature.num_classes for label in labels)
+    else:
+        dtype = getattr(feature, "dtype", "")
+        if dtype.startswith(("int", "uint")):
+            label_type = int
+        elif dtype in {"string", "large_string"}:
+            label_type = str
+        elif dtype.startswith("float"):
+            label_type = float
+        elif dtype == "bool":
+            label_type = bool
+        else:
+            raise ValueError(f"Cannot establish native MTEB label encoding for {column}: {feature}")
+        # Training labels define categories for Value features without ClassLabel metadata.
+        training = data.get(getattr(task, "train_split", "train"), native)
+        domain = set(training.unique(column))
+        if not domain:
+            raise ValueError(f"Cannot establish native MTEB label domain for {column}")
+        expected = f"native {dtype} labels {sorted(domain, key=repr)}"
+        valid = all(type(label) is label_type and label in domain for label in labels)
+    if not valid:
+        raise ValueError(f"Invalid staged MTEB labels: expected {expected}; preserve the native class mapping")
+    return feature
+
+
 def _install_staged_data(task: Any, directory: Path) -> None:
     """Replace only the evaluation split on every native load; retain native training data."""
     from datasets import Dataset
 
     split = _classification_task(task)
-    path = directory / f"{split}.jsonl"
-    if not path.is_file():
-        raise ValueError(f"Staged MTEB data requires {split}.jsonl")
-    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    paths = sorted(path for path in directory.rglob(f"{split}.jsonl") if path.is_file())
+    if len(paths) != 1:
+        raise ValueError(f"Staged MTEB data requires exactly one {split}.jsonl under {directory}; found {len(paths)}")
+    path = paths[0]
+    if path.is_symlink() or not path.resolve().is_relative_to(directory.resolve()):
+        raise ValueError("Staged MTEB data must remain within its data directory")
+    try:
+        rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    except OSError as exc:
+        raise ValueError(f"Cannot read staged MTEB data file {path}: {exc.strerror}") from exc
     text_column, label_column = task.input_column_name, task.label_column_name
     ids = []
     for index, row in enumerate(rows):
@@ -305,21 +352,25 @@ def _install_staged_data(task: Any, directory: Path) -> None:
     original_load = task.load_data
 
     def load_staged(*args: Any, **kwargs: Any) -> Any:
+        """Validate against freshly loaded native features, then replace only the eval split."""
         result = original_load(*args, **kwargs)
         data = _classification_dataset(task, task.hf_subsets[0], split)
-        data[split] = staged
+        feature = _validate_staged_labels(task, data, split, rows)
+        # Keep ClassLabel names/types intact across native reloads and sample limiting.
+        data[split] = staged.cast_column(label_column, feature)
         return result
 
     task.load_data = load_staged
 
 
 def _install_prediction_capture(task: Any, directory: Path) -> list[dict[str, Any]]:
-    """Retain native predictions and expose contributions to the existing mean accuracy."""
+    """Wrap the mteb==2.26.31 prediction hook; retain all native experiments unchanged."""
     split = _classification_task(task)
     original_save = task._save_task_predictions
     records: list[dict[str, Any]] = []
 
     def save_predictions(predictions: Any, model: Any, folder: Path, **kwargs: Any) -> Any:
+        """Validate the pinned callback payload and compute existing accuracy contributions."""
         if records:
             raise ValueError("Multiple prediction groups cannot share one sample accuracy metric")
         subset = kwargs.get("hf_subset", task.hf_subsets[0])
@@ -436,7 +487,7 @@ def run(config_path: Path) -> None:
     sampling_info: dict[str, Any] = {"num_tasks_evaluated": len(tasks)}
     if save_samples:
         if not records:
-            raise RuntimeError("No native classification predictions exported; use overwrite_results=true")
+            raise RuntimeError("MTEB completed without native classification predictions; sample export requires prediction output")
         metric = f"{tasks[0].metadata.name}.{tasks[0].metadata.eval_splits[0]}.accuracy"
         (sample_directory / "sample_results.jsonl").write_text(
             "".join(json.dumps(row, allow_nan=False) + "\n" for row in records)
