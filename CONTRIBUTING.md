@@ -112,11 +112,15 @@ That whole stack is expensive, so it runs **only for the adapters a pull request
 
 ATIF is the worked example: `adapters/atif/**` triggers `k8s-tests test --section adapters-atif`, which deploys MLflow and a stub judge and asserts the manifest, provenance, digest and version-range behaviour.
 
+MTEB is the second: `adapters/mteb/**` triggers `k8s-tests test --section adapters-mteb`, which submits one task from the `mteb_sts` preset to a model the adapter loads itself and asserts the scores it reported. It is the section that needs egress to the Hugging Face Hub for the model and the dataset, and whose image is the largest of the two.
+
 ### Running the same check locally
 
 ```sh
 k8s-tests --adapters atif --atif-img localhost/community-atif:dev up   # build + load, no registry
 k8s-tests test --section adapters-atif                                 # reads that image back
+k8s-tests --adapters mteb --mteb-img localhost/community-mteb:dev up
+k8s-tests test --adapter-mteb                                          # the same as --section adapters-mteb
 ```
 
 See the `k8s-tests` README for the prerequisites (`kind`, `kubectl`, `podman` or `docker`, `uv`) and the other sections.

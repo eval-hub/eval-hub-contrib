@@ -4,8 +4,8 @@ name: k8s-tests adapter end-to-end
 # the adapters that pull request changes.
 #
 # Only the adapters in COVERAGE (.github/scripts/k8s_tests_adapters.py) have a section to
-# run; ATIF is the only one today, and the rest are added one adapter at a time as their
-# sections land in k8s-tests. A PR touching adapters/atif/ runs the ATIF section and
+# run; ATIF and MTEB do today, and the rest are added one adapter at a time as their
+# sections land in k8s-tests. A PR touching adapters/mteb/ runs the MTEB section and
 # nothing else; a PR touching an adapter with no section runs nothing and says so on the
 # run page.
 #
@@ -55,8 +55,11 @@ permissions:
 
 env:
   # The k8s-tests commit this workflow runs. Bump it deliberately: the harness's
-  # section names and image flags are what the matrix below spells out.
-  K8S_TESTS_REF: 9d762fcb6d834e3e4a25c2080a0a1fbcf6941daf
+  # section names and image flags are what the matrix below spells out. This is the head
+  # of trustyai-explainability/k8s-tests#28, the pull request that adds the MTEB section:
+  # point it at that pull request's merge commit before this lands, so the pin names a
+  # commit that is on main rather than the tip of a branch that can move.
+  K8S_TESTS_REF: a9adecad49e3f22b876b1a92eefca577e78437be
   K8S_TESTS_URL: https://github.com/trustyai-explainability/k8s-tests.git
   OPERATOR_URL: https://github.com/trustyai-explainability/trustyai-service-operator.git
   # The commit under test, for the image tag and the run page: a pull_request event's
