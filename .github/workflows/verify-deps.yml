@@ -1,0 +1,76 @@
+name: Verify adapter dependency locks
+
+# Regenerates every converted adapter's locks and fails when the committed file
+# is not what the generator writes — a hand-edited lock, or a declaration change
+# without a regeneration. It also resolves each declaration against its AIPCC
+# channel, so a pin the channel cannot serve fails here rather than in a release
+# build. See docs/dependencies.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'adapters/**/requirements.txt'
+      - 'adapters/**/*.lock'
+      - 'adapters/**/aipcc.yaml'
+      - 'scripts/deps.py'
+      - 'Makefile'
+      - '.github/workflows/verify-deps.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'adapters/**/requirements.txt'
+      - 'adapters/**/*.lock'
+      - 'adapters/**/aipcc.yaml'
+      - 'scripts/deps.py'
+      - 'Makefile'
+      - '.github/workflows/verify-deps.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-deps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  locks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Generator unit tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
+      - name: Locks are current
+        run: make deps-verify
+
+      # The report is the review artefact: direct pins, then the resolved
+      # transitives that differ between PyPI and the channel.
+      - name: Dependency report
+        if: always()
+        # `shell: bash` opts into `-eo pipefail`. The Linux default is `bash -e`
+        # without it, so `make deps-report` could fail while `tee` succeeded and
+        # this step would report success over an empty or partial report.
+        shell: bash
+        run: make deps-report | tee deps-report.md
+
+      - name: Upload dependency report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deps-report
+          path: deps-report.md
+          if-no-files-found: ignore
