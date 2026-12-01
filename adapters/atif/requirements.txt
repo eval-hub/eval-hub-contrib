@@ -2,7 +2,7 @@
 # carries the ATIF v1.0-v1.8 models, the declared `extra` provenance policy and
 # typed trajectory score summaries.
 eval-hub-sdk[adapter]~=1.1.0
-opentelemetry-api==1.44.0
+opentelemetry-api==1.45.3
 httpx==0.28.1
 PyYAML==6.0.3
 
