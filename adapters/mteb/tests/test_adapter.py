@@ -402,3 +402,86 @@ def test_invalid_device_override_is_rejected(tmp_path, device):
 
     with pytest.raises(ValueError, match="device must be one of"):
         adapter._validate_config(adapter.job_spec)
+
+
+@pytest.mark.parametrize("failure", [None, "oci_missing", "oci_error", "mlflow_missing", "mlflow_error", "wrong_mean", "missing_samples", "bad_samples"])
+def test_sample_artifacts_match_native_metric_and_export_safely(tmp_path, monkeypatch, failure):
+    from evalhub.models.api import OCICoordinates
+
+    job = json.loads(Path("meta/job.json").read_text())
+    job["parameters"].update(save_sample_results=True, tasks=["EmotionClassification"])
+    job["experiment_name"] = "unit-persistence"
+    meta = tmp_path / "meta"
+    meta.mkdir()
+    path = meta / "job.json"
+    path.write_text(json.dumps(job))
+    adapter = MTEBAdapter(job_spec_path=str(path))
+    config = adapter.job_spec
+    config.exports = MagicMock()
+    config.exports.oci.coordinates = OCICoordinates(oci_host="quay.io", oci_repository="unit/mteb")
+    callbacks = create_autospec(JobCallbacks)
+    callbacks.mlflow = MagicMock()
+    callbacks.mlflow.save.return_value = "native-run"
+    uploaded = {}
+
+    def upload(spec):
+        uploaded.update({p.relative_to(spec.files_path).as_posix(): p.read_bytes() for p in spec.files_path.rglob("*") if p.is_file()})
+        return OCIArtifactResult(digest="sha256:unit", reference="unit/mteb@sha256:unit")
+
+    callbacks.create_oci_artifact.side_effect = upload
+    if failure == "oci_missing":
+        callbacks.create_oci_artifact.side_effect = None
+        callbacks.create_oci_artifact.return_value = None
+    elif failure == "oci_error":
+        callbacks.create_oci_artifact.side_effect = RuntimeError("OCI denied upload")
+    elif failure == "mlflow_missing":
+        callbacks.mlflow.save.return_value = None
+    elif failure == "mlflow_error":
+        callbacks.mlflow.save.side_effect = RuntimeError("MLflow denied upload")
+
+    def run(cmd, timeout):
+        cfg = json.loads(Path(cmd[2]).read_text())
+        assert cfg["save_sample_results"] is True
+        output = Path(cfg["output_dir"])
+        model = output / "model/revision"
+        model.mkdir(parents=True)
+        (model / "EmotionClassification.json").write_text(json.dumps({"task_name": "EmotionClassification", "scores": {
+            "test": [{"main_score": 0.5, "accuracy": 0.5, "hf_subset": "default"}]
+        }}))
+        (output / "evalhub_sampling_info.json").write_text(json.dumps({"num_tasks_evaluated": 1, "sample_count": 2,
+            "sample_metric": "EmotionClassification.test.accuracy", "sample_mean": 0.1 if failure == "wrong_mean" else 0.5}))
+        if failure != "missing_samples":
+            samples = output / "evalhub_samples"
+            (samples / "native_predictions").mkdir(parents=True)
+            (samples / "native_predictions/native.json").write_text('[[0,0],[0,0]]')
+            (samples / "sample_results.jsonl").write_text('{"sample_id":"a","prediction":1.0}\n{"sample_id":"b","prediction":0.0}\n')
+            if failure == "bad_samples":
+                (samples / "sample_results.jsonl").write_text('{"sample_id":"a","prediction":0.1}\n{"sample_id":"b","prediction":0.1}\n')
+            (samples / "sample_references.json").write_text('{"labels":[0,1]}')
+            (samples / "manifest.json").write_text('{"primary_score":{"metric":"EmotionClassification.test.accuracy"},"estimand":"mean"}')
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(adapter, "_run_mteb_subprocess", run)
+    if failure:
+        with pytest.raises((RuntimeError, ValueError)):
+            adapter.run_benchmark_job(config, callbacks)
+        event = callbacks.report_status.call_args.args[0]
+        assert event.status.value == "failed" and event.error_message.message
+        return
+    result = adapter.run_benchmark_job(config, callbacks)
+    assert result.overall_score == 0.5 and result.num_examples_evaluated == 2
+    assert result.mlflow_run_id == "native-run"
+    mlflow_files = {a.path: a.local_path.read_bytes() for a in callbacks.mlflow.save.call_args.kwargs["artifacts"]}
+    assert mlflow_files == uploaded
+    assert set(uploaded) >= {"sample_results.jsonl", "manifest.json", "sample_references.json", "native_predictions/native.json"}
+
+
+@pytest.mark.parametrize("value", [None, "false", 0, 1])
+def test_sample_flag_requires_explicit_boolean(tmp_path, value):
+    job = json.loads(Path("meta/job.json").read_text())
+    job["parameters"]["save_sample_results"] = value
+    path = tmp_path / "job.json"
+    path.write_text(json.dumps(job))
+    adapter = MTEBAdapter(job_spec_path=str(path))
+    with pytest.raises(ValueError, match="must be a boolean"):
+        adapter.run_benchmark_job(adapter.job_spec, create_autospec(JobCallbacks))

@@ -3,7 +3,6 @@
 import json
 import sys
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 
@@ -269,3 +268,91 @@ def test_run_forwards_batch_size_and_writes_effective_sampling_metadata(
         "num_tasks_evaluated": 2,
     }
     assert all(not task.loaded for task in tasks)
+
+
+class ClassificationTask(FakeTask):
+    """Model the pinned native prediction callback without downloads."""
+    def __init__(self):
+        super().__init__({
+            "train": Dataset.from_dict({"text": ["train a", "train b"], "label": [0, 1]}),
+            "test": Dataset.from_dict({"sample_id": ["a", "b"], "text": ["test a", "test b"], "label": [0, 1]}),
+        }, name="EmotionClassification", task_type="Classification")
+        self.hf_subsets = ["default"]
+        self.input_column_name = "text"
+        self.label_column_name = "label"
+        self.n_experiments = 2
+        self.is_cross_validation = False
+
+    def _save_task_predictions(self, predictions, model, folder, **kwargs):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "EmotionClassification_predictions.json").write_text(json.dumps(predictions))
+
+
+def test_staged_data_replaces_only_test_split_on_each_load(tmp_path, monkeypatch):
+    class StagedDataset(Dataset):
+        @classmethod
+        def from_list(cls, rows):
+            return cls(rows)
+    monkeypatch.setitem(sys.modules, "datasets", SimpleNamespace(Dataset=StagedDataset))
+    task = ClassificationTask()
+    training = task.dataset["train"]
+    rows = [{"sample_id": "staged", "text": "staged evaluation", "label": 1}]
+    (tmp_path / "test.jsonl").write_text(json.dumps(rows[0]) + "\n")
+    mteb_runner._install_staged_data(task, tmp_path)
+    for _ in range(2):
+        task.load_data()
+        assert task.dataset["train"] is training
+        assert task.dataset["test"].rows == rows
+        task.unload_data()
+
+
+@pytest.mark.parametrize("records", [[], [{"text": "missing ID", "label": 0}], [
+    {"sample_id": "same", "text": "one", "label": 0}, {"sample_id": "same", "text": "two", "label": 1}
+]])
+def test_invalid_staged_data_does_not_fall_back(tmp_path, monkeypatch, records):
+    monkeypatch.setitem(sys.modules, "datasets", SimpleNamespace(Dataset=Dataset))
+    (tmp_path / "test.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records))
+    with pytest.raises(ValueError, match="staged MTEB|Staged MTEB"):
+        mteb_runner._install_staged_data(ClassificationTask(), tmp_path)
+
+
+def test_prediction_capture_preserves_experiments_and_native_files(tmp_path):
+    task = ClassificationTask()
+    rows = mteb_runner._install_prediction_capture(task, tmp_path)
+    task._save_task_predictions([[0, 0], [1, 1]], object(), tmp_path / "native_predictions", hf_subset="default", hf_split="test")
+    assert rows == [{"sample_id": "a", "prediction": 0.5}, {"sample_id": "b", "prediction": 0.5}]
+    assert task.n_experiments == 2
+    reference = json.loads((tmp_path / "sample_references.json").read_text())
+    assert reference["labels"] == [0, 1] and reference["predictions"] == [[0, 0], [1, 1]]
+    assert (tmp_path / "native_predictions/EmotionClassification_predictions.json").exists()
+    assert "text" not in reference
+
+
+@pytest.mark.parametrize("predictions", [[[0, 1]], [[0], [1]], [[float("nan"), 1], [0, 1]]])
+def test_prediction_capture_rejects_invalid_native_runs(tmp_path, predictions):
+    task = ClassificationTask()
+    rows = mteb_runner._install_prediction_capture(task, tmp_path)
+    with pytest.raises(ValueError, match="Native|Invalid native"):
+        task._save_task_predictions(predictions, object(), tmp_path / "native_predictions")
+    assert rows == []
+
+
+def test_sample_runner_enables_native_prediction_folder(tmp_path, monkeypatch):
+    task = ClassificationTask()
+    def evaluate(model, tasks, **kwargs):
+        task.load_data()
+        task._save_task_predictions([[0, 0], [1, 1]], model, kwargs["prediction_folder"], hf_split="test", hf_subset="default")
+        task.unload_data()
+    monkeypatch.setitem(sys.modules, "mteb", SimpleNamespace(
+        get_tasks=lambda **kwargs: [task], get_model=lambda *a, **k: object(),
+        ResultCache=lambda **kwargs: object(), evaluate=evaluate,
+    ))
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"model_name": "test-model", "tasks": ["EmotionClassification"],
+                                "batch_size": 2, "save_sample_results": True, "output_dir": str(tmp_path)}))
+    mteb_runner.run(path)
+    info = json.loads((tmp_path / "evalhub_sampling_info.json").read_text())
+    assert info["sample_count"] == 2 and info["sample_mean"] == 0.5
+    assert info["sample_metric"] == "EmotionClassification.test.accuracy"
+    manifest = json.loads((tmp_path / "evalhub_samples/manifest.json").read_text())
+    assert manifest["primary_score"]["metric"] == info["sample_metric"]

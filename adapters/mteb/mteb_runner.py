@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import sys
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
@@ -258,6 +259,101 @@ def _install_sample_limit(task: Any, limit: int) -> int:
         unload_data()
 
 
+def _classification_task(task: Any) -> str:
+    """Restrict staged/sample mode to one ordinary classification evaluation split."""
+    kind = getattr(task.metadata.type, "value", task.metadata.type)
+    splits = list(task.metadata.eval_splits)
+    if kind != "Classification" or len(splits) != 1 or getattr(task, "is_cross_validation", False):
+        raise ValueError("Staged data and sample export require one non-cross-validation Classification task/split")
+    if len(task.hf_subsets) != 1 or not isinstance(task.input_column_name, str):
+        raise ValueError("Staged data and sample export require one text classification subset")
+    return splits[0]
+
+
+def _classification_dataset(task: Any, subset: str, split: str) -> Any:
+    """Find the evaluation dataset without touching the task's training split."""
+    data = task.dataset
+    if subset in data:
+        data = data[subset]
+    if split not in data or not _is_dataset(data[split]):
+        raise ValueError(f"Missing classification dataset for {task.metadata.name}/{subset}/{split}")
+    return data
+
+
+def _install_staged_data(task: Any, directory: Path) -> None:
+    """Replace only the evaluation split on every native load; retain native training data."""
+    from datasets import Dataset
+
+    split = _classification_task(task)
+    path = directory / f"{split}.jsonl"
+    if not path.is_file():
+        raise ValueError(f"Staged MTEB data requires {split}.jsonl")
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    text_column, label_column = task.input_column_name, task.label_column_name
+    ids = []
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict) or not isinstance(row.get(text_column), str) or label_column not in row:
+            raise ValueError(f"Invalid staged MTEB classification record {index}")
+        ident = row.get("sample_id")
+        label = row[label_column]
+        if not isinstance(ident, str) or not ident or not isinstance(label, (str, int, float)) or isinstance(label, float) and not math.isfinite(label):
+            raise ValueError(f"Invalid staged MTEB sample ID or label at record {index}")
+        ids.append(ident)
+    if not rows or len(ids) != len(set(ids)):
+        raise ValueError("Staged MTEB data must contain nonempty records with unique sample_id values")
+    staged = Dataset.from_list(rows)
+    original_load = task.load_data
+
+    def load_staged(*args: Any, **kwargs: Any) -> Any:
+        result = original_load(*args, **kwargs)
+        data = _classification_dataset(task, task.hf_subsets[0], split)
+        data[split] = staged
+        return result
+
+    task.load_data = load_staged
+
+
+def _install_prediction_capture(task: Any, directory: Path) -> list[dict[str, Any]]:
+    """Retain native predictions and expose contributions to the existing mean accuracy."""
+    split = _classification_task(task)
+    original_save = task._save_task_predictions
+    records: list[dict[str, Any]] = []
+
+    def save_predictions(predictions: Any, model: Any, folder: Path, **kwargs: Any) -> Any:
+        if records:
+            raise ValueError("Multiple prediction groups cannot share one sample accuracy metric")
+        subset = kwargs.get("hf_subset", task.hf_subsets[0])
+        if kwargs.get("hf_split", split) != split or subset != task.hf_subsets[0]:
+            raise ValueError("Native prediction subset/split differs from sample selection")
+        dataset = _classification_dataset(task, subset, split)[split]
+        labels = list(dataset[task.label_column_name])
+        runs = predictions.tolist() if hasattr(predictions, "tolist") else predictions
+        if not labels or not isinstance(runs, list) or len(runs) != task.n_experiments:
+            raise ValueError("Native classification prediction experiment count is incomplete")
+        if any(not isinstance(run, list) or len(run) != len(labels) for run in runs):
+            raise ValueError("Native prediction counts do not match classification records")
+        for run in runs:
+            if any(not isinstance(value, (str, int, float)) or isinstance(value, float) and not math.isfinite(value) for value in run):
+                raise ValueError("Invalid native classification prediction")
+        ids = (list(dataset["sample_id"]) if "sample_id" in dataset.column_names else
+               [f"{task.metadata.name}:{subset}:{split}:{index}" for index in range(len(labels))])
+        if any(not isinstance(ident, str) or not ident for ident in ids) or len(set(ids)) != len(ids):
+            raise ValueError("Native sample IDs must be nonempty and unique")
+        original_save(predictions, model, folder, **kwargs)
+        for index, label in enumerate(labels):
+            records.append({"sample_id": ids[index],
+                            "prediction": sum(run[index] == label for run in runs) / len(runs)})
+        # Ground truth and native experiment outputs support independent reconstruction, without input text.
+        (directory / "sample_references.json").write_text(json.dumps({
+            "sample_ids": ids, "labels": labels, "predictions": runs,
+            "task": task.metadata.name, "split": split, "subset": subset,
+        }, allow_nan=False))
+        return None
+
+    task._save_task_predictions = save_predictions
+    return records
+
+
 def run(config_path: Path) -> None:
     # Keep importing the adapter and its sampling helpers lightweight; MTEB is
     # available in the runtime image, but not required by the unit-test job.
@@ -286,6 +382,22 @@ def run(config_path: Path) -> None:
 
     if not tasks:
         raise RuntimeError("MTEB task selection returned no tasks")
+
+    save_samples = config.get("save_sample_results", False)
+    if type(save_samples) is not bool:
+        raise ValueError("save_sample_results must be a boolean")
+    data_dir = config.get("data_dir")
+    records: list[dict[str, Any]] = []
+    sample_directory = Path(config["output_dir"]) / "evalhub_samples"
+    if save_samples or data_dir is not None:
+        if len(tasks) != 1:
+            raise ValueError("Staged data and sample export require exactly one explicit task")
+        _classification_task(tasks[0])
+    if data_dir is not None:
+        _install_staged_data(tasks[0], Path(data_dir))
+    if save_samples:
+        sample_directory.mkdir()
+        records = _install_prediction_capture(tasks[0], sample_directory)
 
     examples_by_task: dict[str, int] = {}
     num_examples = config.get("num_examples")
@@ -318,9 +430,22 @@ def run(config_path: Path) -> None:
         ),
         co2_tracker=config.get("co2_tracker", False),
         show_progress_bar=verbosity > 0,
+        **({"prediction_folder": sample_directory / "native_predictions"} if save_samples else {}),
     )
 
-    sampling_info = {"num_tasks_evaluated": len(tasks)}
+    sampling_info: dict[str, Any] = {"num_tasks_evaluated": len(tasks)}
+    if save_samples:
+        if not records:
+            raise RuntimeError("No native classification predictions exported; use overwrite_results=true")
+        metric = f"{tasks[0].metadata.name}.{tasks[0].metadata.eval_splits[0]}.accuracy"
+        (sample_directory / "sample_results.jsonl").write_text(
+            "".join(json.dumps(row, allow_nan=False) + "\n" for row in records)
+        )
+        (sample_directory / "manifest.json").write_text(json.dumps({
+            "primary_score": {"metric": metric}, "estimand": "mean"
+        }))
+        sampling_info.update(sample_count=len(records), sample_metric=metric,
+                             sample_mean=sum(row["prediction"] for row in records) / len(records))
     if num_examples is not None:
         sampling_info.update(
             {

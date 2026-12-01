@@ -135,6 +135,8 @@ You can also filter tasks by type using the `task_types` parameter:
 | `batch_size` | `int` | `32` | Positive JSON integer batch size for encoding. String and floating-point values are rejected. |
 | `num_examples` | `int` or `null` | `null` | Maximum examples per evaluation split and subset for each task. Retrieval tasks limit queries and matching relevance judgments while retaining and processing the full corpus; retrieval corpus loading and encoding time are not bounded by this parameter. Unsupported task data layouts fail with a clear error. Partial-sample scores are not directly comparable to full-dataset scores. |
 | `device` | `str` | `null` | Device override: `cpu`, `mps`, `cuda`, or `cuda:<index>` (for example, `cuda:0`). Omit to let MTEB choose the device. Jobs with an override use the Python API so full-dataset and sample-limited runs accept the same values. |
+| `save_sample_results` | `bool` | `false` | Opt in to native predictions and per-record contributions to existing accuracy for one text classification task/subset/split. Configured persistence failures fail the job. |
+| `data_dir` | `str` or `null` | `null` | Staged classification evaluation directory; automatically uses `/test_data` when mounted. See the staged-data format below. |
 | `verbosity` | `int` | `2` | MTEB verbosity level (0-3) |
 | `co2_tracker` | `bool` | `false` | Enable CO2 emissions tracking |
 | `overwrite_results` | `bool` | `true` | Overwrite existing results |
@@ -374,3 +376,39 @@ The adapter works with any model supported by MTEB, including:
 - [MTEB Leaderboard](https://huggingface.co/spaces/mteb/leaderboard)
 - [eval-hub-sdk Documentation](https://github.com/eval-hub/eval-hub-sdk)
 - [Sentence Transformers](https://www.sbert.net/)
+
+## Staged classification data and per-sample results
+
+Set `parameters.save_sample_results: true` (strict boolean, default false) for
+one ordinary text `Classification` task, with one subset and evaluation split.
+For example use the existing `mteb_classification` benchmark with
+`tasks: [EmotionClassification]`. Other task types, cross-validation and multiple
+selected tasks/subsets/splits fail clearly in this mode. Existing default CLI,
+sampling and device behavior is unchanged when these options are absent.
+
+MTEB writes its native predictions through `prediction_folder`. The adapter
+retains those files under `native_predictions/`, plus `sample_references.json`
+with native class labels and prediction arrays, without input texts. Canonical
+`sample_results.jsonl` contains IDs and each record's fraction of correct native
+predictions across all classification experiments. Their mean must match the
+existing `<task>.<split>.accuracy` metric before publishing. No new metric,
+benchmark, classifier settings or experiment counts are introduced. The manifest
+identifies that accuracy metric; `num_examples_evaluated` counts exported unique
+records in sample mode (historical task-count behavior remains outside it).
+
+To use supplied evaluation records, stage `<split>.jsonl` through the existing
+`test_data_ref` (normally `/test_data/test.jsonl`), or set `parameters.data_dir`.
+Each record needs a unique nonempty string `sample_id`, the native text column
+(`text` for EmotionClassification) and native label (`label`). The Python runner
+replaces only the selected evaluation split on each MTEB load, retaining normal
+native training data and scoring. Empty, missing or invalid staged data fails;
+it does not fall back to the upstream evaluation split. `num_examples`, if set,
+then caps the staged split normally. Native training data/model downloads still
+need connectivity or an already populated cache.
+
+Samples, native predictions and reference labels are included in configured
+OCI and MLflow exports. Opted-in export errors or missing references fail the
+evaluation. With no export configured, local results remain on the filesystem;
+pod-local files are ephemeral in Kubernetes. Set `overwrite_results: true` when
+requesting samples: a cached aggregate without newly generated predictions is
+not enough. The API has no new top-level fields; these are free-form parameters.
