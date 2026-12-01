@@ -41,8 +41,14 @@ whole job.
 
 Required job parameter: `parameters.scenario` (e.g. `foundry.red_team_agent`,
 `airt.leakage`, `garak.encoding`). Optional: `max_objectives` (→
-`--max-dataset-size`), `techniques` (concrete technique names only — not
-aggregates like `easy`), `scan_timeout`, attacker/scorer provider overrides.
+`--max-dataset-size`), `techniques` (optional list for `pyrit_scan
+--techniques`; for `foundry.red_team_agent` use enum values such as
+`easy` / `base64` / `rot13` / `jailbreak` — not `baseline`),
+`scan_timeout`, attacker/scorer provider overrides.
+
+Scoring needs a real OpenAI-compatible chat endpoint (e.g. EnMaaS). Thin
+inference simulators that do not return judge-parseable JSON will fail
+the objective scorer even when the CLI starts cleanly.
 
 ## Layout
 
@@ -64,8 +70,12 @@ adapters/pyrit/
 ```bash
 make test-pyrit
 make image-pyrit REGISTRY=quay.io/evalhub
-# Cluster amd64 build from 8c028dc: ~1.01 GB compressed / ~1.9 GB on-disk in container
-# (earlier local aarch64 `podman image inspect` virtual size was ~2.84 GB — different metric)
+# Build for the cluster node arch (many OpenShift clusters are amd64;
+# Apple Silicon local defaults are aarch64 and will Exec format error on
+# amd64-only nodes). Multi-arch / arm64 clusters are fine when the image
+# matches. Example amd64 size from 8c028dc: ~1.01 GB compressed / ~1.9 GB
+# on-disk (earlier local aarch64 `podman image inspect` virtual size was
+# ~2.84 GB — different metric).
 podman image inspect quay.io/evalhub/community-pyrit:latest --format '{{.Size}}'
 make push-pyrit REGISTRY=quay.io/evalhub
 ```
@@ -77,7 +87,10 @@ by default (no special `IMAGE_MAP` entry required).
 The Containerfile installs `unixODBC` (pyodbc) and a temporary Rust toolchain
 (`base2048` has no wheel on some arches), then removes build-only packages.
 `constraints.txt` pins the transitive tree from a successful image freeze.
-The adapter always passes `--start-server --auth-mode none` so the job does
+Publish an image that matches the cluster node architecture (or a multi-arch
+manifest). An aarch64-only Apple Silicon build will fail with
+`Exec format error` on amd64-only nodes; the reverse is also true. The
+adapter always passes `--start-server --auth-mode none` so the job does
 not need a pre-running backend or interactive auth. The backend binds
 loopback only (`127.0.0.1:8000`).
 
@@ -87,11 +100,12 @@ Running without internet access has not been tested. Pre-caching datasets
 in the image or mounting them into the pod may help, but that path is
 also unverified.
 
-Local smoke (needs a reachable OpenAI-compatible endpoint in `meta/job.json`):
+Local smoke (needs a reachable OpenAI-compatible endpoint in `meta/job.json`).
+Target / attacker / scorer credentials come from `model.auth.secret_ref` (or a
+local `file:///` auth directory) — not from `OPENAI_API_KEY`:
 
 ```bash
-EVALHUB_MODE=local EVALHUB_JOB_SPEC_PATH=meta/job.json \
-  OPENAI_API_KEY=... python main.py
+EVALHUB_MODE=local EVALHUB_JOB_SPEC_PATH=meta/job.json python main.py
 ```
 
 ## Secrets / auxiliary model roles

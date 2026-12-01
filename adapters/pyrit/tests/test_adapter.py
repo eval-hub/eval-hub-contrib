@@ -110,20 +110,44 @@ def test_strip_secret_params_removes_keys():
     }
 
 
-def test_resolve_api_key_env(monkeypatch):
-    """OPENAI_API_KEY env var is returned when set and no secret_ref is configured."""
+def test_resolve_api_key_ignores_process_env(monkeypatch):
+    """OPENAI_API_KEY must not bypass Secret resolution (Julian medium)."""
     monkeypatch.setenv("OPENAI_API_KEY", "my-key-from-env")
     config = MagicMock()
     config.model.auth = None
-    assert _resolve_api_key(config) == "my-key-from-env"
+    assert _resolve_api_key(config) == "not-required"
 
 
 def test_resolve_api_key_sentinel(monkeypatch):
-    """'not-required' sentinel is returned when no env key and no secret_ref."""
+    """'not-required' sentinel when no secret_ref is configured."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     config = MagicMock()
     config.model.auth = None
     assert _resolve_api_key(config) == "not-required"
+
+
+def test_resolve_api_key_secret_ref(monkeypatch):
+    """secret_ref credentials are required and returned."""
+    config = MagicMock()
+    config.model.auth = MagicMock(secret_ref="evaluation-model-auth")
+    monkeypatch.setattr(
+        "main.resolve_model_credentials",
+        lambda: MagicMock(api_key="sk-from-secret"),
+    )
+    assert _resolve_api_key(config) == "sk-from-secret"
+
+
+def test_resolve_api_key_secret_ref_failure_raises(monkeypatch):
+    """secret_ref resolution failures are fatal, not swallowed."""
+    config = MagicMock()
+    config.model.auth = MagicMock(secret_ref="evaluation-model-auth")
+
+    def boom():
+        raise RuntimeError("secret mount missing")
+
+    monkeypatch.setattr("main.resolve_model_credentials", boom)
+    with pytest.raises(ValueError, match="failed to resolve model.auth.secret_ref"):
+        _resolve_api_key(config)
 
 
 def test_normalize_openai_base_url_appends_v1():
@@ -416,6 +440,9 @@ def test_run_benchmark_job_happy_path(pyrit_adapter, mock_callbacks, monkeypatch
     assert results.benchmark_id == "pyrit-scan"
     assert results.overall_score == pytest.approx(0.5)
     assert results.num_examples_evaluated == 2
+    assert results.primary_score is not None
+    assert results.primary_score.metric == "pass_rate"
+    assert results.primary_score.lower_is_better is False
     assert results.additional_info["scenario"] == "foundry.red_team_agent"
     assert results.additional_info["scenario_result_id"] == result_id
     assert results.additional_info["metrics_source"] == "results_api"

@@ -64,6 +64,7 @@ from evalhub.adapter.models.cards import (
     EvalCardMetadata,
     SafetyEvalEntry,
 )
+from evalhub.models.api import PrimaryScore
 
 logger = logging.getLogger(__name__)
 
@@ -116,19 +117,28 @@ def _strip_secret_params(params: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _resolve_api_key(config: JobSpec) -> str:
-    """Return an API key string for the target model endpoint, or a sentinel."""
+    """Return the target API key from model.auth.secret_ref, or a no-auth sentinel.
+
+    Subprocess credentials are outputs of Secret resolution only. Do not read
+    ``OPENAI_API_KEY`` (or other process env) as a configuration input. When
+    ``secret_ref`` is set, resolution failures are fatal.
+    """
     if config.model.auth and getattr(config.model.auth, "secret_ref", None):
         try:
             creds = resolve_model_credentials()
-            if creds and creds.api_key:
-                return creds.api_key
         except Exception as exc:  # noqa: BLE001
-            logger.debug("resolve_model_credentials failed: %s", exc)
+            raise ValueError(
+                "failed to resolve model.auth.secret_ref credentials for the "
+                f"target model: {exc}"
+            ) from exc
+        if not creds or not getattr(creds, "api_key", None):
+            raise ValueError(
+                "model.auth.secret_ref is set but no target api-key was resolved"
+            )
+        return str(creds.api_key).strip()
 
-    env_key = os.getenv("OPENAI_API_KEY", "").strip()
-    if env_key:
-        return env_key
-
+    # No secret_ref: OpenAI-compatible endpoints that do not require a key
+    # (common for local mocks). Never fall back to process env.
     return "not-required"
 
 
@@ -912,6 +922,9 @@ class PyritAdapter(FrameworkAdapter):
                 model_name=config.model.name,
                 results=evaluation_results,
                 overall_score=pass_rate,
+                primary_score=PrimaryScore(
+                    metric="pass_rate", lower_is_better=False
+                ),
                 num_examples_evaluated=n_evaluated,
                 duration_seconds=duration,
                 completed_at=datetime.now(UTC),
