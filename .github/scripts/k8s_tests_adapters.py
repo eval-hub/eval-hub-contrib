@@ -28,6 +28,7 @@ from pathlib import Path
 # trustyai-explainability/k8s-tests, and nothing else here has to change.
 COVERAGE: dict[str, dict[str, str]] = {
     "atif": {"section": "adapters-atif", "image_flag": "atif-img"},
+    "mteb": {"section": "adapters-mteb", "image_flag": "mteb-img"},
 }
 
 SAFE_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$")
