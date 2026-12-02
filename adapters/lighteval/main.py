@@ -580,6 +580,13 @@ class LightEvalAdapter(FrameworkAdapter):
         else:
             raise ValueError(f"Unsupported model provider: {provider}")
 
+        # A job-supplied api_key wins over the one resolved from the model secret, and
+        # only the winner is rendered: LightEval keeps the last duplicate argument, so
+        # rendering both would leave the effective key dependent on argument order.
+        if explicit_api_key is not None:
+            api_key = explicit_api_key
+            masked_value = _REDACTED
+
         # Render the command the subprocess runs and the command that is logged from
         # the same pieces, so an argument added later cannot reach one and miss the
         # other; only the api_key value differs between them.
@@ -588,11 +595,6 @@ class LightEvalAdapter(FrameworkAdapter):
         if api_key is not None:
             cli_model_args = f"{model_args},api_key={api_key}"
             logged_model_args = f"{model_args},api_key={masked_value}"
-        # Appended after the resolved key so a job-supplied one still wins (LightEval
-        # keeps the last duplicate), and masked like every other key in the log.
-        if explicit_api_key is not None:
-            cli_model_args = f"{cli_model_args},api_key={explicit_api_key}"
-            logged_model_args = f"{logged_model_args},api_key={_REDACTED}"
 
         cmd = [*_lighteval_cmd, *subcommand, cli_model_args, tasks_arg]
         log_cmd = [*_lighteval_cmd, *subcommand, logged_model_args, tasks_arg]

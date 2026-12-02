@@ -1049,6 +1049,44 @@ def test_run_lighteval_masks_api_key_from_parameters(
     assert "resolved-api-key-other" not in caplog.text
 
 
+@pytest.mark.integration
+def test_run_lighteval_uses_one_api_key(adapter, tmp_path, monkeypatch, caplog):
+    """A job-supplied api_key replaces the resolved one instead of following it."""
+    adapter.job_spec.parameters["parameters"] = {"api_key": "param-api-key-secret"}
+    captured: dict = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        results_dir = tmp_path / "output" / "results"
+        results_dir.mkdir(parents=True, exist_ok=True)
+        (results_dir / "results_test.json").write_text(json.dumps(CANNED_RESULTS))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "main.resolve_model_credentials",
+        lambda: SimpleNamespace(api_key="resolved-api-key-other"),
+    )
+    monkeypatch.setenv("HF_TOKEN", "fake")
+
+    with caplog.at_level(logging.INFO):
+        adapter._run_lighteval(
+            model_config=adapter.job_spec.model,
+            tasks=["boolq"],
+            output_dir=tmp_path / "output",
+            num_fewshot=0,
+            limit=1,
+            batch_size=1,
+            benchmark_config=adapter.job_spec.parameters,
+        )
+
+    model_args = next(arg for arg in captured["cmd"] if arg.startswith("model_name="))
+    assert model_args.count("api_key=") == 1
+    assert "api_key=param-api-key-secret" in model_args
+    assert "resolved-api-key-other" not in model_args
+    assert caplog.text.count("api_key=***") == 1
+
+
 # ── L1 fix: max_samples parameter forwarding ──────────────────────────────────
 
 @pytest.mark.integration
