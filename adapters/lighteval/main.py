@@ -503,9 +503,12 @@ class LightEvalAdapter(FrameworkAdapter):
         # The api key is the only part of the command line that carries credential
         # material, so it is tracked apart from ``model_args``: the subprocess gets
         # the real value, while the command line that is logged is rendered from a
-        # placeholder, and neither rendering is derived from the other.
+        # placeholder, and neither rendering is derived from the other. A job may
+        # also pass its own key in the benchmark parameters; that one is taken out of
+        # ``model_args`` below for the same reason.
         api_key: str | None = None
         masked_value = _REDACTED
+        explicit_api_key: str | None = None
 
         if provider == "transformers":
             # For HuggingFace transformers models
@@ -557,6 +560,9 @@ class LightEvalAdapter(FrameworkAdapter):
             if not isinstance(parameters, dict):
                 raise ValueError("parameters must be an object")
             parameters = dict(parameters)
+            # A job-supplied api_key is credential material too: keep it out of
+            # ``model_args``, which is copied into the logged command.
+            explicit_api_key = parameters.pop("api_key", None)
             # generation_parameters is declared at the top level of the provider schema;
             # forward it if not already overridden by the nested "parameters" sub-key.
             if "generation_parameters" in benchmark_config and "generation_parameters" not in parameters:
@@ -582,6 +588,11 @@ class LightEvalAdapter(FrameworkAdapter):
         if api_key is not None:
             cli_model_args = f"{model_args},api_key={api_key}"
             logged_model_args = f"{model_args},api_key={masked_value}"
+        # Appended after the resolved key so a job-supplied one still wins (LightEval
+        # keeps the last duplicate), and masked like every other key in the log.
+        if explicit_api_key is not None:
+            cli_model_args = f"{cli_model_args},api_key={explicit_api_key}"
+            logged_model_args = f"{logged_model_args},api_key={_REDACTED}"
 
         cmd = [*_lighteval_cmd, *subcommand, cli_model_args, tasks_arg]
         log_cmd = [*_lighteval_cmd, *subcommand, logged_model_args, tasks_arg]
