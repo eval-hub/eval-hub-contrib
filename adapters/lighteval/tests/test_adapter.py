@@ -6,6 +6,7 @@ returns parsed results inline, so no filesystem setup is needed.
 
 import copy
 import json
+import logging
 import os
 import shutil
 import sys
@@ -962,6 +963,44 @@ def test_run_lighteval_passes_staged_hf_environment_to_subprocess(
     )
 
     assert captured["env"] == staged_env
+
+
+@pytest.mark.integration
+def test_run_lighteval_logs_command_without_the_api_key(
+    adapter, tmp_path, monkeypatch, caplog
+):
+    """The logged command line masks the api key the subprocess receives."""
+    captured: dict = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        results_dir = tmp_path / "output" / "results"
+        results_dir.mkdir(parents=True, exist_ok=True)
+        (results_dir / "results_test.json").write_text(json.dumps(CANNED_RESULTS))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "main.resolve_model_credentials",
+        lambda: SimpleNamespace(api_key="ref-token-from-secret"),
+    )
+    monkeypatch.setenv("HF_TOKEN", "fake")
+
+    with caplog.at_level(logging.INFO):
+        adapter._run_lighteval(
+            model_config=adapter.job_spec.model,
+            tasks=["boolq"],
+            output_dir=tmp_path / "output",
+            num_fewshot=0,
+            limit=1,
+            batch_size=1,
+            benchmark_config=adapter.job_spec.parameters,
+        )
+
+    model_args = next(arg for arg in captured["cmd"] if arg.startswith("model_name="))
+    assert "api_key=ref-token-from-secret" in model_args
+    assert "api_key=***" in caplog.text
+    assert "ref-token-from-secret" not in caplog.text
 
 
 # ── L1 fix: max_samples parameter forwarding ──────────────────────────────────
