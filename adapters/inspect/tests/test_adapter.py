@@ -365,7 +365,7 @@ def test_strong_reject_routes_judge_to_isolated_grader(job_spec_path, tmp_path, 
     assert env["OPENAI_API_KEY"] == "target-model-key"
     assert env["OPENAI_JUDGE_BASE_URL"] == "http://localhost:8080/judge/v1"
     assert env["OPENAI_JUDGE_API_KEY"] == "judge_api-key:ref"
-    assert "judge_llm=None" in cmd
+    assert "judge_llm=null" in cmd
     assert "target-model-key" not in cmd
     assert "judge-secret-key" not in cmd
 

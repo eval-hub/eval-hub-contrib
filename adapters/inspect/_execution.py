@@ -299,9 +299,9 @@ def build_command(
         # The task's built-in judge_llm would otherwise bypass the grader role.
         task_args["judge_llm"] = "null"
     if config.benchmark_id == "inspect/strong-reject" and config.parameters.get("grader_model"):
-        # Ignore a legacy explicit judge_llm (often set to the target model) so
-        # StrongREJECT uses the separately configured grader role.
-        task_args["judge_llm"] = None
+        # Inspect parses -T values as YAML. Use null to activate the grader
+        # role, since Python None would be serialized as a model name.
+        task_args["judge_llm"] = "null"
 
     for key, value in task_args.items():
         if isinstance(value, bool):
