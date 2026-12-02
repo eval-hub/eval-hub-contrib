@@ -34,8 +34,9 @@ jobs:
       - name: Install test dependencies
         working-directory: adapters/inspect
         run: |
-          SDK_DEP=$(grep 'eval-hub-sdk' requirements.txt)
-          uv pip install --system "$SDK_DEP" -r requirements-test.txt
+          SDK_DEP=$(grep '^eval-hub-sdk' requirements.txt)
+          OPENAI_DEP=$(grep '^openai==' requirements.txt)
+          uv pip install --system "$SDK_DEP" "$OPENAI_DEP" -r requirements-test.txt
       - name: Run tests
         working-directory: adapters/inspect
         run: pytest tests/ -v

@@ -4,13 +4,14 @@ import os
 import sys
 from pathlib import Path
 
-from openai import APIStatusError
 from pydantic import ValidationError
 
 RETRY_WITH_CHAT = 75
 
 
 def _fallback_reason(error: Exception) -> str | None:
+    from openai import APIStatusError
+
     if isinstance(error, ExceptionGroup):
         # Parallel variations and dimensions can fail together. Keep
         # infrastructure errors visible if any member is not retryable.
@@ -45,6 +46,7 @@ def _fallback_reason(error: Exception) -> str | None:
 def run_scenarios_for_api(behavior_dir: Path, model_name: str, *, responses_api: bool) -> int:
     """Generate scenarios and signal eligible Responses failures to the adapter."""
     from inspect_ai.model import get_model
+    from openai import APIStatusError
     from petri_bloom import run_scenarios
 
     model = get_model(
