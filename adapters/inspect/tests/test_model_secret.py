@@ -146,6 +146,8 @@ def test_bloom_scenarios_use_secret_connection(model_secret, monkeypatch, tmp_pa
 
     def run(command, **kwargs):
         calls.append((command, kwargs))
+        if command[0] == "bloom":
+            Path(command[-1]).mkdir()
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(_bloom.subprocess, "run", run)
@@ -162,9 +164,10 @@ def test_bloom_scenarios_use_secret_connection(model_secret, monkeypatch, tmp_pa
     command, options = calls[1]
     assert command == [
         sys.executable,
-        str(Path(_bloom.__file__).with_name("_bloom_chat.py")),
+        str(Path(_bloom.__file__).with_name("_bloom_scenarios.py")),
         str(tmp_path / "behavior"),
         "openai/scenario-model",
+        "responses",
     ]
     assert options["timeout"] == 600
     env = options["env"]

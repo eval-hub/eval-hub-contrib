@@ -286,7 +286,9 @@ for the currently supported OpenAI-compatible clients.
 | `behavior_dir` | `null` | Pre-built behavior directory that skips template initialization and scenario generation |
 | `scenarios_model` | *(auditor_model)* | Model for behavior understanding and scenario generation |
 
-The adapter uses Chat Completions for behavior understanding and scenario generation.
+The adapter tries the Responses API for behavior understanding and scenario generation.
+It retries once with Chat Completions if the Responses route is unavailable or the model
+returns missing or invalid scenario tool output. The adapter logs the retry reason.
 Set `scenarios_url` and `scenarios_api-key` in the model Secret to use a dedicated
 connection. Without a role-specific connection, the adapter uses the target model
 endpoint and API key.
