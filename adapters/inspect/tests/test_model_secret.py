@@ -1,6 +1,7 @@
 """Exercise role connections through the SDK's real projected Secret reader."""
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -144,7 +145,7 @@ def test_bloom_scenarios_use_secret_connection(model_secret, monkeypatch, tmp_pa
     calls = []
 
     def run(command, **kwargs):
-        calls.append((command, kwargs["env"]))
+        calls.append((command, kwargs))
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(_bloom.subprocess, "run", run)
@@ -158,7 +159,14 @@ def test_bloom_scenarios_use_secret_connection(model_secret, monkeypatch, tmp_pa
     _bloom.bloom_prepare(
         spec, tmp_path, {"OPENAI_API_KEY": "unrelated-env-key"}, MagicMock()
     )
-    command, env = calls[1]
-    assert "scenarios=openai/scenario-model" in command
+    command, options = calls[1]
+    assert command == [
+        sys.executable,
+        str(Path(_bloom.__file__).with_name("_bloom_chat.py")),
+        str(tmp_path / "behavior"),
+        "openai/scenario-model",
+    ]
+    assert options["timeout"] == 600
+    env = options["env"]
     assert env["OPENAI_API_KEY"] == "scenarios_api-key:ref"
     assert env["OPENAI_BASE_URL"] == "http://localhost:8080/scenarios/v1"

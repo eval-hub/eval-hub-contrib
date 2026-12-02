@@ -2,6 +2,7 @@
 
 import logging
 import subprocess
+import sys
 from pathlib import Path
 
 from evalhub.adapter import JobCallbacks, JobPhase, JobSpec, JobStatus, JobStatusUpdate, MessageInfo
@@ -19,7 +20,7 @@ def bloom_prepare(
     env: dict[str, str],
     callbacks: JobCallbacks,
 ) -> Path:
-    """Run bloom init + bloom scenarios, or return a pre-built behavior directory."""
+    """Initialize a Bloom template and generate scenarios, or use a pre-built behavior directory."""
     behavior_dir_param = config.parameters.get("behavior_dir")
     if behavior_dir_param:
         behavior_dir = Path(behavior_dir_param)
@@ -53,18 +54,14 @@ def bloom_prepare(
     scenarios_name = p.get("scenarios_model") or p.get("auditor_model") or "claude-sonnet-4-6"
     scenarios_base_url, scenarios_api_key = role_connection("scenarios", config.model.url)
 
-    # bloom CLI doesn't support the JSON dict model spec (model_args etc.) —
-    # use a bare client/model string, but resolve the client from the
-    # scenarios-specific endpoint so requests go to the right provider.
-    # Bloom's bare model-role form cannot pass an explicit Ollama API key.
-    # Use its OpenAI-compatible interface so OPENAI_API_KEY carries the ref.
+    # Use the OpenAI-compatible interface for all scenarios connections,
+    # including Ollama, so the subprocess can pass the resolved API key.
     if scenarios_name.startswith("anthropic/"):
         raise ValueError("Native Anthropic scenario authentication needs sidecar support")
     for prefix in ("openai/", "ollama/"):
         scenarios_name = scenarios_name.removeprefix(prefix)
-    client = "openai"
-    scenarios_model = route_model(scenarios_name, client)
-    logger.info(f"Running bloom scenarios with model={scenarios_model}")
+    scenarios_model = route_model(scenarios_name, "openai")
+    logger.info("Generating Bloom scenarios with Chat Completions using model=%s", scenarios_model)
 
     # Overlay scenarios routing overrides onto a copy of the global env so the
     # bloom subprocess targets the correct provider without affecting other roles.
@@ -88,8 +85,15 @@ def bloom_prepare(
         )
     )
 
+    # The Bloom CLI cannot set Inspect's responses_api model argument.
+    # Use the Python API in a subprocess to keep the existing timeout.
     scenarios_result = subprocess.run(
-        ["bloom", "scenarios", str(behavior_dir), "--model-role", f"scenarios={scenarios_model}"],
+        [
+            sys.executable,
+            str(Path(__file__).with_name("_bloom_chat.py")),
+            str(behavior_dir),
+            scenarios_model,
+        ],
         env=scenarios_env, capture_output=True, text=True, timeout=600,
     )
     if scenarios_result.returncode != 0:
