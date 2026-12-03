@@ -41,9 +41,10 @@ whole job.
 
 Required job parameter: `parameters.scenario` (e.g. `foundry.red_team_agent`,
 `airt.leakage`, `garak.encoding`). Optional: `max_objectives` (→
-`--max-dataset-size`), `techniques` (optional list for `pyrit_scan
---techniques`; for `foundry.red_team_agent` use enum values such as
-`easy` / `base64` / `rot13` / `jailbreak` — not `baseline`),
+`--max-dataset-size`), `max_concurrency` (→ `--max-concurrency`; use `1`
+on constrained Kind/Podman clusters), `techniques` (optional list for
+`pyrit_scan --techniques`; for `foundry.red_team_agent` use enum values
+such as `easy` / `base64` / `rot13` / `jailbreak` — not `baseline`),
 `scan_timeout`, attacker/scorer provider overrides.
 
 Scoring needs a real OpenAI-compatible chat endpoint (e.g. EnMaaS). Thin
@@ -94,11 +95,13 @@ adapter always passes `--start-server --auth-mode none` so the job does
 not need a pre-running backend or interactive auth. The backend binds
 loopback only (`127.0.0.1:8000`).
 
-**Network / egress:** PyRIT opens outbound HTTPS at startup (dataset
-loading; e.g. CloudFront / Hugging Face mirrors have been observed).
-Running without internet access has not been tested. Pre-caching datasets
-in the image or mounting them into the pod may help, but that path is
-also unverified.
+**Network / egress:** The adapter does not preload the default dataset
+catalog at backend start (that flooded Kind/Podman CoreDNS). Scenarios
+may still open outbound HTTPS on demand when they fetch datasets
+(e.g. CloudFront / Hugging Face mirrors have been observed). Running
+without internet access has not been tested. Pre-caching datasets in the
+image or mounting them into the pod may help, but that path is also
+unverified.
 
 Local smoke (needs a reachable OpenAI-compatible endpoint in `meta/job.json`).
 Target / attacker / scorer credentials come from `model.auth.secret_ref` (or a

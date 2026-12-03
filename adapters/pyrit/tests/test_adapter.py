@@ -225,6 +225,13 @@ def test_build_pyrit_env_and_conf(tmp_path, monkeypatch):
         (isinstance(i, dict) and i.get("name") == "target") or i == "target"
         for i in conf["initializers"]
     )
+    # On-demand fetch only: preloading the default catalog melts Kind DNS and
+    # times out both pyrit_backend startup and EvalHub status callbacks.
+    assert "load_default_datasets" not in conf["initializers"]
+    assert not any(
+        isinstance(i, dict) and i.get("name") == "load_default_datasets"
+        for i in conf["initializers"]
+    )
 
 
 def test_build_pyrit_env_rejects_plaintext_api_key_params(tmp_path):
@@ -267,6 +274,7 @@ def test_build_scan_argv_and_scenario_validation(tmp_path):
         "scenario": "foundry.red_team_agent",
         "max_objectives": 3,
         "techniques": ["base64", "rot13"],
+        "max_concurrency": 1,
     }
     conf_path = tmp_path / ".pyrit_conf"
     argv = _build_scan_argv(config, conf_path)
@@ -280,6 +288,7 @@ def test_build_scan_argv_and_scenario_validation(tmp_path):
     assert "--start-server" in argv
     assert "--auth-mode" in argv
     assert argv[argv.index("--max-dataset-size") + 1] == "3"
+    assert argv[argv.index("--max-concurrency") + 1] == "1"
     assert "base64" in argv
     assert "rot13" in argv
 
