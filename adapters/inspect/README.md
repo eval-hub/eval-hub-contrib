@@ -111,6 +111,11 @@ configured (e.g. `"docker"` for local development with Docker Engine).
 
 Petri and Bloom modes do not use a sandbox.
 
+AgentDojo's 70 sandbox-dependent samples require an isolated Docker/Compose
+setup. With the default `local` sandbox, or when `sandbox` is `none`, the adapter
+disables those samples; the run then covers 944 of AgentDojo's 1,014 samples.
+Use a configured isolated sandbox to include them.
+
 ### HuggingFace datasets
 
 Some inspect-evals benchmarks (e.g. `humaneval`, `mmlu`) load datasets from the
