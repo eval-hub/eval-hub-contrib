@@ -7,8 +7,10 @@ benchmark against an EvalHub-supplied OpenAI-compatible chat endpoint.
 
 Flow:
 1. Build job-local env (``OPENAI_CHAT_*`` + optional attacker/scorer) and a
-   minimal ``.pyrit_conf`` (in-memory memory, target/scorer/dataset
-   initializers, ``auth_mode: none``).
+   minimal ``.pyrit_conf`` (in-memory memory, target/scorer initializers,
+   ``auth_mode: none``). Datasets load on demand for the selected scenario —
+   preloading the default catalog (~110 datasets) floods Kind/Podman CoreDNS
+   and times out ``pyrit_backend`` startup plus sidecar EvalHub callbacks.
 2. Run ``pyrit_scan run <scenario> --target openai_chat --start-server ...``.
 3. Parse the scenario result id from CLI stdout, fetch
    ``/api/scenarios/runs/{id}/results`` as JSON while the detached backend
@@ -301,7 +303,14 @@ def _dotenv_payload(env: dict[str, str]) -> str:
 
 
 def _build_pyrit_conf(*, env_file: Path, server_url: str = DEFAULT_SERVER_URL) -> dict[str, Any]:
-    """Build minimal pyrit conf (in_memory memory + target/scorer/datasets)."""
+    """Build minimal pyrit conf (in_memory memory + target/scorer).
+
+    Do not include ``load_default_datasets``: that initializer pulls ~110
+    datasets at backend start, which under Kind/Podman saturates CoreDNS,
+    stalls ``pyrit_backend`` past ``startup_timeout``, and makes the sidecar's
+    EvalHub ``/events`` callbacks fail with DNS i/o timeouts. Scenarios fetch
+    only what they need on demand.
+    """
     return {
         "memory_db_type": "in_memory",
         "silent": True,
@@ -313,7 +322,6 @@ def _build_pyrit_conf(*, env_file: Path, server_url: str = DEFAULT_SERVER_URL) -
             "technique",
             {"name": "target", "args": {"tags": ["default"]}},
             "scorer",
-            "load_default_datasets",
         ],
         "server": {
             "url": server_url,
@@ -372,6 +380,15 @@ def _build_scan_argv(config: JobSpec, conf_path: Path) -> list[str]:
         else:
             raise ValueError("parameters.techniques must be a string or list of strings")
         argv.extend(["--techniques", *tech_list])
+
+    max_concurrency = params.get("max_concurrency")
+    if max_concurrency is not None:
+        concurrency = int(max_concurrency)
+        if concurrency < 1:
+            raise ValueError("parameters.max_concurrency must be >= 1")
+        # Kind/Podman CoreDNS and ClusterIP conntrack melt under pyrit's
+        # default parallel attack fan-out; pin low for smoke/e2e jobs.
+        argv.extend(["--max-concurrency", str(concurrency)])
 
     return argv
 
