@@ -607,7 +607,7 @@ benchmarks:
   # Knowledge & reasoning
   - id: inspect/mmlu
     name: MMLU
-    description: Massive Multitask Language Understanding — 57 academic subjects.
+    description: Massive Multitask Language Understanding — zero-shot evaluation across 57 academic subjects.
     category: knowledge
     metrics: [choice/accuracy, choice/stderr]
     primary_score:
@@ -627,7 +627,7 @@ benchmarks:
 
   - id: inspect/gpqa
     name: GPQA
-    description: Graduate-level Google-proof questions in biology, chemistry, and physics.
+    description: Graduate-level Google-proof questions in biology, chemistry, and physics (Diamond subset).
     category: knowledge
     metrics: [choice/accuracy, choice/stderr]
     primary_score:
@@ -848,7 +848,7 @@ parameters:
     default: null
     description: >
       Task spec override. Required for inspect/custom. Also overrides the default
-      task for all other benchmarks. Accepts Python import path (inspect_evals/mmlu),
+      task for all other benchmarks. Accepts a registered task (inspect_evals/mmlu_0_shot),
       file path (./my_task.py@my_task), or Petri task (inspect_petri/audit).
 
   - name: sandbox

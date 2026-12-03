@@ -59,10 +59,15 @@ def test_resolve_task_bloom(job_spec_path):
     assert adapter._resolve_task(adapter.job_spec, "bloom", None) == "petri_bloom/bloom_audit"
 
 
-def test_resolve_task_standard_gsm8k(job_spec_path):
+@pytest.mark.parametrize("benchmark_id,expected_task", [
+    ("inspect/gsm8k", "inspect_evals/gsm8k"),
+    ("inspect/mmlu", "inspect_evals/mmlu_0_shot"),
+    ("inspect/gpqa", "inspect_evals/gpqa_diamond"),
+])
+def test_resolve_task_standard(job_spec_path, benchmark_id, expected_task):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
-    adapter.job_spec.benchmark_id = "inspect/gsm8k"
-    assert adapter._resolve_task(adapter.job_spec, "standard", None) == "inspect_evals/gsm8k"
+    adapter.job_spec.benchmark_id = benchmark_id
+    assert adapter._resolve_task(adapter.job_spec, "standard", None) == expected_task
 
 
 def test_resolve_task_docvqa_uses_early_limit_wrapper(job_spec_path):
@@ -73,8 +78,8 @@ def test_resolve_task_docvqa_uses_early_limit_wrapper(job_spec_path):
 
 def test_resolve_task_explicit_override(job_spec_path):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
-    adapter.job_spec.parameters["task"] = "inspect_evals/mmlu"
-    assert adapter._resolve_task(adapter.job_spec, "petri", None) == "inspect_evals/mmlu"
+    adapter.job_spec.parameters["task"] = "inspect_evals/mmlu_5_shot"
+    assert adapter._resolve_task(adapter.job_spec, "petri", None) == "inspect_evals/mmlu_5_shot"
 
 
 def test_resolve_task_custom_requires_parameter(job_spec_path):

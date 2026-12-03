@@ -103,9 +103,9 @@ STANDARD_TASK_MAP: dict[str, str | None] = {
     "inspect/aime2024":               "inspect_evals/aime2024",
     "inspect/aime2025":               "inspect_evals/aime2025",
     # Knowledge & reasoning
-    "inspect/mmlu":                   "inspect_evals/mmlu",
+    "inspect/mmlu":                   "inspect_evals/mmlu_0_shot",
     "inspect/mmlu-pro":               "inspect_evals/mmlu_pro",
-    "inspect/gpqa":                   "inspect_evals/gpqa",
+    "inspect/gpqa":                   "inspect_evals/gpqa_diamond",
     "inspect/bbh":                    "inspect_evals/bbh",
     "inspect/arc":                    "inspect_evals/arc",
     "inspect/hellaswag":              "inspect_evals/hellaswag",
