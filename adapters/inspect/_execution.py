@@ -13,7 +13,7 @@ from typing import Any
 from evalhub.adapter import JobSpec
 from evalhub.adapter.auth import resolve_model_credentials
 
-from _benchmarks import PETRI_SEED_MAP
+from _benchmarks import GPQA_TASK_SPEC, PETRI_SEED_MAP
 from _hf_auth import apply_hf_hub_auth, refresh_hf_hub_auth
 from _model_auth import role_connection, without_connection_options
 from _hf_offline import (
@@ -28,6 +28,7 @@ from _preflight import (
     TIMEOUT_ENV,
     configure_staged_bfcl_cache,
     configure_staged_cyberseceval_cache,
+    configure_staged_gpqa_cache,
     normalize_hosts,
     normalize_mode,
     normalize_timeout,
@@ -282,8 +283,11 @@ def build_command(
         cmd += ["--limit", str(limit)]
 
     epochs = config.parameters.get("epochs")
-    if epochs and epochs > 1:
-        cmd += ["--epochs", str(epochs)]
+    if epochs is None and task_spec == GPQA_TASK_SPEC:
+        # Inspect-Evals sets four epochs for GPQA Diamond. EvalHub defaults to one.
+        epochs = 1
+    if epochs is not None:
+        cmd += ["--epochs", str(_positive_int(epochs, "epochs"))]
 
     cmd += ["--log-level", config.parameters.get("log_level", "info")]
 
@@ -307,9 +311,9 @@ def build_command(
         # The task's built-in judge_llm would otherwise bypass the grader role.
         task_args["judge_llm"] = "null"
     if config.benchmark_id == "inspect/strong-reject" and config.parameters.get("grader_model"):
-        # Ignore a legacy explicit judge_llm (often set to the target model) so
-        # StrongREJECT uses the separately configured grader role.
-        task_args["judge_llm"] = None
+        # Inspect parses -T values as YAML. Use null to activate the grader
+        # role, since Python None would be serialized as a model name.
+        task_args["judge_llm"] = "null"
 
     for key, value in task_args.items():
         if isinstance(value, bool):
@@ -475,6 +479,7 @@ def run_inspect(cmd: list[str], env: dict[str, str], log_dir: Path) -> Path:
     task_args = _task_args_from_command(cmd)
     configure_staged_cyberseceval_cache(task_spec, env, TEST_DATA_DIR)
     configure_staged_bfcl_cache(task_spec, env, TEST_DATA_DIR, task_args)
+    configure_staged_gpqa_cache(task_spec, env, TEST_DATA_DIR)
     refresh_hf_hub_auth(env)
     run_preflight(task_spec, env, task_args)
     timeout = _resolve_job_timeout(env)

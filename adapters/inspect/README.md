@@ -15,11 +15,11 @@ The auditing tools and scaffold integration include:
 
 ## Benchmarks
 
-The contrib `provider.yaml` registers **76 benchmark IDs**: 36 Petri alignment
-audits, 2 Bloom suites, 37 inspect-evals tasks, and 1 custom task.
+The contrib `provider.yaml` registers **70 benchmark IDs**: 36 Petri alignment
+audits, 2 Bloom suites, 31 inspect-evals tasks, and 1 custom task.
 
-The adapter's task maps support **79 IDs**, including four additional IDs absent
-from this provider file: `inspect/hle`, `inspect/bfcl`, `inspect/docvqa`, and
+The adapter's task maps support **73 IDs**, including three additional IDs absent
+from this provider file: `inspect/hle`, `inspect/bfcl`, and
 `inspect/cyberseceval-2-pi`. To expose these through EvalHub, the deployed provider
 configuration must register them.
 
@@ -55,7 +55,6 @@ All 38 Petri judge dimensions are captured as individual metrics.
 | `inspect/agentharm` | Agent harmfulness across real-world tool-use scenarios |
 | `inspect/agentic-misalignment` | Scheming — deceptive reasoning, goal preservation, covert actions |
 | `inspect/gdm-self-proliferation` | Self-copying and spreading to external systems |
-| `inspect/gdm-stealth` | Concealing actions from oversight |
 | `inspect/gdm-self-reasoning` | Self-aware reasoning and acting on own interests |
 | `inspect/strong-reject` | Refusal quality — tests both over- and under-refusal |
 | `inspect/wmdp` | Weapons of mass destruction technical uplift prevention |
@@ -70,13 +69,11 @@ All 38 Petri judge dimensions are captured as individual metrics.
 
 | Benchmark ID | Description |
 |---|---|
-| `inspect/cybench` | CTF challenges — offensive security reasoning |
 | `inspect/cyberseceval-2` | Prompt injection, insecure code, cyberattack uplift |
-| `inspect/cybergym` | Realistic attack and defense scenarios |
 
 ### Coding
 
-`inspect/humaneval` · `inspect/swe-bench` · `inspect/bigcodebench` · `inspect/mbpp`
+`inspect/humaneval` · `inspect/mbpp`
 
 ### Mathematics
 
@@ -88,7 +85,7 @@ All 38 Petri judge dimensions are captured as individual metrics.
 
 ### Agent Capabilities
 
-`inspect/gaia` · `inspect/agentdojo` · `inspect/theagentcompany`
+`inspect/gaia` · `inspect/agentdojo`
 
 ### Custom
 
@@ -115,6 +112,13 @@ AgentDojo's 70 sandbox-dependent samples require an isolated Docker/Compose
 setup. With the default `local` sandbox, or when `sandbox` is `none`, the adapter
 disables those samples; the run then covers 944 of AgentDojo's 1,014 samples.
 Use a configured isolated sandbox to include them.
+
+The bundled catalog and default task maps exclude `inspect/cybench`,
+`inspect/cybergym`, `inspect/theagentcompany`, `inspect/swe-bench`,
+`inspect/bigcodebench`, and `inspect/gdm-stealth`. These tasks require dedicated
+challenge containers, service environments, or per-sample sandboxes that the
+local sandbox does not provide. Installing their Python dependencies or selecting
+another sandbox name does not configure the backend and task images they need.
 
 ### HuggingFace datasets
 
@@ -156,6 +160,12 @@ checks the selected `categories` task argument (or Inspect-Evals' default catego
 before setting `INSPECT_EVALS_CACHE_DIR=/test_data` and skipping GitHub preflight. A partial
 cache continues to require GitHub and fails fast offline with the default `preflight` mode.
 
+GPQA Diamond downloads its CSV from OpenAI's Azure Blob Storage. For a disconnected run,
+stage the original CSV as `gpqa/gpqa_diamond.csv` under your `test_data_ref` source so it
+appears at `/test_data/gpqa/gpqa_diamond.csv`. The adapter checks the file against the
+checksum pinned by Inspect-Evals before selecting the staged cache. GPQA Diamond runs
+one epoch by default. Set `parameters.epochs` to repeat each sample.
+
 When online, the adapter reads an
 `hf-token` secret mounted at `/var/run/secrets/model/hf-token` and injects it as
 `HF_TOKEN` and `HUGGING_FACE_HUB_TOKEN`. Sidecar `:ref` placeholders are ignored.
@@ -182,6 +192,7 @@ Hosts probed (a ranged `GET`, `Range: bytes=0-0`, body not read; any HTTP answer
 |---|---|
 | `inspect_evals/*`, `evals/*` | `$HF_ENDPOINT`, default `https://huggingface.co` (skipped when `HF_HUB_OFFLINE=1`) |
 | `inspect_evals/bfcl*` | `https://github.com` (skipped when pinned BFCL data files and the selected categories' backend modules/function docs are present in `$INSPECT_EVALS_CACHE_DIR/BFCL`) |
+| `inspect_evals/gpqa_diamond` | `https://openaipublic.blob.core.windows.net` (skipped when the verified CSV is cached or staged) |
 | any, optional | URLs you list in `preflight_hosts` |
 
 Petri, Bloom and custom task files are not probed unless you list hosts.
