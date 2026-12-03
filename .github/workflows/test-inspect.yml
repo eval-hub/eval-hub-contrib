@@ -43,4 +43,4 @@ jobs:
         working-directory: adapters/inspect
         run: |
           uv pip install --system --constraint constraints.txt inspect-ai inspect-evals
-          python -m pytest registry_tests/ -v
+          pytest registry_tests/ -v

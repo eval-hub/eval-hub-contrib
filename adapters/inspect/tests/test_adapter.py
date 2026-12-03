@@ -220,16 +220,20 @@ def test_standard_command_no_model_flag(job_spec_path, tmp_path, monkeypatch):
     ("inspect/gsm8k", None, None),
     ("inspect/gsm8k", 1, "1"),
 ])
-def test_standard_command_epochs(job_spec_path, tmp_path, benchmark_id, epochs, expected):
+def test_standard_command_sample_limit_and_epochs(
+    job_spec_path, tmp_path, benchmark_id, epochs, expected
+):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
     config = adapter.job_spec
     config.benchmark_id = benchmark_id
+    config.num_examples = 2
     config.parameters.pop("epochs", None)
     if epochs is not None:
         config.parameters["epochs"] = epochs
     task = adapter._resolve_task(config, "standard", None)
     cmd = adapter._build_command(config, "standard", task, tmp_path, None)
 
+    assert cmd[cmd.index("--limit") + 1] == "2"
     if expected is None:
         assert "--epochs" not in cmd
     else:
