@@ -374,7 +374,7 @@ test-inspect:
 	cd adapters/inspect && \
 	test -d .venv || uv venv --python $(PYTHON_VERSION) .venv && \
 	uv pip install --quiet --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
-	PATH="$$(pwd)/.venv/bin:$$PATH" .venv/bin/pytest tests/ -v
+	PATH="$$(pwd)/.venv/bin:$$PATH" .venv/bin/pytest tests/ registry_tests/ -v
 	@echo "✅ Inspect AI tests passed"
 
 .PHONY: tests

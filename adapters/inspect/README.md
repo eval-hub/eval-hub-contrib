@@ -151,6 +151,12 @@ checks the selected `categories` task argument (or Inspect-Evals' default catego
 before setting `INSPECT_EVALS_CACHE_DIR=/test_data` and skipping GitHub preflight. A partial
 cache continues to require GitHub and fails fast offline with the default `preflight` mode.
 
+GPQA Diamond downloads its CSV from OpenAI's Azure Blob Storage. For a disconnected run,
+stage the original CSV as `gpqa/gpqa_diamond.csv` under your `test_data_ref` source so it
+appears at `/test_data/gpqa/gpqa_diamond.csv`. The adapter checks the file against the
+checksum pinned by Inspect-Evals before selecting the staged cache. GPQA Diamond runs
+one epoch by default. Set `parameters.epochs` to repeat each sample.
+
 When online, the adapter reads an
 `hf-token` secret mounted at `/var/run/secrets/model/hf-token` and injects it as
 `HF_TOKEN` and `HUGGING_FACE_HUB_TOKEN`. Sidecar `:ref` placeholders are ignored.
@@ -177,6 +183,7 @@ Hosts probed (a ranged `GET`, `Range: bytes=0-0`, body not read; any HTTP answer
 |---|---|
 | `inspect_evals/*`, `evals/*` | `$HF_ENDPOINT`, default `https://huggingface.co` (skipped when `HF_HUB_OFFLINE=1`) |
 | `inspect_evals/bfcl*` | `https://github.com` (skipped when pinned BFCL data files and the selected categories' backend modules/function docs are present in `$INSPECT_EVALS_CACHE_DIR/BFCL`) |
+| `inspect_evals/gpqa_diamond` | `https://openaipublic.blob.core.windows.net` (skipped when the verified CSV is cached or staged) |
 | any, optional | URLs you list in `preflight_hosts` |
 
 Petri, Bloom and custom task files are not probed unless you list hosts.

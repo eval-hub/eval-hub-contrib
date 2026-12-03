@@ -39,3 +39,8 @@ jobs:
       - name: Run tests
         working-directory: adapters/inspect
         run: pytest tests/ -v
+      - name: Check registered tasks against the container pins
+        working-directory: adapters/inspect
+        run: |
+          uv pip install --system --constraint constraints.txt inspect-ai inspect-evals
+          pytest registry_tests/ -v
