@@ -3,10 +3,10 @@ name: Test ToolEval
 on:
   push:
     branches: [main]
-    paths: ['adapters/tooleval/**']
+    paths: ['adapters/tooleval/**', '.github/workflows/test-tooleval.yml']
   pull_request:
     branches: [main]
-    paths: ['adapters/tooleval/**']
+    paths: ['adapters/tooleval/**', '.github/workflows/test-tooleval.yml']
   workflow_dispatch:
 
 jobs:
@@ -27,3 +27,7 @@ jobs:
       - name: Run tests
         working-directory: adapters/tooleval
         run: pytest tests/ -v -m "not local"  # keep lightweight testing isolated which can mock the installation and run of real benchmark code
+      - name: Lint and formatting
+        run: |
+          uv tool run ruff==0.16.9 check adapters/tooleval/tests/test_samples.py adapters/tooleval/sample_results.py
+          uv tool run ruff==0.16.9 format --check adapters/tooleval/tests/test_samples.py adapters/tooleval/sample_results.py

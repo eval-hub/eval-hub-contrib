@@ -16,10 +16,9 @@ from __future__ import annotations
 
 import json
 import logging
-import math
-import shutil
 import os
 import re
+import shutil
 import sys
 import time
 from datetime import UTC, datetime
@@ -44,6 +43,7 @@ from evalhub.adapter import (
 )
 from evalhub.adapter.auth import read_model_auth_key, resolve_model_credentials
 from evalhub.models import MetricSchema, ResultType
+from sample_results import sample_results_enabled, write_sample_results
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +115,63 @@ class ToolEvalAdapter(FrameworkAdapter):
         )
 
         try:
+            bench = _BENCHMARKS.get(config.benchmark_id or "")
+            if bench is None:
+                raise ValueError(
+                    f"Unsupported benchmark_id: {config.benchmark_id!r}; "
+                    f"supported: {sorted(_BENCHMARKS)}"
+                )
+            mode = str(bench["mode"])
+
+            params = dict(config.parameters or {})
+            save_samples = sample_results_enabled(config)
+            # Input selection is independent of whether per-sample output is requested.
+            data_dir = params.get("data_dir")
+            if data_dir is None and _STAGED_DATA_ROOT.exists():
+                data_dir = str(_STAGED_DATA_ROOT)
+            if data_dir is not None:
+                if (
+                    not isinstance(data_dir, str)
+                    or not data_dir.strip()
+                    or not Path(data_dir).is_dir()
+                ):
+                    raise ValueError(
+                        "parameters.data_dir must identify a staged dataset directory"
+                    )
+                if params.get("tasks") is not None:
+                    raise ValueError(
+                        "Use either staged ToolEval data or parameters.tasks, not both"
+                    )
+                params["tasks"] = _load_staged_tasks(Path(data_dir))
+            logger.info(
+                "ToolEval input mode=%s data_dir=%s save_sample_results=%s",
+                "staged" if data_dir is not None else "parameters",
+                data_dir,
+                save_samples,
+            )
+            staged = data_dir is not None
+            supplied = params.get("tasks")
+            default_count = len(supplied) if staged else 5
+            num_tasks = max(1, int(_param(params, "num_tasks", default_count)))
+            # Normalize every supplied ID before caps, probes, clients or status callbacks.
+            raw_tasks = (
+                [row for row in supplied if isinstance(row, dict)]
+                if isinstance(supplied, list)
+                else []
+            )
+            normalized = _normalize_task_ids(
+                raw_tasks or [{} for _ in range(num_tasks)], staged=staged
+            )
+            params["tasks"] = normalized
+            task_counts = {
+                "tasks_loaded": len(normalized),
+                "tasks_selected": min(num_tasks, len(normalized)),
+                "tasks_dropped": max(0, len(normalized) - num_tasks),
+            }
+            logger.info(
+                "ToolEval task selection loaded=%s selected=%s dropped=%s",
+                *task_counts.values(),
+            )
             callbacks.report_status(
                 JobStatusUpdate(
                     status=JobStatus.RUNNING,
@@ -127,33 +184,13 @@ class ToolEvalAdapter(FrameworkAdapter):
                 )
             )
 
-            bench = _BENCHMARKS.get(config.benchmark_id or "")
-            if bench is None:
-                raise ValueError(
-                    f"Unsupported benchmark_id: {config.benchmark_id!r}; "
-                    f"supported: {sorted(_BENCHMARKS)}"
-                )
-            mode = str(bench["mode"])
-
-            params = dict(config.parameters or {})
-            save_samples = params.get("save_sample_results", False)
-            if type(save_samples) is not bool:
-                raise ValueError("parameters.save_sample_results must be a boolean")
-            callbacks.report_status(JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.LOADING_DATA))
-            # Input selection is independent of whether per-sample output is requested.
-            data_dir = params.get("data_dir")
-            if data_dir is None and _STAGED_DATA_ROOT.exists():
-                data_dir = str(_STAGED_DATA_ROOT)
-            if data_dir is not None:
-                if not isinstance(data_dir, str) or not data_dir.strip() or not Path(data_dir).is_dir():
-                    raise ValueError("parameters.data_dir must identify a staged dataset directory")
-                if params.get("tasks") is not None:
-                    raise ValueError("Use either staged ToolEval data or parameters.tasks, not both")
-                params["tasks"] = _load_staged_tasks(Path(data_dir))
-            logger.info("ToolEval input mode=%s data_dir=%s save_sample_results=%s",
-                        "staged" if data_dir is not None else "parameters", data_dir, save_samples)
+            callbacks.report_status(
+                JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.LOADING_DATA)
+            )
             _configure_debug_io(params)
-            tool_server_url = str(params.get("tool_server_url") or "").strip().rstrip("/")
+            tool_server_url = (
+                str(params.get("tool_server_url") or "").strip().rstrip("/")
+            )
             if not tool_server_url:
                 raise ValueError(
                     "tool_server_url is required "
@@ -162,12 +199,13 @@ class ToolEvalAdapter(FrameworkAdapter):
 
             model_url = str(config.model.url or "").strip().rstrip("/")
             if not model_url:
-                raise ValueError("config.model.url is required (EvalHub sidecar / MUT endpoint)")
+                raise ValueError(
+                    "config.model.url is required (EvalHub sidecar / MUT endpoint)"
+                )
             model_name = str(config.model.name or "").strip()
             if not model_name:
                 raise ValueError("config.model.name is required")
 
-            num_tasks = max(1, int(_param(params, "num_tasks", 5)))
             seed = int(_param(params, "seed", 42))
             tool_subset = str(params.get("tool_subset") or "default")
             timeout = float(_param(params, "tool_server_timeout_seconds", 30))
@@ -285,11 +323,6 @@ class ToolEvalAdapter(FrameworkAdapter):
                     mode=mode,
                 )
 
-                if save_samples:
-                    ids = [task["sample_id"] for task in tasks]
-                    if any(not isinstance(ident, str) or not ident.strip() for ident in ids) or len(set(ids)) != len(ids):
-                        raise ValueError("ToolEval sample IDs must be nonempty unique strings")
-
                 for i, task in enumerate(tasks):
                     progress = 0.1 + (0.75 * (i + 1) / len(tasks))
                     callbacks.report_status(
@@ -307,15 +340,22 @@ class ToolEvalAdapter(FrameworkAdapter):
                         )
                     )
 
+                    pass_score = win_score = 0.0
+                    task_steps = 0
                     try:
                         task_catalog = catalog
                         if mode == "single_tool" and task["reference_calls"]:
                             ref0 = task["reference_calls"][0]
-                            task_catalog = _single_tool_catalog(
-                                available_tools,
-                                tool_name=str(ref0.get("tool_name") or tool_name),
-                                category=str(ref0.get("category") or category or ""),
-                            ) or catalog
+                            task_catalog = (
+                                _single_tool_catalog(
+                                    available_tools,
+                                    tool_name=str(ref0.get("tool_name") or tool_name),
+                                    category=str(
+                                        ref0.get("category") or category or ""
+                                    ),
+                                )
+                                or catalog
+                            )
                         episode, mut_delta = _run_agent_episode(
                             mut_client=mut_client,
                             model_name=model_name,
@@ -329,7 +369,7 @@ class ToolEvalAdapter(FrameworkAdapter):
                             temperature=temperature,
                         )
                         mut_calls += mut_delta
-                        step_counts.append(len(episode["steps"]))
+                        task_steps = len(episode["steps"])
                         episode_records.append(
                             {
                                 "task_index": i,
@@ -367,12 +407,6 @@ class ToolEvalAdapter(FrameworkAdapter):
                             pass_score = 0.0
                             pass_label = "unsolved"
                         win_score = 1.0 if win_label == "win" else 0.0
-                        pass_scores.append(pass_score)
-                        win_scores.append(win_score)
-                        if pass_score >= 1.0:
-                            succeeded += 1
-                        else:
-                            failed += 1
                         logger.info(
                             "task=%s mode=%s pass=%s win=%s steps=%s final=%s",
                             i + 1,
@@ -384,13 +418,22 @@ class ToolEvalAdapter(FrameworkAdapter):
                         )
                     except Exception:
                         logger.exception("ToolEval task %s failed", i + 1)
-                        pass_scores.append(0.0)
-                        win_scores.append(0.0)
-                        step_counts.append(0)
-                        failed += 1
+                        pass_score = win_score = 0.0
+                        task_steps = 0
+                    # Commit exactly one outcome per task, even if scoring or logging raised.
+                    pass_scores.append(pass_score)
+                    win_scores.append(win_score)
+                    step_counts.append(task_steps)
+                    succeeded += int(pass_score >= 1.0)
+                    failed += int(pass_score < 1.0)
                     if save_samples:
                         # Keep one contribution for every task, including the existing zero-on-error outcome.
-                        sample_records.append({"sample_id": task["sample_id"], "prediction": pass_scores[-1]})
+                        sample_records.append(
+                            {
+                                "sample_id": task["sample_id"],
+                                "prediction": pass_scores[-1],
+                            }
+                        )
 
             n = len(pass_scores) or 1
             pass_rate = sum(pass_scores) / n
@@ -414,6 +457,7 @@ class ToolEvalAdapter(FrameworkAdapter):
                 "framework": "tooleval",
                 "tool_server_url": tool_server_url,
                 "num_tasks": len(pass_scores),
+                **task_counts,
                 "seed": seed,
                 "tool_subset": tool_subset,
                 "mode": mode,
@@ -468,21 +512,29 @@ class ToolEvalAdapter(FrameworkAdapter):
             if sample_dir.exists():
                 shutil.rmtree(sample_dir)
             if save_samples:
-                if not sample_records or len(sample_records) != len(tasks) or len(sample_records) != len(pass_scores):
-                    raise ValueError("Incomplete ToolEval per-sample results")
-                scores = [record["prediction"] for record in sample_records]
-                if any(type(score) not in (int, float) or not math.isfinite(score) for score in scores) or round(sum(scores)/len(scores), 6) != round(pass_rate, 6):
-                    raise ValueError("ToolEval sample mean does not match native pass_rate")
-                sample_dir.mkdir(parents=True)
-                samples = "".join(json.dumps(row, allow_nan=False)+"\n" for row in sample_records).encode()
-                manifest = json.dumps({"primary_score": {"metric": "pass_rate"}, "estimand": "mean"}).encode()
-                for name, content, content_type in [("sample_results.jsonl", samples, "application/x-ndjson"), ("manifest.json", manifest, "application/json")]:
-                    (sample_dir/name).write_bytes(content)
-                    self.mlflow_artifacts.append(("evalhub_samples/"+name, content, content_type))
+                files = write_sample_results(
+                    sample_dir,
+                    sample_records,
+                    "pass_rate",
+                    [task["sample_id"] for task in tasks],
+                )
+                for name, content in files.items():
+                    content_type = (
+                        "application/x-ndjson"
+                        if name.endswith(".jsonl")
+                        else "application/json"
+                    )
+                    self.mlflow_artifacts.append(
+                        ("evalhub_samples/" + name, content, content_type)
+                    )
 
             oci_artifact = None
             if config.exports and getattr(config.exports, "oci", None):
-                callbacks.report_status(JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.PERSISTING_ARTIFACTS))
+                callbacks.report_status(
+                    JobStatusUpdate(
+                        status=JobStatus.RUNNING, phase=JobPhase.PERSISTING_ARTIFACTS
+                    )
+                )
                 results_dir.mkdir(parents=True, exist_ok=True)
                 (results_dir / "trajectories.json").write_bytes(trajectories_json)
                 (results_dir / "summary.json").write_bytes(summary_json)
@@ -493,7 +545,9 @@ class ToolEvalAdapter(FrameworkAdapter):
                     )
                 )
                 if save_samples and oci_artifact is None:
-                    raise RuntimeError("OCI sample export returned no artifact reference")
+                    raise RuntimeError(
+                        "OCI sample export returned no artifact reference"
+                    )
                 logger.info(
                     "OCI artifact created: %s",
                     getattr(oci_artifact, "reference", oci_artifact),
@@ -515,6 +569,7 @@ class ToolEvalAdapter(FrameworkAdapter):
                 additional_info={
                     "adapter_version": _ADAPTER_VERSION,
                     "framework": "tooleval",
+                    **task_counts,
                     **({"sample_count": len(sample_records)} if save_samples else {}),
                     "mode": mode,
                     "max_steps": max_steps,
@@ -537,7 +592,9 @@ class ToolEvalAdapter(FrameworkAdapter):
             callbacks.report_status(
                 JobStatusUpdate(
                     status=JobStatus.FAILED,
-                    error_message=MessageInfo(message=error_msg, message_code="evaluation_error"),
+                    error_message=MessageInfo(
+                        message=error_msg, message_code="evaluation_error"
+                    ),
                 )
             )
             raise
@@ -621,7 +678,9 @@ def _resolve_mut_api_key(config: JobSpec) -> str:
     return os.getenv("OPENAI_API_KEY", "DUMMY")
 
 
-def _build_openai_client(*, base_url: str, api_key: str, timeout: float) -> openai.OpenAI:
+def _build_openai_client(
+    *, base_url: str, api_key: str, timeout: float
+) -> openai.OpenAI:
     return openai.OpenAI(
         base_url=_openai_base_url(base_url),
         api_key=api_key or "DUMMY",
@@ -683,7 +742,7 @@ def _probe_chat_endpoint(client: openai.OpenAI, model_name: str, *, label: str) 
         _call_chat_model(
             client,
             model_name,
-            'Reply with exactly: ok',
+            "Reply with exactly: ok",
             max_tokens=8,
             temperature=0.0,
             label=f"{label}_probe",
@@ -843,7 +902,9 @@ def _parse_agent_action(text: str, *, catalog: list[dict[str, Any]]) -> dict[str
         tool_input = {}
 
     api_name = str(data.get("api_name") or "").strip()
-    tool_name = str(data.get("tool_name") or default_tool.get("tool_name") or "").strip()
+    tool_name = str(
+        data.get("tool_name") or default_tool.get("tool_name") or ""
+    ).strip()
     if not api_name:
         chosen = next(
             (t for t in catalog if str(t.get("tool_name") or "") == tool_name),
@@ -853,7 +914,9 @@ def _parse_agent_action(text: str, *, catalog: list[dict[str, Any]]) -> dict[str
 
     return {
         "action": "call",
-        "category": str(data.get("category") or default_tool.get("category") or "Tools"),
+        "category": str(
+            data.get("category") or default_tool.get("category") or "Tools"
+        ),
         "tool_name": tool_name,
         "api_name": api_name,
         "tool_input": tool_input,
@@ -876,7 +939,12 @@ def _judge_pass_trajectory(
     )
     return _normalize_pass_label(
         _call_chat_model(
-            client, model, prompt, max_tokens=max_tokens, temperature=0.0, label="judge_pass"
+            client,
+            model,
+            prompt,
+            max_tokens=max_tokens,
+            temperature=0.0,
+            label="judge_pass",
         )
     )
 
@@ -901,7 +969,12 @@ def _judge_win_trajectory(
     )
     return _normalize_win_label(
         _call_chat_model(
-            client, model, prompt, max_tokens=max_tokens, temperature=0.0, label="judge_win"
+            client,
+            model,
+            prompt,
+            max_tokens=max_tokens,
+            temperature=0.0,
+            label="judge_win",
         )
     )
 
@@ -915,7 +988,11 @@ def _structural_score(
     predicted = episode.get("predicted_calls") or []
     if not predicted:
         return "unsolved", "lose"
-    if not all(s.get("virtual_ok") for s in episode.get("steps", []) if s.get("action") == "call"):
+    if not all(
+        s.get("virtual_ok")
+        for s in episode.get("steps", [])
+        if s.get("action") == "call"
+    ):
         return "unsolved", "lose"
 
     if mode == "single_tool":
@@ -925,8 +1002,7 @@ def _structural_score(
     if mode == "multi_step":
         # Ordered: predicted calls must match reference_calls in the same order and count.
         ok = len(predicted) == len(reference_calls) and all(
-            _calls_match(pred, ref)
-            for pred, ref in zip(predicted, reference_calls)
+            _calls_match(pred, ref) for pred, ref in zip(predicted, reference_calls)
         )
         return ("solved", "win") if ok else ("unsolved", "lose")
 
@@ -989,30 +1065,65 @@ def _load_staged_tasks(directory: Path) -> list[dict[str, Any]]:
     """Load one staged tasks.jsonl tree; fail closed on invalid or ambiguous input."""
     paths = sorted(path for path in directory.rglob("tasks.jsonl") if path.is_file())
     if len(paths) != 1:
-        raise ValueError(f"Staged ToolEval data requires exactly one tasks.jsonl; found {len(paths)}")
+        raise ValueError(
+            f"Staged ToolEval data requires exactly one tasks.jsonl; found {len(paths)}"
+        )
     path = paths[0]
     if path.is_symlink() or not path.resolve().is_relative_to(directory.resolve()):
         raise ValueError("Staged ToolEval data must remain within its directory")
     try:
-        rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+        rows = [
+            json.loads(line) for line in path.read_text().splitlines() if line.strip()
+        ]
     except (OSError, ValueError) as exc:
         raise ValueError("Cannot read staged ToolEval tasks.jsonl as JSONL") from exc
-    ids: set[str] = set()
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
             raise ValueError(f"Invalid staged ToolEval task {index}")
-        ident, instruction, refs = row.get("sample_id"), row.get("instruction"), row.get("reference_calls")
-        if not isinstance(ident, str) or not ident.strip() or ident in ids:
-            raise ValueError("Staged ToolEval sample_id must be nonempty and unique")
-        ids.add(ident)
-        if not isinstance(instruction, str) or not instruction.strip() or not isinstance(refs, list) or not refs:
-            raise ValueError(f"Staged ToolEval task {index} requires instruction and reference_calls")
+        instruction, refs = row.get("instruction"), row.get("reference_calls")
+        if (
+            not isinstance(instruction, str)
+            or not instruction.strip()
+            or not isinstance(refs, list)
+            or not refs
+        ):
+            raise ValueError(
+                f"Staged ToolEval task {index} requires instruction and reference_calls"
+            )
         for call in refs:
-            if not isinstance(call, dict) or not all(isinstance(call.get(k), str) and call[k].strip() for k in ("category", "tool_name", "api_name")) or not isinstance(call.get("tool_input"), dict):
-                raise ValueError(f"Invalid reference call in staged ToolEval task {index}")
+            if (
+                not isinstance(call, dict)
+                or not all(
+                    isinstance(call.get(k), str) and call[k].strip()
+                    for k in ("category", "tool_name", "api_name")
+                )
+                or not isinstance(call.get("tool_input"), dict)
+            ):
+                raise ValueError(
+                    f"Invalid reference call in staged ToolEval task {index}"
+                )
     if not rows:
         raise ValueError("Staged ToolEval tasks.jsonl must not be empty")
     return rows
+
+
+def _normalize_task_ids(
+    rows: list[dict[str, Any]], *, staged: bool
+) -> list[dict[str, Any]]:
+    """Validate all input identities once before selection and any network activity."""
+    normalized = []
+    seen: set[str] = set()
+    for index, row in enumerate(rows):
+        ident = (
+            row.get("sample_id")
+            if staged
+            else row.get("sample_id", f"task-{index:06d}")
+        )
+        if not isinstance(ident, str) or not ident.strip() or ident in seen:
+            raise ValueError("ToolEval sample IDs must be nonempty unique strings")
+        seen.add(ident)
+        normalized.append({**row, "sample_id": ident})
+    return normalized
 
 
 def _build_tasks(
@@ -1032,7 +1143,11 @@ def _build_tasks(
             refs = item.get("reference_calls")
             if not isinstance(refs, list) or not refs:
                 if mode == "single_tool" and isinstance(item.get("tool_input"), dict):
-                    ref = dict(default_reference_calls[0]) if default_reference_calls else {}
+                    ref = (
+                        dict(default_reference_calls[0])
+                        if default_reference_calls
+                        else {}
+                    )
                     ref["tool_input"] = dict(item["tool_input"])
                     for key in ("category", "tool_name", "api_name"):
                         if item.get(key):
@@ -1133,10 +1248,13 @@ def _run_virtual_call(
         body = {"error": "invalid_json", "response": resp.text[:500]}
         _log_debug_io("virtual_response", status=resp.status_code, body=body)
         return body
-    body = parsed if isinstance(parsed, dict) else {"error": "invalid_body", "response": parsed}
+    body = (
+        parsed
+        if isinstance(parsed, dict)
+        else {"error": "invalid_body", "response": parsed}
+    )
     _log_debug_io("virtual_response", status=resp.status_code, body=body)
     return body
-
 
 
 def _single_tool_catalog(
@@ -1219,12 +1337,27 @@ def main() -> None:
             for path, content, content_type in getattr(adapter, "mlflow_artifacts", [])
         ]
         # The SDK reports upload exceptions as FAILED; do not report them a second time here.
-        run_id = (callbacks.mlflow.save(results, adapter.job_spec, artifacts=artifacts or None)
-                  if adapter.job_spec.experiment_name else None)
-        if adapter.job_spec.experiment_name and not run_id and results.additional_info.get("sample_count") is not None:
+        run_id = (
+            callbacks.mlflow.save(
+                results, adapter.job_spec, artifacts=artifacts or None
+            )
+            if adapter.job_spec.experiment_name
+            else None
+        )
+        if (
+            adapter.job_spec.experiment_name
+            and not run_id
+            and results.additional_info.get("sample_count") is not None
+        ):
             message = "MLflow sample export returned no run ID"
-            callbacks.report_status(JobStatusUpdate(status=JobStatus.FAILED,
-                error_message=MessageInfo(message=message, message_code="mlflow_save_failed")))
+            callbacks.report_status(
+                JobStatusUpdate(
+                    status=JobStatus.FAILED,
+                    error_message=MessageInfo(
+                        message=message, message_code="mlflow_save_failed"
+                    ),
+                )
+            )
             raise RuntimeError(message)
         if run_id:
             results.mlflow_run_id = run_id
@@ -1236,8 +1369,22 @@ def main() -> None:
         logger.info(
             "Done %s pass_rate=%s win_rate=%s n=%s %.2fs",
             results.id,
-            next((r.metric_value for r in results.results if r.metric_name == "pass_rate"), None),
-            next((r.metric_value for r in results.results if r.metric_name == "win_rate"), None),
+            next(
+                (
+                    r.metric_value
+                    for r in results.results
+                    if r.metric_name == "pass_rate"
+                ),
+                None,
+            ),
+            next(
+                (
+                    r.metric_value
+                    for r in results.results
+                    if r.metric_name == "win_rate"
+                ),
+                None,
+            ),
             results.num_examples_evaluated,
             results.duration_seconds,
         )
