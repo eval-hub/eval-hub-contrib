@@ -366,9 +366,16 @@ intentional full refresh, omit the `-c` constraint and review all resulting
 version changes. Run from `adapters/inspect/`:
 
 ```bash
-# 1. Regenerate the transitive pins (platform-independent; git lines are
-#    excluded because pip does not accept URLs in constraints files)
+# 1. Start from the pins currently used on main.
 git show origin/main:adapters/inspect/constraints.txt > /tmp/inspect-main-constraints.txt
+# 2. Remove the old pin for each direct dependency being bumped. Otherwise,
+#    the old constraint conflicts with the new version in requirements.txt.
+#    Example for openai; substitute the package being changed.
+sed '/^openai==/d' /tmp/inspect-main-constraints.txt > /tmp/inspect-main-constraints.filtered
+mv /tmp/inspect-main-constraints.filtered /tmp/inspect-main-constraints.txt
+
+# 3. Regenerate the transitive pins (git lines are excluded because pip does
+#    not accept URLs in constraints files).
 { echo "# Transitive dependency pins for the Inspect adapter image, applied with: pip install -r requirements.txt -c constraints.txt"
   echo "# Generated; do not edit by hand. Regenerate (and re-audit) with the command in README.md → Updating dependencies."
   uv pip compile requirements.txt \
@@ -379,7 +386,7 @@ git show origin/main:adapters/inspect/constraints.txt > /tmp/inspect-main-constr
     --universal --python-version 3.12 --no-header --no-annotate | grep -v " @ git"
 } > constraints.txt
 
-# 2. Audit every pinned version for known vulnerabilities
+# 4. Audit every pinned version for known vulnerabilities
 grep -E '^[A-Za-z0-9_.-]+==' constraints.txt | sed -E 's/ *;.*//' | sort -u > /tmp/inspect-pins.txt
 pip-audit -r /tmp/inspect-pins.txt --no-deps --disable-pip
 ```
