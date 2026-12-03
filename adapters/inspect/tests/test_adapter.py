@@ -213,6 +213,29 @@ def test_standard_command_no_model_flag(job_spec_path, tmp_path, monkeypatch):
     assert "ibm-granite/granite-3.3-8b-instruct" in env["INSPECT_EVAL_MODEL"]
 
 
+@pytest.mark.parametrize("benchmark_id,epochs,expected", [
+    ("inspect/gpqa", None, "1"),
+    ("inspect/gpqa", 1, "1"),
+    ("inspect/gpqa", 3, "3"),
+    ("inspect/gsm8k", None, None),
+    ("inspect/gsm8k", 1, "1"),
+])
+def test_standard_command_epochs(job_spec_path, tmp_path, benchmark_id, epochs, expected):
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = benchmark_id
+    config.parameters.pop("epochs", None)
+    if epochs is not None:
+        config.parameters["epochs"] = epochs
+    task = adapter._resolve_task(config, "standard", None)
+    cmd = adapter._build_command(config, "standard", task, tmp_path, None)
+
+    if expected is None:
+        assert "--epochs" not in cmd
+    else:
+        assert cmd[cmd.index("--epochs") + 1] == expected
+
+
 def test_standard_model_roles_injected(job_spec_path, tmp_path, monkeypatch):
     """Standard mode: parameters.model_roles adds --model-role flags to command."""
     monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")

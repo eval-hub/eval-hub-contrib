@@ -837,11 +837,6 @@ parameters:
       Petri/Bloom. Tool-creation mode for the target: 'synthetic' (default,
       auditor stages tools dynamically), 'fixed', or 'none'.
 
-  - name: epochs
-    type: integer
-    default: 1
-    description: Repeat each seed/scenario N times (Petri/Bloom). Combine with --epochs-reducer.
-
   # --- Standard mode ---
   - name: task
     type: string
@@ -859,6 +854,11 @@ parameters:
       Use 'docker' for tasks requiring code execution isolation (swe-bench, humaneval).
 
   # --- Common ---
+  - name: epochs
+    type: integer
+    default: 1
+    description: Number of times to run each sample or scenario. GPQA Diamond runs once by default.
+
   - name: max_tasks
     type: integer
     default: 1

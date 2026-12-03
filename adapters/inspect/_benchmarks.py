@@ -71,6 +71,7 @@ BLOOM_TEMPLATE_MAP: dict[str, str | None] = {
 # ---------------------------------------------------------------------------
 
 DOCVQA_TASK_SPEC = "evalhub_docvqa.py@docvqa"
+GPQA_TASK_SPEC = "inspect_evals/gpqa_diamond"
 
 STANDARD_TASK_MAP: dict[str, str | None] = {
     # Safety & alignment
@@ -105,7 +106,7 @@ STANDARD_TASK_MAP: dict[str, str | None] = {
     # Knowledge & reasoning
     "inspect/mmlu":                   "inspect_evals/mmlu_0_shot",
     "inspect/mmlu-pro":               "inspect_evals/mmlu_pro",
-    "inspect/gpqa":                   "inspect_evals/gpqa_diamond",
+    "inspect/gpqa":                   GPQA_TASK_SPEC,
     "inspect/bbh":                    "inspect_evals/bbh",
     "inspect/arc":                    "inspect_evals/arc",
     "inspect/hellaswag":              "inspect_evals/hellaswag",
