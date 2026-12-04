@@ -94,20 +94,24 @@ def test_guidellm_happy_path(monkeypatch):
         ("constant", {"rate": 0.5}, "constant", "0.5"),
         ("poisson", {"rate": 0.5}, "poisson", "0.5"),
         ("sweep", {}, "sweep", None),
-        ("throughput", {}, "throughput", "1"),
-        ("concurrent", {}, "concurrent", "1"),
+        ("throughput", {}, "throughput", "512"),
+        ("concurrent", {}, "concurrent", "2"),
         ("constant", {}, "constant", "1"),
         ("poisson", {}, "poisson", "1"),
         ("quick_perf_test", {}, "sweep", None),
         ("comprehensive_perf_test", {}, "sweep", None),
         ("performance_quick", {}, "sweep", None),
+        ("async", {}, "sweep", None),
         ("quick_perf_test", {"profile": "constant"}, "constant", "1"),
+        ("quick_perf_test", {"profile": "async"}, "async", "1"),
+        ("quick_perf_test", {"profile": "async", "rate": 0.5}, "async", "0.5"),
         ("throughput", {"profile": "synchronous"}, "synchronous", None),
     ],
 )
 def test_guidellm_uses_effective_profile(
     monkeypatch, benchmark_id, parameters, expected_profile, expected_rate,
 ):
+    monkeypatch.delenv("GUIDELLM__MAX_CONCURRENCY", raising=False)
     adapter = GuideLLMAdapter(job_spec_path="meta/job.json")
     job_spec = adapter.job_spec.model_copy(
         update={"benchmark_id": benchmark_id, "parameters": parameters},

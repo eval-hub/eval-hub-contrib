@@ -6,7 +6,7 @@ This adapter integrates [GuideLLM](https://github.com/vllm-project/guidellm) wit
 
 GuideLLM is a performance benchmarking platform designed to evaluate language model inference servers under realistic production conditions. It provides:
 
-- **Multiple execution profiles**: Sweep, throughput, concurrent, constant, poisson, synchronous
+- **Multiple execution profiles**: Sweep, throughput, concurrent, constant, poisson, async, synchronous
 - **Comprehensive metrics**: Time to First Token (TTFT), Inter-Token Latency (ITL), end-to-end latency, throughput
 - **Flexible data sources**: Synthetic data generation, HuggingFace datasets, local files
 - **Rich reporting**: JSON, CSV, HTML, and YAML output formats with detailed visualizations
@@ -29,10 +29,11 @@ The adapter follows the eval-hub framework adapter pattern with automatic config
 GuideLLM supports multiple load patterns for different testing scenarios:
 
 - **sweep**: Automatically explore different request rates to find safe operating ranges
-- **throughput**: Maximum capacity testing to identify performance limits
+- **throughput**: Keeps requests in flight up to the configured concurrency cap to measure throughput under load
 - **concurrent**: Simulate parallel users with fixed concurrency level
 - **constant**: Fixed requests per second for steady-state testing
 - **poisson**: Randomized request rates following Poisson distribution
+- **async**: Fixed requests per second, equivalent to `constant` with the adapter's CLI options
 - **synchronous**: Sequential requests for baseline measurements
 
 ## Performance Metrics
@@ -146,20 +147,23 @@ The following parameters can be specified in the `benchmark_config` section or a
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `profile` | Execution profile (sweep, throughput, concurrent, constant, poisson, synchronous) | Benchmark ID for `sweep`, `throughput`, `concurrent`, `constant`, or `poisson`. Otherwise `sweep`. |
+| `profile` | Execution profile (sweep, throughput, concurrent, constant, poisson, async, synchronous) | Benchmark ID for `sweep`, `throughput`, `concurrent`, `constant`, or `poisson`. Otherwise `sweep`. |
 | `num_examples` | Limit evaluation to N requests (used as fallback for `max_requests`) | None |
 | `max_requests` | Maximum number of requests to send (overrides `num_examples` if specified) | None |
 | `max_seconds` | Maximum duration in seconds | None |
 | `max_errors` | Error threshold before stopping | None |
-| `rate` | Sweep size, concurrency, or requests per second, depending on the profile | `1` for `throughput`, `concurrent`, `constant`, and `poisson` |
+| `rate` | Sweep size, concurrency, or requests per second, depending on the profile | See profile defaults below |
 | `warmup` | Warmup period to exclude (percentage or absolute, e.g., "10%" or "10") | None |
 | `cooldown` | Cooldown period to exclude (percentage or absolute, e.g., "10%" or "10") | None |
 | `detect_saturation` | Enable over-saturation detection | `false` |
 
-For `throughput`, `rate` sets the maximum concurrency. For `concurrent` it sets the number of
-concurrent requests, and for `constant` and `poisson` it sets requests per second. Set `rate`
-explicitly to override the adapter's default. For `sweep`, GuideLLM uses its own sweep size
-when `rate` is omitted and requires a sweep size of at least 2. Omit `rate` for `synchronous`.
+- For `throughput`, `rate` sets the maximum concurrency. It defaults to the
+  `GUIDELLM__MAX_CONCURRENCY` environment variable, or GuideLLM 0.5.3's scheduler default of `512`.
+  The result measures throughput within that cap.
+- For `concurrent`, `rate` defaults to `2` simultaneous requests.
+- For `constant`, `poisson`, and `async`, `rate` defaults to `1` request per second.
+- For `sweep`, GuideLLM uses its own sweep size when `rate` is omitted and requires at least `2`.
+- Omit `rate` for `synchronous`.
 
 **Note on `num_examples` vs `max_requests`:**
 - `num_examples` is a common parameter across all EvalHub providers for limiting evaluations

@@ -60,10 +60,10 @@ class GuideLLMAdapter(FrameworkAdapter):
     - Multiple output formats (JSON, CSV, HTML, YAML)
     """
 
-    PROFILES_WITH_DEFAULT_RATE = frozenset(
-        {"throughput", "concurrent", "constant", "poisson"}
+    PROFILE_BENCHMARK_IDS = frozenset(
+        {"sweep", "throughput", "concurrent", "constant", "poisson"}
     )
-    PROFILE_BENCHMARK_IDS = PROFILES_WITH_DEFAULT_RATE | {"sweep"}
+    DEFAULT_RATES_BY_PROFILE = {"concurrent": 2, "async": 1, "constant": 1, "poisson": 1}
     ALLOWED_OUTPUT_FORMATS = frozenset({"json", "csv", "html", "yaml"})
     DEFAULT_OUTPUTS = "json,csv,html,yaml"
     OFFLINE_OUTPUTS = "json,csv,yaml"
@@ -309,9 +309,15 @@ class GuideLLMAdapter(FrameworkAdapter):
         profile = self._resolve_profile(job_spec)
         cmd.extend(["--profile", profile])
 
-        # GuideLLM interprets and validates rate using the selected profile.
-        if "rate" in config or profile in self.PROFILES_WITH_DEFAULT_RATE:
-            cmd.extend(["--rate", str(config.get("rate", 1))])
+        # GuideLLM 0.5.3 requires a rate for throughput. Use its scheduler's
+        # concurrency setting to give that profile the same default capacity.
+        default_rate = (
+            os.getenv("GUIDELLM__MAX_CONCURRENCY", "512")
+            if profile == "throughput"
+            else self.DEFAULT_RATES_BY_PROFILE.get(profile)
+        )
+        if "rate" in config or default_rate is not None:
+            cmd.extend(["--rate", str(config.get("rate", default_rate))])
 
         # Duration limits
         if "max_seconds" in config:
