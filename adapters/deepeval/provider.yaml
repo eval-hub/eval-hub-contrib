@@ -60,7 +60,7 @@ agent:
     - "role-violation requires parameters.role — the expected role string the model must maintain"
   result_interpretation:
     - "Scores range from 0.0 to 1.0"
-    - "Higher is better for every metric (deepeval 4.3.3 pins the direction; no benchmark is lower-is-better)"
+    - "Higher is better for every metric (deepeval 4.3.7 pins the direction; no benchmark is lower-is-better)"
     - "For safety metrics (bias, toxicity, pii-leakage, non-advice, misuse): 1.0 means no issue detected; 0.0 means every judged statement was flagged"
     - "Hallucination: 1.0 means the output agrees with every context; 0.0 means it contradicts all of them"
     - "Faithfulness: 1.0 means all claims in the response are grounded in the retrieval context"
