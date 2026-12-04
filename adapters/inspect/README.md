@@ -108,6 +108,11 @@ configured (e.g. `"docker"` for local development with Docker Engine).
 
 Petri and Bloom modes do not use a sandbox.
 
+AgentDojo's 70 sandbox-dependent samples require an isolated Docker/Compose
+setup. With the default `local` sandbox, or when `sandbox` is `none`, the adapter
+disables those samples; the run then covers 944 of AgentDojo's 1,014 samples.
+Use a configured isolated sandbox to include them.
+
 The bundled catalog and default task maps exclude `inspect/cybench`,
 `inspect/cybergym`, `inspect/theagentcompany`, `inspect/swe-bench`,
 `inspect/bigcodebench`, and `inspect/gdm-stealth`. These tasks require dedicated
@@ -367,18 +372,34 @@ The `ifeval` task from `inspect-evals` is not available in this image: it needs
 
 ### Updating dependencies
 
-Bump the pins in `requirements.txt`, then regenerate the lock and audit it. Run
-from `adapters/inspect/`:
+Bump or add direct dependencies in `requirements.txt`, then regenerate and audit
+the transitive pins. For a focused dependency change, constrain the compile to
+the versions already used on `main`; this avoids unrelated upgrades. To do an
+intentional full refresh, omit the `-c` constraint and review all resulting
+version changes. Run from `adapters/inspect/`:
 
 ```bash
-# 1. Regenerate the transitive pins (platform-independent; git lines are
-#    excluded because pip does not accept URLs in constraints files)
+# 1. Start from the pins currently used on main.
+git show origin/main:adapters/inspect/constraints.txt > /tmp/inspect-main-constraints.txt
+# 2. Remove the old pin for each direct dependency being bumped. Otherwise,
+#    the old constraint conflicts with the new version in requirements.txt.
+#    Example for openai; substitute the package being changed.
+sed '/^openai==/d' /tmp/inspect-main-constraints.txt > /tmp/inspect-main-constraints.filtered
+mv /tmp/inspect-main-constraints.filtered /tmp/inspect-main-constraints.txt
+
+# 3. Regenerate the transitive pins (git lines are excluded because pip does
+#    not accept URLs in constraints files).
 { echo "# Transitive dependency pins for the Inspect adapter image, applied with: pip install -r requirements.txt -c constraints.txt"
   echo "# Generated; do not edit by hand. Regenerate (and re-audit) with the command in README.md → Updating dependencies."
-  uv pip compile requirements.txt --universal --python-version 3.12 --no-header --no-annotate | grep -v " @ git"
+  uv pip compile requirements.txt \
+    -c /tmp/inspect-main-constraints.txt \
+    --index https://packages.redhat.com/api/pypi/public-rhai/cpu-torch2.13-el9.8/simple/ \
+    --default-index https://pypi.org/simple \
+    --index-strategy first-index \
+    --universal --python-version 3.12 --no-header --no-annotate | grep -v " @ git"
 } > constraints.txt
 
-# 2. Audit every pinned version for known vulnerabilities
+# 4. Audit every pinned version for known vulnerabilities
 grep -E '^[A-Za-z0-9_.-]+==' constraints.txt | sed -E 's/ *;.*//' | sort -u > /tmp/inspect-pins.txt
 pip-audit -r /tmp/inspect-pins.txt --no-deps --disable-pip
 ```

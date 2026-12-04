@@ -292,6 +292,14 @@ def build_command(
     cmd += ["--log-level", config.parameters.get("log_level", "info")]
 
     task_args = _task_args(config)
+    sandbox = config.parameters.get("sandbox", "local")
+    if config.benchmark_id == "inspect/agentdojo" and sandbox in ("local", "none", None):
+        # AgentDojo's sandbox-dependent samples require the upstream isolated
+        # Docker/Compose setup. Inspect parses -T values as YAML, so the inner
+        # quotes keep `no` a string; a bare `no` becomes False and leaves them on.
+        if task_args.get("with_sandbox_tasks") not in (None, False, "no", "'no'"):
+            raise ValueError("inspect/agentdojo sandbox tasks need an isolated parameters.sandbox")
+        task_args["with_sandbox_tasks"] = "'no'"
     if config.benchmark_id == "inspect/docvqa" and limit is not None:
         # DocVQA's HF task otherwise materializes all 5,349 image records before
         # Inspect applies its CLI --limit. Pass the same cap into the local task

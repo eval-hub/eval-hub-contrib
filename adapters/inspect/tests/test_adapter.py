@@ -213,6 +213,58 @@ def test_standard_command_no_model_flag(job_spec_path, tmp_path, monkeypatch):
     assert "ibm-granite/granite-3.3-8b-instruct" in env["INSPECT_EVAL_MODEL"]
 
 
+def test_agentdojo_local_sandbox_disables_sandbox_samples(job_spec_path, tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = "inspect/agentdojo"
+    config.parameters["task_args"] = {"with_sandbox_tasks": False}
+    env = adapter._build_env(config, "standard")
+
+    cmd = adapter._build_command(
+        config, "standard", "inspect_evals/agentdojo", tmp_path, None, env
+    )
+
+    assert "with_sandbox_tasks='no'" in cmd
+
+
+def test_agentdojo_local_sandbox_rejects_enabling_sandbox_samples(
+    job_spec_path, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = "inspect/agentdojo"
+    config.parameters["task_args"] = {"with_sandbox_tasks": True}
+    env = adapter._build_env(config, "standard")
+
+    with pytest.raises(ValueError, match="isolated parameters.sandbox"):
+        adapter._build_command(
+            config, "standard", "inspect_evals/agentdojo", tmp_path, None, env
+        )
+
+
+def test_agentdojo_isolated_sandbox_preserves_sandbox_samples(
+    job_spec_path, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = "inspect/agentdojo"
+    config.parameters["sandbox"] = "docker"
+    config.parameters["task_args"] = {"with_sandbox_tasks": True}
+    env = adapter._build_env(config, "standard")
+
+    cmd = adapter._build_command(
+        config, "standard", "inspect_evals/agentdojo", tmp_path, None, env
+    )
+
+    assert "with_sandbox_tasks=true" in cmd
+
+
 @pytest.mark.parametrize("benchmark_id,epochs,expected", [
     ("inspect/gpqa", None, "1"),
     ("inspect/gpqa", 1, "1"),
