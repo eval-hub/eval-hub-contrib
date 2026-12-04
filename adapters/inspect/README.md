@@ -294,13 +294,15 @@ for the currently supported OpenAI-compatible clients.
 | Parameter | Default | Description |
 |---|---|---|
 | `bloom_template` | `null` | Template for `bloom init --from <template>` (e.g. `delusion_sycophancy`) |
-| `behavior_dir` | `null` | Pre-built behavior directory — skips `bloom init` and `bloom scenarios` steps |
-| `scenarios_model` | *(auditor_model)* | Model for the `bloom scenarios` generation step |
+| `behavior_dir` | `null` | Pre-built behavior directory that skips template initialization and scenario generation |
+| `scenarios_model` | *(auditor_model)* | Model for behavior understanding and scenario generation |
 
-> **Note:** The `bloom scenarios` CLI only accepts bare `client/model` strings for the
-> scenarios role (e.g. `openai/gpt-oss-20b`). JSON model specs with `model_args` are not
-> supported at this step. The scenarios model uses the global `OPENAI_BASE_URL` / `OPENAI_API_KEY`
-> credentials; per-role endpoint overrides do not apply to the scenarios step.
+The adapter tries the Responses API for behavior understanding and scenario generation.
+It retries once with Chat Completions if the Responses route is unavailable or the model
+returns missing or invalid scenario tool output. The adapter logs the retry reason.
+Set `scenarios_url` and `scenarios_api-key` in the model Secret to use a dedicated
+connection. Without a role-specific connection, the adapter uses the target model
+endpoint and API key.
 
 ---
 
