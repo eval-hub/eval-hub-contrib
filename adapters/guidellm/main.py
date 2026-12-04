@@ -60,9 +60,10 @@ class GuideLLMAdapter(FrameworkAdapter):
     - Multiple output formats (JSON, CSV, HTML, YAML)
     """
 
-    PROFILE_BENCHMARK_IDS = frozenset(
-        {"sweep", "throughput", "concurrent", "constant", "poisson"}
+    PROFILES_WITH_DEFAULT_RATE = frozenset(
+        {"throughput", "concurrent", "constant", "poisson"}
     )
+    PROFILE_BENCHMARK_IDS = PROFILES_WITH_DEFAULT_RATE | {"sweep"}
     ALLOWED_OUTPUT_FORMATS = frozenset({"json", "csv", "html", "yaml"})
     DEFAULT_OUTPUTS = "json,csv,html,yaml"
     OFFLINE_OUTPUTS = "json,csv,yaml"
@@ -305,11 +306,12 @@ class GuideLLMAdapter(FrameworkAdapter):
         ]
 
         # Execution profile
-        cmd.extend(["--profile", self._resolve_profile(job_spec)])
+        profile = self._resolve_profile(job_spec)
+        cmd.extend(["--profile", profile])
 
         # GuideLLM interprets and validates rate using the selected profile.
-        if "rate" in config:
-            cmd.extend(["--rate", str(config["rate"])])
+        if "rate" in config or profile in self.PROFILES_WITH_DEFAULT_RATE:
+            cmd.extend(["--rate", str(config.get("rate", 1))])
 
         # Duration limits
         if "max_seconds" in config:

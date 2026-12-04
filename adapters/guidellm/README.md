@@ -151,12 +151,15 @@ The following parameters can be specified in the `benchmark_config` section or a
 | `max_requests` | Maximum number of requests to send (overrides `num_examples` if specified) | None |
 | `max_seconds` | Maximum duration in seconds | None |
 | `max_errors` | Error threshold before stopping | None |
-| `rate` | Rate value (meaning varies by profile) | Profile-dependent |
+| `rate` | Sweep size, concurrency, or requests per second, depending on the profile | `1` for `throughput`, `concurrent`, `constant`, and `poisson` |
 | `warmup` | Warmup period to exclude (percentage or absolute, e.g., "10%" or "10") | None |
 | `cooldown` | Cooldown period to exclude (percentage or absolute, e.g., "10%" or "10") | None |
 | `detect_saturation` | Enable over-saturation detection | `false` |
 
-GuideLLM interprets `rate` according to the selected profile. For `sweep` it sets the number of benchmarks (at least 2), and for `throughput` it sets the maximum concurrency. For `concurrent` it sets the number of concurrent requests, and for `constant` and `poisson` it sets requests per second.
+For `throughput`, `rate` sets the maximum concurrency. For `concurrent` it sets the number of
+concurrent requests, and for `constant` and `poisson` it sets requests per second. Set `rate`
+explicitly to override the adapter's default. For `sweep`, GuideLLM uses its own sweep size
+when `rate` is omitted and requires a sweep size of at least 2. Omit `rate` for `synchronous`.
 
 **Note on `num_examples` vs `max_requests`:**
 - `num_examples` is a common parameter across all EvalHub providers for limiting evaluations
