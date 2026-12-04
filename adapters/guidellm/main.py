@@ -60,6 +60,9 @@ class GuideLLMAdapter(FrameworkAdapter):
     - Multiple output formats (JSON, CSV, HTML, YAML)
     """
 
+    PROFILE_BENCHMARK_IDS = frozenset(
+        {"sweep", "throughput", "concurrent", "constant", "poisson"}
+    )
     ALLOWED_OUTPUT_FORMATS = frozenset({"json", "csv", "html", "yaml"})
     DEFAULT_OUTPUTS = "json,csv,html,yaml"
     OFFLINE_OUTPUTS = "json,csv,yaml"
@@ -204,7 +207,7 @@ class GuideLLMAdapter(FrameworkAdapter):
                 completed_at=datetime.now(UTC),
                 evaluation_metadata={
                     "framework": "guidellm",
-                    "profile": config.parameters.get("profile", "sweep"),
+                    "profile": self._resolve_profile(config),
                     "request_type": config.parameters.get("request_type", "chat_completions"),
                 },
             )
@@ -274,6 +277,12 @@ class GuideLLMAdapter(FrameworkAdapter):
             for name in self.OFFLINE_ENV_VARS
         )
 
+    def _resolve_profile(self, job_spec: JobSpec) -> str:
+        """Use the selected catalog profile unless the job explicitly overrides it."""
+        benchmark_id = job_spec.benchmark_id
+        default_profile = benchmark_id if benchmark_id in self.PROFILE_BENCHMARK_IDS else "sweep"
+        return job_spec.parameters.get("profile", default_profile)
+
     def _build_guidellm_command(self, job_spec: JobSpec) -> List[str]:
         """
         Build the GuideLLM CLI command from job specification.
@@ -296,10 +305,9 @@ class GuideLLMAdapter(FrameworkAdapter):
         ]
 
         # Execution profile
-        profile = config.get("profile", "sweep")
-        cmd.extend(["--profile", profile])
+        cmd.extend(["--profile", self._resolve_profile(job_spec)])
 
-        # Rate parameter (meaning varies by profile)
+        # GuideLLM interprets and validates rate using the selected profile.
         if "rate" in config:
             cmd.extend(["--rate", str(config["rate"])])
 

@@ -146,7 +146,7 @@ The following parameters can be specified in the `benchmark_config` section or a
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `profile` | Execution profile (sweep, throughput, concurrent, constant, poisson, synchronous) | `sweep` |
+| `profile` | Execution profile (sweep, throughput, concurrent, constant, poisson, synchronous) | Benchmark ID for `sweep`, `throughput`, `concurrent`, `constant`, or `poisson`. Otherwise `sweep`. |
 | `num_examples` | Limit evaluation to N requests (used as fallback for `max_requests`) | None |
 | `max_requests` | Maximum number of requests to send (overrides `num_examples` if specified) | None |
 | `max_seconds` | Maximum duration in seconds | None |
@@ -155,6 +155,8 @@ The following parameters can be specified in the `benchmark_config` section or a
 | `warmup` | Warmup period to exclude (percentage or absolute, e.g., "10%" or "10") | None |
 | `cooldown` | Cooldown period to exclude (percentage or absolute, e.g., "10%" or "10") | None |
 | `detect_saturation` | Enable over-saturation detection | `false` |
+
+GuideLLM interprets `rate` according to the selected profile. For `sweep` it sets the number of benchmarks (at least 2), and for `throughput` it sets the maximum concurrency. For `concurrent` it sets the number of concurrent requests, and for `constant` and `poisson` it sets requests per second.
 
 **Note on `num_examples` vs `max_requests`:**
 - `num_examples` is a common parameter across all EvalHub providers for limiting evaluations
