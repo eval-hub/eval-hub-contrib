@@ -94,13 +94,14 @@ class _MetricDef:
 
     name: str
     factory: Callable
+    requires_embeddings: bool = False
 
 
 METRIC_MAPPING: dict[str, "_MetricDef"] = {
     d.name: d
     for d in [
-        _MetricDef("answer_relevancy", lambda llm, emb: AnswerRelevancy(llm=llm, embeddings=emb)),
-        _MetricDef("answer_correctness", lambda llm, emb: AnswerCorrectness(llm=llm, embeddings=emb)),
+        _MetricDef("answer_relevancy", lambda llm, emb: AnswerRelevancy(llm=llm, embeddings=emb), requires_embeddings=True),
+        _MetricDef("answer_correctness", lambda llm, emb: AnswerCorrectness(llm=llm, embeddings=emb), requires_embeddings=True),
         _MetricDef("context_precision", lambda llm, emb: ContextPrecision(llm=llm)),
         _MetricDef("faithfulness", lambda llm, emb: Faithfulness(llm=llm)),
         _MetricDef("context_recall", lambda llm, emb: ContextRecall(llm=llm)),
@@ -110,7 +111,7 @@ METRIC_MAPPING: dict[str, "_MetricDef"] = {
         _MetricDef("context_relevance", lambda llm, emb: ContextRelevance(llm=llm)),
         _MetricDef("answer_accuracy", lambda llm, emb: AnswerAccuracy(llm=llm)),
         _MetricDef("response_groundedness", lambda llm, emb: ResponseGroundedness(llm=llm)),
-        _MetricDef("semantic_similarity", lambda llm, emb: SemanticSimilarity(embeddings=emb)),
+        _MetricDef("semantic_similarity", lambda llm, emb: SemanticSimilarity(embeddings=emb), requires_embeddings=True),
     ]
 }
 
@@ -234,8 +235,10 @@ def _resolve_role_connection(
     role_url = (projected_url or model_url).strip().rstrip("/")
     url = (url_override or role_url).strip().rstrip("/")
     in_k8s = os.getenv("EVALHUB_MODE", "").lower() == "k8s"
+    if not url or (in_k8s and not role_url):
+        raise ValueError(f"model.url or {role}_url in model.auth.secret_ref is required")
     if in_k8s:
-        sidecar = urlparse(model_url)
+        sidecar = urlparse(model_url or role_url)
         endpoint = urlparse(url)
         if (endpoint.scheme, endpoint.netloc) != (sidecar.scheme, sidecar.netloc):
             raise ValueError(
@@ -482,7 +485,7 @@ class RagasAdapter(FrameworkAdapter):
 
             # --- RUNNING_EVALUATION ---
             metric_defs = self._resolve_metrics(bc)
-            model_url = config.model.url.strip().rstrip("/")
+            model_url = (config.model.url or "").strip().rstrip("/")
             model_name = config.model.name
             judge_model = bc.get("judge_model") or model_name
             judge_url, judge_api_key, judge_uses_model_credentials = _resolve_role_connection(
@@ -490,11 +493,6 @@ class RagasAdapter(FrameworkAdapter):
                 url_override=bc.get("judge_url"),
                 api_key_override=bc.get("judge_api_key"),
             )
-            embedding_model = bc.get("embedding_model") or model_name
-            embedding_url, embedding_api_key, embedding_uses_model_credentials = _resolve_role_connection(
-                "embedding", model_url, url_override=bc.get("embedding_url")
-            )
-
             max_workers = min(max(int(bc.get("max_workers") or 1), 1), 10)
             run_config = RunConfig(max_workers=max_workers)
             llm = _create_ragas_llm(
@@ -505,13 +503,21 @@ class RagasAdapter(FrameworkAdapter):
                 api_key=judge_api_key,
                 use_model_credentials=judge_uses_model_credentials,
             )
-            embeddings = _create_ragas_embeddings(
-                embedding_url,
-                embedding_model,
-                run_config=run_config,
-                api_key=embedding_api_key,
-                use_model_credentials=embedding_uses_model_credentials,
-            )
+            embeddings = None
+            embedding_model = None
+            embedding_url = None
+            if any(metric.requires_embeddings for metric in metric_defs):
+                embedding_model = bc.get("embedding_model") or model_name
+                embedding_url, embedding_api_key, embedding_uses_model_credentials = _resolve_role_connection(
+                    "embedding", model_url, url_override=bc.get("embedding_url")
+                )
+                embeddings = _create_ragas_embeddings(
+                    embedding_url,
+                    embedding_model,
+                    run_config=run_config,
+                    api_key=embedding_api_key,
+                    use_model_credentials=embedding_uses_model_credentials,
+                )
 
             callbacks.report_status(
                 JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.RUNNING_EVALUATION)
@@ -654,9 +660,7 @@ class RagasAdapter(FrameworkAdapter):
     def _validate_config(self, config: JobSpec) -> None:
         if not config.benchmark_id:
             raise ValueError("benchmark_id is required")
-        if not config.model or not config.model.url:
-            raise ValueError("model.url is required")
-        if not config.model.name:
+        if not config.model or not config.model.name:
             raise ValueError("model.name is required")
 
 

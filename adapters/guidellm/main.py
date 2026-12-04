@@ -60,6 +60,10 @@ class GuideLLMAdapter(FrameworkAdapter):
     - Multiple output formats (JSON, CSV, HTML, YAML)
     """
 
+    PROFILE_BENCHMARK_IDS = frozenset(
+        {"sweep", "throughput", "concurrent", "constant", "poisson"}
+    )
+    DEFAULT_RATES_BY_PROFILE = {"concurrent": 2, "async": 1, "constant": 1, "poisson": 1}
     ALLOWED_OUTPUT_FORMATS = frozenset({"json", "csv", "html", "yaml"})
     DEFAULT_OUTPUTS = "json,csv,html,yaml"
     OFFLINE_OUTPUTS = "json,csv,yaml"
@@ -204,7 +208,7 @@ class GuideLLMAdapter(FrameworkAdapter):
                 completed_at=datetime.now(UTC),
                 evaluation_metadata={
                     "framework": "guidellm",
-                    "profile": config.parameters.get("profile", "sweep"),
+                    "profile": self._resolve_profile(config),
                     "request_type": config.parameters.get("request_type", "chat_completions"),
                 },
             )
@@ -274,6 +278,12 @@ class GuideLLMAdapter(FrameworkAdapter):
             for name in self.OFFLINE_ENV_VARS
         )
 
+    def _resolve_profile(self, job_spec: JobSpec) -> str:
+        """Use the selected catalog profile unless the job explicitly overrides it."""
+        benchmark_id = job_spec.benchmark_id
+        default_profile = benchmark_id if benchmark_id in self.PROFILE_BENCHMARK_IDS else "sweep"
+        return job_spec.parameters.get("profile", default_profile)
+
     def _build_guidellm_command(self, job_spec: JobSpec) -> List[str]:
         """
         Build the GuideLLM CLI command from job specification.
@@ -296,12 +306,18 @@ class GuideLLMAdapter(FrameworkAdapter):
         ]
 
         # Execution profile
-        profile = config.get("profile", "sweep")
+        profile = self._resolve_profile(job_spec)
         cmd.extend(["--profile", profile])
 
-        # Rate parameter (meaning varies by profile)
-        if "rate" in config:
-            cmd.extend(["--rate", str(config["rate"])])
+        # GuideLLM 0.5.3 requires a rate for throughput. Use its scheduler's
+        # concurrency setting to give that profile the same default capacity.
+        default_rate = (
+            os.getenv("GUIDELLM__MAX_CONCURRENCY", "512")
+            if profile == "throughput"
+            else self.DEFAULT_RATES_BY_PROFILE.get(profile)
+        )
+        if "rate" in config or default_rate is not None:
+            cmd.extend(["--rate", str(config.get("rate", default_rate))])
 
         # Duration limits
         if "max_seconds" in config:
