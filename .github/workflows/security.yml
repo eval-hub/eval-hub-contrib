@@ -24,6 +24,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # ubuntu-latest can ship a newer system Python (e.g. 3.14) that the
+      # CodeQL Python extractor does not fully support yet ("Failed to find
+      # dynload path" → failed-run SARIF → upload failure). Pin to 3.12.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
