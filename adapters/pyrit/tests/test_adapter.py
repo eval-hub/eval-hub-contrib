@@ -32,6 +32,7 @@ from main import (
     _compute_metrics,
     _dotenv_payload,
     _format_pyrit_scan_failure,
+    _local_only_run,
     _normalize_openai_base_url,
     _parse_scenario_result_id,
     _redact_secrets,
@@ -737,3 +738,15 @@ def test_persisting_artifacts_without_oci(pyrit_adapter, mock_callbacks, monkeyp
     b64 = (results.evaluation_metadata or {}).get("pyrit_scan_json_b64")
     assert b64
     assert json.loads(base64.b64decode(b64))["total_attacks"] == 1
+
+
+def test_evalhub_mode_local_still_reports_to_sidecar(monkeypatch):
+    """EVALHUB_MODE=local alone must not disable callback_url posting."""
+    monkeypatch.setenv("EVALHUB_MODE", "local")
+    monkeypatch.delenv("PYRIT_LOCAL_ONLY", raising=False)
+    assert _local_only_run() is False
+
+
+def test_pyrit_local_only_skips_sidecar(monkeypatch):
+    monkeypatch.setenv("PYRIT_LOCAL_ONLY", "1")
+    assert _local_only_run() is True

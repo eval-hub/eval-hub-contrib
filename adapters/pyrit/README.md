@@ -105,10 +105,15 @@ unverified.
 
 Local smoke (needs a reachable OpenAI-compatible endpoint in `meta/job.json`).
 Target / attacker / scorer credentials come from `model.auth.secret_ref` (or a
-local `file:///` auth directory) — not from `OPENAI_API_KEY`:
+local `file:///` auth directory) — not from `OPENAI_API_KEY`.
+
+Standalone runs (no EvalHub server) should set `PYRIT_LOCAL_ONLY=1` so the
+adapter does not POST to `callback_url`. Do **not** use `EVALHUB_MODE=local`
+alone for that — EvalHub local runtime sets `EVALHUB_MODE=local` and still
+expects sidecar reports:
 
 ```bash
-EVALHUB_MODE=local EVALHUB_JOB_SPEC_PATH=meta/job.json python main.py
+PYRIT_LOCAL_ONLY=1 EVALHUB_JOB_SPEC_PATH=meta/job.json python main.py
 ```
 
 ## Secrets / auxiliary model roles
