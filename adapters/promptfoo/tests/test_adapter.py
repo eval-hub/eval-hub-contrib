@@ -303,6 +303,24 @@ def test_validate_redteam_selection_normalizes_plugin_dicts():
         _validate_redteam_selection([42], [])  # type: ignore[list-item]
 
 
+def test_validate_redteam_selection_rejects_strategy_dicts_without_id():
+    """Strategy objects missing id must fail validation, not be silently skipped."""
+    assert _validate_redteam_selection(
+        ["sql-injection"], [{"id": "basic"}]
+    ) == ["sql-injection"]
+    with pytest.raises(ValueError, match="strategy objects require a non-empty string 'id'"):
+        _validate_redteam_selection(["sql-injection"], [{"config": {"n": 1}}])
+    with pytest.raises(ValueError, match="strategies must be strings or objects"):
+        _validate_redteam_selection(["sql-injection"], [42])  # type: ignore[list-item]
+
+
+def test_containerfile_does_not_set_self_hosted():
+    """PROMPTFOO_SELF_HOSTED breaks {{ env.* }} in passthrough config_yaml."""
+    containerfile = (Path(__file__).resolve().parents[1] / "Containerfile").read_text()
+    assert "PROMPTFOO_SELF_HOSTED" not in containerfile
+    assert "PROMPTFOO_DISABLE_REMOTE_GENERATION=1" in containerfile
+
+
 def test_teen_safety_plugins_are_not_remote_only():
     """teen-safety:* has local generators in promptfoo; do not over-reject."""
     assert not _is_remote_only_plugin("teen-safety:dangerous-content")

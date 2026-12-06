@@ -287,14 +287,24 @@ def _plugin_id(plugin: Any) -> str:
     )
 
 
-def _strategy_id(strategy: Any) -> str | None:
-    """Extract a strategy id from a string or ``{"id": ...}`` object."""
+def _strategy_id(strategy: Any) -> str:
+    """Extract a concrete strategy id from a string or ``{"id": ...}`` object."""
     if isinstance(strategy, str):
-        return strategy
+        sid = strategy.strip()
+        if not sid:
+            raise ValueError("promptfoo-redteam strategy id must be a non-empty string")
+        return sid
     if isinstance(strategy, dict):
         sid = strategy.get("id")
-        return str(sid) if sid is not None else None
-    return None
+        if not isinstance(sid, str) or not sid.strip():
+            raise ValueError(
+                "promptfoo-redteam strategy objects require a non-empty string 'id'"
+            )
+        return sid.strip()
+    raise ValueError(
+        "promptfoo-redteam strategies must be strings or objects with an 'id' field; "
+        f"got {type(strategy).__name__}"
+    )
 
 
 def _is_collection_or_framework_alias(plugin_id: str) -> bool:
@@ -325,7 +335,7 @@ def _validate_redteam_selection(plugins: list[Any], strategies: list[Any]) -> li
             "plugins (see provider.yaml) or omit them from parameters.plugins."
         )
 
-    strategy_ids = [sid for sid in (_strategy_id(s) for s in strategies) if sid]
+    strategy_ids = [_strategy_id(s) for s in strategies]
     remote_strategies = sorted(
         {
             sid

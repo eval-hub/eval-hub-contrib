@@ -57,6 +57,27 @@ These flags disable promptfoo-hosted inference; they are not a network firewall.
 local plugins still download datasets (e.g. Hugging Face), so air-gapped runs need those
 assets staged or egress allowed. Pair with cluster egress controls in production.
 
+## Breaking changes (hosted-inference hardening)
+
+Existing `promptfoo-redteam` jobs may need updates:
+
+1. **`generation_provider` is required.** Set `parameters.generation_provider` (e.g.
+   `openai:chat:<model>`) and supply URL/key via `model.auth.secret_ref`
+   (`generation_provider_url` / `generation_provider_api-key`). Optional `judge_model`
+   / `judge_*` for a separate grader. This is a policy choice (attacker/grader stay
+   operator-controlled), not a fallback from hosted inference — the previous default
+   was the target model.
+2. **Collections and framework aliases are rejected** (`default`, `foundation`,
+   `harmful`, `owasp:llm:01`, …). List concrete local-capable plugin IDs instead.
+3. **Remote-only plugins and non-allowlisted strategies are rejected** (including
+   `strategies: ["default"]`). Use the local strategy allowlist (`basic`, `base64`,
+   `rot13`, `jailbreak`, …) or omit strategies.
+4. **Default plugin list shrank.** Remote-only defaults such as `rag-poisoning`,
+   `ssrf`, `system-prompt-override`, and `indirect-prompt-injection` are no longer
+   included; requesting them fails validation.
+5. **Partial generation fails the job.** After `redteam generate`, every requested
+   plugin must produce at least one test.
+
 ## Verified operational constraints (promptfoo 0.123.1, checked 2026-09-21)
 
 These were confirmed by actually running promptfoo, not read from documentation alone:
