@@ -145,7 +145,7 @@ make push-deepeval REGISTRY=quay.io/your-org VERSION=v1.0.0
 | `threshold` | float | No | `0.5` | Minimum pass threshold for metric scores |
 | `dataset_format` | string | No | `csv` | Input dataset format: `csv`, `jsonl`, or `json`. Use `jsonl` for multi-turn benchmarks. |
 | `data_dir` | string | No | - | Path to dataset directory (overridden by `/test_data` or `/data` mounts) |
-| `chatbot_role` | string | No | - | Chatbot persona for Role Adherence (e.g. `"helpful support agent"`). Can also be set per-record in the dataset. |
+| `chatbot_role` | string | No | - | Chatbot persona for Role Adherence (e.g. `"helpful support agent"`). Applied to records that have no `chatbot_role`; a per-record value takes precedence. |
 | `per_attempt_timeout_seconds` | float | No | `300.0` | Per-attempt timeout for each LLM judge call. Default accommodates reasoning models (e.g. DeepSeek-R1, Phi-4) with long chain-of-thought output. Reduce for faster non-reasoning judges. |
 | `retry_max_attempts` | int | No | `2` | Total LLM call attempts per metric (first attempt + retries). |
 | `retry_cap_seconds` | float | No | `5.0` | Maximum backoff (seconds) between retry attempts. |
@@ -154,7 +154,7 @@ make push-deepeval REGISTRY=quay.io/your-org VERSION=v1.0.0
 
 ### Pass criteria
 
-Every benchmark declares `pass_criteria` in `provider.yaml`, and the server marks it passed when the primary score is at or above the threshold (all scores are higher-is-better). The LLM-judged benchmarks use `0.5`. `json-correctness` uses `0.95`, so a run passes with up to 5% invalid outputs. If only valid JSON should pass, set the threshold to `1.0` in the benchmark's `pass_criteria`, either in a collection or in your own provider registration.
+Every benchmark declares `pass_criteria` in `provider.yaml`, and the server marks it passed when the primary score is at or above the threshold (all scores are higher-is-better). The LLM-judged benchmarks use `0.5`. `json-correctness` uses `0.95`, compared with `json_correctness_score` after it is rounded to six decimals, so a run passes with roughly up to 5% invalid outputs (a very large run can round a score just under the threshold up to it). If every record must be valid JSON, gate on the binary `schema_valid` metric, which is computed from the unrounded mean, with a threshold of `1.0` in the benchmark's `pass_criteria`, either in a collection or in your own provider registration. Records are checked as standard JSON: `NaN`, `Infinity` and `-Infinity` count as invalid, and non-string values in JSON/JSONL datasets are serialised with `json.dumps` before checking.
 
 ## Layout
 

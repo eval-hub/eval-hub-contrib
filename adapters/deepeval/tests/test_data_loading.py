@@ -47,3 +47,13 @@ def test_data_dir_parameter_is_used_when_no_mount_exists(tmp_path):
     config = SimpleNamespace(parameters={"data_dir": str(tmp_path)})
     # /test_data and /data are absent on a development machine.
     assert resolve_data_dir(config) == str(tmp_path)
+
+
+def test_csv_empty_cells_and_na_tokens_become_none(tmp_path):
+    (tmp_path / "a.csv").write_text(
+        "input,actual_output,expected_output\nq1,,e1\nq2,a2,NA\nq3,a3,3\n"
+    )
+    records = load_dataset(str(tmp_path), "csv")
+    assert records[0]["actual_output"] is None
+    assert records[1]["expected_output"] is None
+    assert records[2]["expected_output"] == "3"

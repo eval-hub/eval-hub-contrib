@@ -631,9 +631,11 @@ benchmarks:
       metric: json_correctness_score
       lower_is_better: false
     pass_criteria:
-      # 0.95 lets a run pass with up to 5% invalid outputs. Set 1.0 (in a
-      # collection's pass_criteria or your own provider registration) if only
-      # valid JSON should pass.
+      # 0.95 is compared with json_correctness_score after it is rounded to six
+      # decimals, so a run passes with roughly up to 5% invalid outputs. For a gate
+      # where every record must be valid, use the binary schema_valid metric
+      # (computed from the unrounded mean) with a threshold of 1.0 in a collection's
+      # pass_criteria or your own provider registration.
       threshold: 0.95
     agent:
       evaluates:
@@ -706,7 +708,9 @@ parameters:
       For geval: list of SingleTurnParams names to include in the evaluation context.
       Valid values: INPUT, ACTUAL_OUTPUT, EXPECTED_OUTPUT, RETRIEVAL_CONTEXT, CONTEXT, TOOLS_CALLED.
       For conversational-geval: list of MultiTurnParams names.
-      Valid values: ROLE, CONTENT, EXPECTED_ACTION.
+      Valid values include ROLE, CONTENT, SCENARIO, EXPECTED_OUTCOME, CONTEXT,
+      RETRIEVAL_CONTEXT, CHATBOT_ROLE, TOOLS_CALLED, EXPECTED_TOOLS.
+      An unknown name fails the job and the error lists the supported names.
       Defaults to ["INPUT", "ACTUAL_OUTPUT"] for geval and ["ROLE", "CONTENT"] for conversational-geval.
 
   - name: dag_criteria_json
@@ -716,7 +720,10 @@ parameters:
       Required for dag. JSON-encoded DAGMetric criteria graph.
       Two formats are supported:
       (1) Node graph: {"root_nodes": [{"type": "BinaryJudgementNode", "criteria": "...",
-          "children": [{"type": "VerdictNode", "verdict": true, "score": 1.0}]}]}
+          "children": [{"type": "VerdictNode", "verdict": true, "score": 10},
+                       {"type": "VerdictNode", "verdict": false, "score": 0}]}]}
+          (a BinaryJudgementNode needs exactly one true and one false VerdictNode child;
+          verdict scores run from 0 to 10)
       (2) Shorthand: {"criteria": "Is the response accurate and helpful?"}
 
   - name: dag_name
@@ -779,15 +786,17 @@ parameters:
     type: string
     default: null
     description: >
-      Path to directory containing test data files.
-      Falls back to /test_data then /data (standard EvalHub mount paths).
+      Path to directory containing test data files. A non-empty /test_data or
+      /data mount (the standard EvalHub mount paths) is used first and overrides
+      this parameter; data_dir applies when neither is mounted.
 
   - name: chatbot_role
     type: string
     default: null
     description: >
-      Chatbot persona for role-adherence benchmark.
-      Can also be provided per-record as the chatbot_role column.
+      Chatbot persona for the conversational benchmarks that use one (role-adherence
+      requires it). Applied to every record that has no chatbot_role value of its
+      own; a per-record chatbot_role column takes precedence.
 
   - name: num_examples
     type: integer

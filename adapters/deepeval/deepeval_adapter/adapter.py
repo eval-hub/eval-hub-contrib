@@ -25,7 +25,7 @@ from evalhub.adapter.mlflow import MlflowArtifact
 
 from . import reporting, samples
 from .benchmarks import BenchmarkSpec, create_metric, find_benchmark
-from .cases import build_test_cases
+from .cases import apply_default_chatbot_role, build_test_cases
 from .data_loading import load_dataset, resolve_data_dir
 from .json_correctness import run_json_correctness
 from .judge import resolve_judge_model
@@ -101,6 +101,10 @@ class DeepEvalAdapter(FrameworkAdapter):
         _status(callbacks, JobPhase.LOADING_DATA)
         data_dir = resolve_data_dir(config)
         records = self._load_records(config, settings, data_dir)
+        if spec.is_conversational:
+            records = apply_default_chatbot_role(
+                records, settings.params.get("chatbot_role")
+            )
         test_cases = build_test_cases(records, spec)
         logger.info(
             "Loaded %d test cases | benchmark=%s | is_conversational=%s",

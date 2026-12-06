@@ -109,15 +109,76 @@ def test_geval_accepts_json_encoded_evaluation_params(stub_judge):
     assert len(metric.evaluation_params) == 2
 
 
-def test_conversational_geval_drops_unknown_evaluation_params(stub_judge):
+def test_geval_rejects_unknown_evaluation_params_with_the_supported_names(stub_judge):
+    with pytest.raises(ValueError, match=r"unknown entries \['FOO'\].*supported:.*ACTUAL_OUTPUT"):
+        create_metric(
+            "geval", stub_judge, 0.5, {"criteria": "c", "evaluation_params": ["FOO"]}
+        )
+
+
+def test_conversational_geval_rejects_unknown_evaluation_params(stub_judge):
+    with pytest.raises(ValueError, match=r"unknown entries \['NOT_A_PARAM'\]"):
+        create_metric(
+            "conversational-geval",
+            stub_judge,
+            0.5,
+            {"criteria": "Stay polite", "evaluation_params": ["ROLE", "NOT_A_PARAM"]},
+        )
+
+
+def test_conversational_geval_accepts_known_evaluation_params(stub_judge):
     metric = create_metric(
         "conversational-geval",
         stub_judge,
         0.5,
-        {"criteria": "Stay polite", "evaluation_params": ["ROLE", "NOT_A_PARAM"]},
+        {"criteria": "Stay polite", "evaluation_params": ["role", "CONTENT"]},
     )
-    # DeepEval keeps CONTENT alongside the requested ROLE; the unknown name is dropped.
     assert MultiTurnParams.ROLE in metric.evaluation_params
+
+
+def test_non_json_evaluation_params_name_the_parameter(stub_judge):
+    with pytest.raises(ValueError, match="parameters.evaluation_params is not valid JSON"):
+        create_metric(
+            "geval", stub_judge, 0.5, {"criteria": "c", "evaluation_params": "INPUT,ACTUAL_OUTPUT"}
+        )
+
+
+def test_tool_correctness_compares_tool_arguments(stub_judge):
+    """The default (empty) evaluation_params compares names only: lookup(id=2) matched lookup(id=1)."""
+    from deepeval.test_case import LLMTestCase, ToolCall, ToolCallParams
+
+    metric = create_metric("tool-correctness", stub_judge, 0.5, {})
+    assert metric.evaluation_params == [ToolCallParams.INPUT_PARAMETERS]
+
+    def case(called_id: int) -> LLMTestCase:
+        return LLMTestCase(
+            input="x",
+            actual_output="y",
+            tools_called=[ToolCall(name="lookup", input_parameters={"id": called_id})],
+            expected_tools=[ToolCall(name="lookup", input_parameters={"id": 1})],
+        )
+
+    metric.async_mode = False
+    metric.include_reason = False
+    assert metric.measure(case(1), _show_indicator=False) == 1.0
+    assert metric.measure(case(2), _show_indicator=False) == 0.0
+
+
+def test_documented_dag_node_graph_builds():
+    """The provider.yaml node-graph example, with both verdict branches, is accepted."""
+    spec = {
+        "root_nodes": [
+            {
+                "type": "BinaryJudgementNode",
+                "criteria": "Is it accurate?",
+                "children": [
+                    {"type": "VerdictNode", "verdict": True, "score": 10},
+                    {"type": "VerdictNode", "verdict": False, "score": 0},
+                ],
+            }
+        ]
+    }
+    assert metrics.build_dag_from_json(spec) is not None
 
 
 def test_non_advice_decodes_json_advice_types(stub_judge):

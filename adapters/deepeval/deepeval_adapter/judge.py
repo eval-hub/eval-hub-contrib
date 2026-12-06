@@ -18,7 +18,9 @@ def resolve_judge_model(
 
     Both the judge endpoint and credential come from the model auth Secret
     (``judge_url`` and ``judge_api-key``); without them the evaluated model's
-    URL and key are reused.
+    URL and key are reused. ``judge_api-key`` alone is allowed and sends the judge
+    credential to the evaluated model's URL (a separate key on the same endpoint),
+    as in the other adapters; ``judge_url`` without a key is rejected.
 
     ``max_tokens`` bounds each judge completion and is only passed to DeepEval
     when set. ``structured_outputs`` opts a self-hosted endpoint into DeepEval's

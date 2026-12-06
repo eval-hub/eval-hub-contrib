@@ -1409,3 +1409,47 @@ def test_json_correctness_samples_come_from_direct_scores(sample_export_job):
     files = adapter.local_jobs_base_path / "results"
     rows = [json.loads(line) for line in (files / "sample_results.jsonl").read_text().splitlines()]
     assert rows == [{"sample_id": "0", "prediction": 1.0, "metric": "json_correctness_score"}]
+
+
+# ---------------------------------------------------------------------------
+# Review follow-ups: native JSON values, non-standard JSON, chatbot_role fallback
+# ---------------------------------------------------------------------------
+
+
+def _json_scores(outputs: list) -> dict[str, float]:
+    results, _ = run_json_correctness([{"actual_output": o} for o in outputs], {})
+    return {r.metric_name: r.metric_value for r in results}
+
+
+def test_json_correctness_accepts_native_json_values():
+    """str({'ok': True}) is Python syntax, not JSON; native values must be serialised."""
+    scores = _json_scores([{"ok": True}, [1, 2], True, '{"a": 1}'])
+    assert scores["json_correctness_score"] == 1.0
+    assert scores["schema_valid"] == 1
+
+
+@pytest.mark.parametrize(
+    "bad", ['{"x": NaN}', '{"x": Infinity}', '[-Infinity]', {"x": float("nan")}, None, "{'x': 1}"]
+)
+def test_json_correctness_rejects_non_standard_json(bad):
+    scores = _json_scores([bad])
+    assert scores["json_correctness_score"] == 0.0
+    assert scores["schema_valid"] == 0
+
+
+def test_chatbot_role_parameter_fills_records_without_one():
+    from deepeval_adapter.benchmarks import BENCHMARKS
+    from deepeval_adapter.cases import apply_default_chatbot_role, build_test_cases
+
+    turns = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]
+    records = [
+        {"turns": turns},
+        {"turns": turns, "chatbot_role": "per-record role"},
+        {"turns": turns, "chatbot_role": None},
+    ]
+    filled = apply_default_chatbot_role(records, "param role")
+    assert [r["chatbot_role"] for r in filled] == ["param role", "per-record role", "param role"]
+    assert "chatbot_role" not in records[0], "input records must not be mutated"
+    cases = build_test_cases(filled, BENCHMARKS["role-adherence"])
+    assert [c.chatbot_role for c in cases] == ["param role", "per-record role", "param role"]
+    assert apply_default_chatbot_role(records, None) == records

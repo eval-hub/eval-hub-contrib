@@ -17,7 +17,13 @@ Records = list[dict[str, Any]]
 
 
 def _read_csv(path: Path) -> Records:
-    return pd.read_csv(path).to_dict("records")
+    """Read a CSV, turning empty cells (and the NA/null tokens pandas parses) into None.
+
+    pandas yields ``NaN`` for those cells, which would pass the "column is not
+    None" required-column check and reach the judge as the text ``"nan"``.
+    """
+    df = pd.read_csv(path)
+    return df.astype(object).where(df.notna(), None).to_dict("records")
 
 
 def _read_jsonl(path: Path) -> Records:

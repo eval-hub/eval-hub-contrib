@@ -31,6 +31,22 @@ def coerce_list(value: Any) -> list[str]:
     return [str(value)]
 
 
+def apply_default_chatbot_role(
+    records: Sequence[Record], role: Any
+) -> list[Record]:
+    """Fill ``chatbot_role`` from ``parameters.chatbot_role`` where a record has none.
+
+    Explicit per-record roles are kept. Without this, a job that sets only the
+    parameter would skip every record as missing the required column.
+    """
+    if not role:
+        return list(records)
+    return [
+        rec if rec.get("chatbot_role") else {**rec, "chatbot_role": str(role)}
+        for rec in records
+    ]
+
+
 def _missing_columns(record: Record, spec: BenchmarkSpec) -> list[str]:
     return [c for c in spec.required_columns if record.get(c) is None]
 

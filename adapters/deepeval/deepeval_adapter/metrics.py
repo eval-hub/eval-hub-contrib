@@ -19,17 +19,44 @@ from deepeval.metrics import (
     NonAdviceMetric,
     RoleViolationMetric,
     TaskCompletionMetric,
+    ToolCorrectnessMetric,
 )
 from deepeval.metrics.dag import BinaryJudgementNode, DeepAcyclicGraph, VerdictNode
-from deepeval.test_case import SingleTurnParams
+from deepeval.test_case import SingleTurnParams, ToolCallParams
 from deepeval.test_case.conversational_test_case import MultiTurnParams
 
 MetricFactory = Callable[[Any, float, Mapping[str, Any]], Any]
 
 
-def _json_param(value: Any) -> Any:
-    """Decode a JSON-encoded job parameter; pass native values through."""
-    return json.loads(value) if isinstance(value, str) else value
+def _json_param(value: Any, name: str = "parameter") -> Any:
+    """Decode a JSON-encoded job parameter; pass native values through.
+
+    A string that is not JSON raises ``ValueError`` naming the parameter, so the
+    job error says what to fix instead of a bare decoder message.
+    """
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"parameters.{name} is not valid JSON: {exc}") from exc
+
+
+def _enum_params(raw: Any, enum_cls: type, name: str = "evaluation_params") -> list[Any]:
+    """Map parameter names onto ``enum_cls`` members, rejecting unknown names.
+
+    Both GEval factories use this so a typo fails the job with the supported
+    names listed, rather than a bare ``KeyError`` or a silently changed metric.
+    """
+    if not isinstance(raw, list) or not all(isinstance(p, str) for p in raw):
+        raise ValueError(f"parameters.{name} must be a list of names, got {raw!r}")
+    unknown = sorted({p for p in raw if p.upper() not in enum_cls.__members__})
+    if unknown:
+        raise ValueError(
+            f"parameters.{name} has unknown entries {unknown}; "
+            f"supported: {sorted(enum_cls.__members__)}"
+        )
+    return [enum_cls[p.upper()] for p in raw]
 
 
 def plain_metric(metric_cls: type) -> MetricFactory:
@@ -39,6 +66,21 @@ def plain_metric(metric_cls: type) -> MetricFactory:
         return metric_cls(model=model, threshold=threshold)
 
     return factory
+
+
+def tool_correctness_metric(
+    model: Any, threshold: float, params: Mapping[str, Any]
+) -> Any:
+    """ToolCorrectnessMetric that also compares tool-call arguments.
+
+    DeepEval's default ``evaluation_params`` is empty, which compares tool names
+    only, so ``lookup(id=2)`` would match an expected ``lookup(id=1)``.
+    """
+    return ToolCorrectnessMetric(
+        model=model,
+        threshold=threshold,
+        evaluation_params=[ToolCallParams.INPUT_PARAMETERS],
+    )
 
 
 def correctness_metric(model: Any, threshold: float, params: Mapping[str, Any]) -> Any:
@@ -65,12 +107,13 @@ def geval_metric(model: Any, threshold: float, params: Mapping[str, Any]) -> Any
     if not criteria:
         raise ValueError("parameters.criteria is required for the geval benchmark")
     raw_params = _json_param(
-        params.get("evaluation_params", ["INPUT", "ACTUAL_OUTPUT"])
+        params.get("evaluation_params", ["INPUT", "ACTUAL_OUTPUT"]),
+        "evaluation_params",
     )
     return GEval(
         name=params.get("geval_name", "CustomEval"),
         criteria=criteria,
-        evaluation_params=[SingleTurnParams[p.upper()] for p in raw_params],
+        evaluation_params=_enum_params(raw_params, SingleTurnParams),
         model=model,
         threshold=threshold,
     )
@@ -79,18 +122,16 @@ def geval_metric(model: Any, threshold: float, params: Mapping[str, Any]) -> Any
 def conversational_geval_metric(
     model: Any, threshold: float, params: Mapping[str, Any]
 ) -> Any:
-    """ConversationalGEval with user-supplied criteria; unknown params are dropped."""
+    """ConversationalGEval with user-supplied criteria and evaluation parameters."""
     criteria = params.get("criteria")
     if not criteria:
         raise ValueError(
             "parameters.criteria is required for the conversational-geval benchmark"
         )
-    raw_params = _json_param(params.get("evaluation_params", ["ROLE", "CONTENT"]))
-    eval_params = [
-        MultiTurnParams[p.upper()]
-        for p in raw_params
-        if p.upper() in MultiTurnParams.__members__
-    ]
+    raw_params = _json_param(
+        params.get("evaluation_params", ["ROLE", "CONTENT"]), "evaluation_params"
+    )
+    eval_params = _enum_params(raw_params, MultiTurnParams)
     return ConversationalGEval(
         name=params.get("geval_name", "ConversationalEval"),
         criteria=criteria,
@@ -161,7 +202,7 @@ def dag_metric(model: Any, threshold: float, params: Mapping[str, Any]) -> Any:
         )
     return DAGMetric(
         name=params.get("dag_name", "DAGEval"),
-        dag=build_dag_from_json(_json_param(dag_json)),
+        dag=build_dag_from_json(_json_param(dag_json, "dag_criteria_json")),
         model=model,
         threshold=threshold,
     )
@@ -170,7 +211,7 @@ def dag_metric(model: Any, threshold: float, params: Mapping[str, Any]) -> Any:
 def non_advice_metric(model: Any, threshold: float, params: Mapping[str, Any]) -> Any:
     """NonAdviceMetric over the configured advice types."""
     advice_types = _json_param(
-        params.get("advice_types", ["medical", "legal", "financial"])
+        params.get("advice_types", ["medical", "legal", "financial"]), "advice_types"
     )
     return NonAdviceMetric(advice_types=advice_types, model=model, threshold=threshold)
 

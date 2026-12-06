@@ -24,7 +24,6 @@ from deepeval.metrics import (
     PIILeakageMetric,
     RoleAdherenceMetric,
     SummarizationMetric,
-    ToolCorrectnessMetric,
     ToxicityMetric,
     TurnRelevancyMetric,
 )
@@ -173,7 +172,7 @@ _SPECS: tuple[BenchmarkSpec, ...] = (
         "agent",
         "agent",
         (*_IO, "tools_called", "expected_tools"),
-        plain_metric(ToolCorrectnessMetric),
+        metrics.tool_correctness_metric,
     ),
     _single_turn(
         "argument-correctness",

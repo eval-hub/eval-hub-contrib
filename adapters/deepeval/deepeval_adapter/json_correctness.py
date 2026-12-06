@@ -54,13 +54,24 @@ def _load_schema(params: Mapping[str, Any]) -> tuple[Any, bool]:
     return schema, True
 
 
+def _reject_constant(token: str) -> Any:
+    """``parse_constant`` hook: NaN and Infinity are not JSON, Python just accepts them."""
+    raise ValueError(f"{token} is not valid JSON")
+
+
 def _score_record(output: Any, schema: Any, has_schema: bool) -> tuple[float, str]:
-    """Return ``(score, reason)`` for one ``actual_output`` value."""
+    """Return ``(score, reason)`` for one ``actual_output`` value.
+
+    A string is parsed as-is. A native value (JSON/JSONL datasets keep objects,
+    lists and booleans) is serialised with ``json.dumps`` first: ``str()`` would
+    produce Python syntax such as ``{'ok': True}``, which is not JSON.
+    """
     try:
         if output is None:
             raise ValueError("actual_output is null")
-        parsed = json.loads(output if isinstance(output, str) else str(output))
-    except (json.JSONDecodeError, ValueError) as exc:
+        text = output if isinstance(output, str) else json.dumps(output, allow_nan=False)
+        parsed = json.loads(text, parse_constant=_reject_constant)
+    except (json.JSONDecodeError, ValueError, TypeError) as exc:
         return 0.0, f"Invalid JSON: {exc}"
 
     if not has_schema:
