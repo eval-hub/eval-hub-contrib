@@ -1,11 +1,11 @@
 """Command building, environment setup, and subprocess execution."""
 
-import hashlib
 import logging
 import os
 import re
 import signal
 import subprocess
+import sys
 import threading
 from collections import deque
 from pathlib import Path
@@ -57,12 +57,7 @@ _OUTPUT_TAIL_LINES = 200
 _KILL_GRACE_S = 10.0
 _COLLECTION_JUDGE_BENCHMARKS = frozenset({"inspect/hle", "inspect/cyberseceval-2-pi"})
 
-# Keep these checksums aligned with tiktoken_ext.openai_public for the pinned tiktoken version.
-_TIKTOKEN_ENCODING_URL = "https://openaipublic.blob.core.windows.net/encodings/"
-_TIKTOKEN_ENCODING_HASHES = {
-    "o200k_base": "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d",
-    "cl100k_base": "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7",
-}
+_TIKTOKEN_CACHE_PROBE_TIMEOUT_S = 15
 
 
 def _collection_judge_enabled(config: JobSpec) -> bool:
@@ -186,21 +181,22 @@ def _validate_tiktoken_cache_dir(value: Any) -> Path:
     if not cache_dir.is_relative_to(test_data_dir) or not cache_dir.is_dir():
         raise ValueError(f"{parameter} must point to an existing directory under {TEST_DATA_DIR}")
 
-    for encoding, expected_hash in _TIKTOKEN_ENCODING_HASHES.items():
-        url = f"{_TIKTOKEN_ENCODING_URL}{encoding}.tiktoken"
-        cache_key = hashlib.sha1(url.encode()).hexdigest()
-        try:
-            cache_file = (cache_dir / cache_key).resolve()
-            if not cache_file.is_relative_to(test_data_dir) or not cache_file.is_file():
-                raise ValueError(
-                    f"{parameter} requires a staged {encoding} cache file ({cache_key}) under {TEST_DATA_DIR}"
-                )
-            with cache_file.open("rb") as stream:
-                actual_hash = hashlib.file_digest(stream, "sha256").hexdigest()
-        except (OSError, RuntimeError) as exc:
-            raise ValueError(f"{parameter} could not read the staged {encoding} cache file") from exc
-        if actual_hash != expected_hash:
-            raise ValueError(f"{parameter} has an invalid checksum for the staged {encoding} cache file")
+    # Use a fresh interpreter so tiktoken exercises the on-disk cache and the
+    # probe's loader guards stay isolated from the adapter and Inspect.
+    probe = Path(__file__).resolve().with_name("_tiktoken_cache_probe.py")
+    try:
+        result = subprocess.run(
+            [sys.executable, str(probe), str(test_data_dir), "o200k_base", "cl100k_base"],
+            env=dict(os.environ, TIKTOKEN_CACHE_DIR=str(cache_dir)),
+            capture_output=True,
+            text=True,
+            timeout=_TIKTOKEN_CACHE_PROBE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(f"{parameter} validation timed out for {cache_dir}") from exc
+    if result.returncode:
+        detail = result.stderr.strip() or f"probe exited with status {result.returncode}"
+        raise ValueError(f"{parameter} could not use the staged cache at {cache_dir}: {detail}")
 
     return cache_dir
 

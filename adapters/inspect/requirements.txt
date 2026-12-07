@@ -11,6 +11,7 @@ openai==3.24.0
 inspect-evals[math,bfcl,agentdojo]==0.26.0
 inspect-petri==3.1.1
 petri-bloom==0.2.6
+tiktoken==0.14.0
 # Required by inspect_evals/makemesay for word tokenization and lemmatization.
 # Data (punkt, punkt_tab, wordnet) is pre-seeded in the image at build time —
 # no network access required at runtime.
