@@ -42,6 +42,14 @@ def route_model(model_name: str, client: str) -> str:
     return f"{client}/{model_name}"
 
 
+def bloom_scenarios_model(parameters: dict[str, Any]) -> str:
+    """Use OpenAI-compatible routing for Bloom scenario generation."""
+    name = parameters.get("scenarios_model") or parameters.get("auditor_model") or "claude-sonnet-4-6"
+    if name.startswith("anthropic/"):
+        raise ValueError("Native Anthropic scenario authentication needs sidecar support")
+    return route_model(name.removeprefix("openai/").removeprefix("ollama/"), _CLIENT_OPENAI_COMPAT)
+
+
 def grader_model_spec(model_name: str) -> str:
     """Build an OpenAI-compatible grader model using isolated credentials.
 
