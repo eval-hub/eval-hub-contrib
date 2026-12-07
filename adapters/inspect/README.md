@@ -291,6 +291,27 @@ warning; `num_examples` wins if both are set. Note that Inspect's own
 `--max-samples` flag controls how many samples run *in parallel*, not how many
 are evaluated, which is why the name is being retired here.
 
+### Generation limits
+
+Set `parameters.max_tokens` to a positive integer to request a per-call output
+token ceiling during `inspect eval`. The adapter clamps each Inspect model's
+resolved generation settings, including the primary model and the judge. A
+task can use a lower limit for an individual call. Bloom scenario preparation
+runs before `inspect eval` and has its own generation settings.
+
+```yaml
+parameters:
+  max_tokens: 1024
+  model_roles:
+    judge: openai/my-judge-model
+```
+
+This controls generated output, including reasoning tokens when the endpoint
+counts them toward its output budget. It does not limit input/context size or
+the evaluation's cumulative token usage. Omit the parameter (or set it to `null`)
+to retain Inspect's model/task defaults. Configure client options separately
+under `model_args`.
+
 ---
 
 ## Model and credential configuration

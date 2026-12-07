@@ -54,6 +54,7 @@ _API_KEY_RE = re.compile(r'"api_key"\s*:\s*"[^"]*"')
 # for example through the provider's runtime.k8s.env. See "Diagnosing stalled jobs" in README.md.
 _JOB_TIMEOUT_ENV = "INSPECT_TIMEOUT_S"      # parameters.timeout_s
 _STREAM_LOGS_ENV = "INSPECT_STREAM_LOGS"    # parameters.stream_logs
+_OUTPUT_TOKEN_LIMIT_ENV = "EVALHUB_INSPECT_OUTPUT_TOKEN_LIMIT"
 _DEFAULT_LOCAL_TIMEOUT_S = 7200.0
 _OUTPUT_TAIL_LINES = 200
 _KILL_GRACE_S = 10.0
@@ -109,6 +110,10 @@ def build_env(config: JobSpec, mode: str) -> dict[str, str]:
     """
     env = os.environ.copy()
     p = config.parameters
+    env.pop(_OUTPUT_TOKEN_LIMIT_ENV, None)
+    max_tokens = resolve_max_tokens(p)
+    if max_tokens is not None:
+        env[_OUTPUT_TOKEN_LIMIT_ENV] = str(max_tokens)
     env["EVALHUB_MODEL_URL"] = config.model.url or ""
     # Never inherit an independent grader connection from the runtime.
     env.pop("OPENAI_JUDGE_API_KEY", None)
@@ -359,7 +364,7 @@ _PETRI_BLOOM_DEFAULT_LIMIT = 5
 
 
 def _positive_int(value: Any, name: str) -> int:
-    """Coerce a sample-limit value to an int >= 1, naming the parameter on failure."""
+    """Coerce a positive integer parameter, naming it on failure."""
     try:
         n = int(value)
     except (TypeError, ValueError):
@@ -367,6 +372,15 @@ def _positive_int(value: Any, name: str) -> int:
     if n < 1:
         raise ValueError(f"{name} must be a positive integer (got {value!r})")
     return n
+
+
+def resolve_max_tokens(parameters: dict[str, Any]) -> int | None:
+    value = parameters.get("max_tokens")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(f"max_tokens must be a positive integer (got {value!r})")
+    return _positive_int(value, "max_tokens")
 
 
 def _sample_limit(config: JobSpec, mode: str) -> int | None:
@@ -538,6 +552,10 @@ def run_inspect(cmd: list[str], env: dict[str, str], log_dir: Path) -> Path:
     run_preflight(task_spec, env, task_args)
     timeout = _resolve_job_timeout(env)
     stream = (env.get(_STREAM_LOGS_ENV) or "1").strip().lower() not in ("0", "false", "no", "off")
+
+    if max_tokens := env.get(_OUTPUT_TOKEN_LIMIT_ENV):
+        launcher = Path(__file__).with_name("_inspect_with_token_limit.py")
+        cmd = [sys.executable, str(launcher), max_tokens, *cmd[1:]]
 
     tail: deque[str] = deque(maxlen=_OUTPUT_TAIL_LINES)
     timed_out = threading.Event()

@@ -812,6 +812,14 @@ parameters:
       Use a configured sandbox provider for tasks requiring code execution isolation.
 
   # --- Common ---
+  - name: max_tokens
+    type: integer
+    default: null
+    description: >
+      Positive per-call output token ceiling for models called by Inspect evaluation.
+      Lower task limits still apply. When unset, uses Inspect's model/task defaults.
+      Separate from input/context limits and total evaluation token budgets.
+
   - name: epochs
     type: integer
     default: 1
