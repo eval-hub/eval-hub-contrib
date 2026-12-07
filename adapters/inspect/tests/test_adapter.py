@@ -7,7 +7,9 @@ or LLM calls are made. Tests cover all three execution modes:
   - standard mode  (inspect/gsm8k, inspect/mmlu, inspect/custom, …)
 """
 
+import hashlib
 import json
+import os
 import pytest
 from pathlib import Path
 from types import SimpleNamespace
@@ -680,6 +682,80 @@ def test_legacy_role_base_url_parameter_ignored(job_spec_path):
 # ---------------------------------------------------------------------------
 # Environment construction
 # ---------------------------------------------------------------------------
+
+@pytest.fixture
+def staged_tiktoken_cache(tmp_path, monkeypatch):
+    test_data = tmp_path / "test_data"
+    cache_dir = test_data / "tiktoken"
+    cache_dir.mkdir(parents=True)
+    monkeypatch.setattr(_execution, "TEST_DATA_DIR", str(test_data))
+
+    entries = {
+        "o200k_base": "fb374d419588a4632f3f557e76b4b70aebbca790",
+        "cl100k_base": "9b5ad71b2ce5302211f9c61530b329a4922fc6a4",
+    }
+    expected_hashes = {}
+    for encoding, cache_key in entries.items():
+        content = encoding.encode()
+        (cache_dir / cache_key).write_bytes(content)
+        expected_hashes[encoding] = hashlib.sha256(content).hexdigest()
+    monkeypatch.setattr(_execution, "_TIKTOKEN_ENCODING_HASHES", expected_hashes)
+    return cache_dir
+
+
+def test_staged_tiktoken_cache_applies_only_to_the_job(
+    job_spec_path, monkeypatch, staged_tiktoken_cache
+):
+    monkeypatch.setenv("TIKTOKEN_CACHE_DIR", "/provider-cache")
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = str(staged_tiktoken_cache)
+    env = _execution.build_env(config, "petri")
+    assert env["TIKTOKEN_CACHE_DIR"] == str(staged_tiktoken_cache.resolve())
+    assert os.environ["TIKTOKEN_CACHE_DIR"] == "/provider-cache"
+
+    del config.parameters["tiktoken_cache_dir"]
+    assert _execution.build_env(config, "petri")["TIKTOKEN_CACHE_DIR"] == "/provider-cache"
+
+    monkeypatch.delenv("TIKTOKEN_CACHE_DIR")
+    assert "TIKTOKEN_CACHE_DIR" not in _execution.build_env(config, "petri")
+
+
+@pytest.mark.parametrize("value", ["tiktoken", "", 7])
+def test_tiktoken_cache_requires_an_absolute_path(job_spec_path, value):
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = value
+    with pytest.raises(ValueError, match=r"parameters\.tiktoken_cache_dir must be an absolute path"):
+        _execution.build_env(config, "petri")
+
+
+def test_tiktoken_cache_rejects_symlink_outside_test_data(
+    job_spec_path, tmp_path, staged_tiktoken_cache
+):
+    link = staged_tiktoken_cache / "outside"
+    link.symlink_to(tmp_path, target_is_directory=True)
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = str(link)
+    with pytest.raises(ValueError, match=r"parameters\.tiktoken_cache_dir must point to an existing directory"):
+        _execution.build_env(config, "petri")
+
+
+@pytest.mark.parametrize("invalid_entry,error", [
+    ("missing", "requires a staged o200k_base cache file"),
+    ("corrupt", "invalid checksum for the staged o200k_base cache file"),
+])
+def test_tiktoken_cache_rejects_invalid_entries(
+    job_spec_path, staged_tiktoken_cache, invalid_entry, error
+):
+    cache_file = staged_tiktoken_cache / "fb374d419588a4632f3f557e76b4b70aebbca790"
+    if invalid_entry == "missing":
+        cache_file.unlink()
+    else:
+        cache_file.write_bytes(b"corrupt")
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = str(staged_tiktoken_cache)
+    with pytest.raises(ValueError, match=error):
+        _execution.build_env(config, "petri")
+
 
 def test_petri_env_injects_anthropic_key(job_spec_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")

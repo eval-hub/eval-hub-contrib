@@ -1,5 +1,6 @@
 """Command building, environment setup, and subprocess execution."""
 
+import hashlib
 import logging
 import os
 import re
@@ -55,6 +56,13 @@ _DEFAULT_LOCAL_TIMEOUT_S = 7200.0
 _OUTPUT_TAIL_LINES = 200
 _KILL_GRACE_S = 10.0
 _COLLECTION_JUDGE_BENCHMARKS = frozenset({"inspect/hle", "inspect/cyberseceval-2-pi"})
+
+# Keep these checksums aligned with tiktoken_ext.openai_public for the pinned tiktoken version.
+_TIKTOKEN_ENCODING_URL = "https://openaipublic.blob.core.windows.net/encodings/"
+_TIKTOKEN_ENCODING_HASHES = {
+    "o200k_base": "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d",
+    "cl100k_base": "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7",
+}
 
 
 def _collection_judge_enabled(config: JobSpec) -> bool:
@@ -162,8 +170,43 @@ def build_env(config: JobSpec, mode: str) -> dict[str, str]:
     return env
 
 
+def _validate_tiktoken_cache_dir(value: Any) -> Path:
+    """Verify the staged cache locally before tiktoken can download on a miss."""
+    parameter = "parameters.tiktoken_cache_dir"
+    if not isinstance(value, str) or not Path(value.strip()).is_absolute():
+        raise ValueError(f"{parameter} must be an absolute path under {TEST_DATA_DIR}")
+
+    test_data_dir = Path(TEST_DATA_DIR).resolve()
+    try:
+        cache_dir = Path(value.strip()).resolve(strict=True)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ValueError(
+            f"{parameter} must point to an existing directory under {TEST_DATA_DIR}"
+        ) from exc
+    if not cache_dir.is_relative_to(test_data_dir) or not cache_dir.is_dir():
+        raise ValueError(f"{parameter} must point to an existing directory under {TEST_DATA_DIR}")
+
+    for encoding, expected_hash in _TIKTOKEN_ENCODING_HASHES.items():
+        url = f"{_TIKTOKEN_ENCODING_URL}{encoding}.tiktoken"
+        cache_key = hashlib.sha1(url.encode()).hexdigest()
+        try:
+            cache_file = (cache_dir / cache_key).resolve()
+            if not cache_file.is_relative_to(test_data_dir) or not cache_file.is_file():
+                raise ValueError(
+                    f"{parameter} requires a staged {encoding} cache file ({cache_key}) under {TEST_DATA_DIR}"
+                )
+            with cache_file.open("rb") as stream:
+                actual_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+        except (OSError, RuntimeError) as exc:
+            raise ValueError(f"{parameter} could not read the staged {encoding} cache file") from exc
+        if actual_hash != expected_hash:
+            raise ValueError(f"{parameter} has an invalid checksum for the staged {encoding} cache file")
+
+    return cache_dir
+
+
 def _apply_runtime_overrides(parameters: dict[str, Any], env: dict[str, str]) -> None:
-    """Copy job-level diagnosability knobs into the subprocess env (parameter wins).
+    """Copy job-level runtime settings into the subprocess env (parameter wins).
 
     Values are validated here so a bad parameter fails the job at start with a message
     naming it, rather than surfacing later from inside the run.
@@ -179,6 +222,8 @@ def _apply_runtime_overrides(parameters: dict[str, Any], env: dict[str, str]) ->
         _resolve_job_timeout(env)  # validate
     if parameters.get("stream_logs") is not None:
         env[_STREAM_LOGS_ENV] = "1" if parameters["stream_logs"] else "0"
+    if parameters.get("tiktoken_cache_dir") is not None:
+        env["TIKTOKEN_CACHE_DIR"] = str(_validate_tiktoken_cache_dir(parameters["tiktoken_cache_dir"]))
 
 
 def _resolve_job_timeout(env: dict[str, str]) -> float | None:

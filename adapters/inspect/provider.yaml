@@ -731,6 +731,13 @@ parameters:
     description: >
       Optional Petri realism model ID. Uses realism_api-key/realism_url from model.auth.secret_ref.
 
+  - name: tiktoken_cache_dir
+    type: string
+    default: null
+    description: >
+      Absolute path under /test_data to a pre-populated tiktoken cache directory
+      containing o200k_base and cl100k_base. Use with test_data_ref for disconnected jobs.
+
   - name: behavior_dir
     type: string
     default: null
