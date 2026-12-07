@@ -703,7 +703,10 @@ def test_staged_tiktoken_cache_applies_only_to_the_job(
     env = _execution.build_env(config, "petri")
     assert env["TIKTOKEN_CACHE_DIR"] == str(staged_tiktoken_cache.resolve())
     assert os.environ["TIKTOKEN_CACHE_DIR"] == "/provider-cache"
-    assert probe.call_args.args[0][-2:] == ["o200k_base", "cl100k_base"]
+    assert probe.call_args.args[0][3:] == [
+        "openai/gpt-oss-20b",
+        "openai/ibm-granite/granite-3.3-8b-instruct",
+    ]
     assert probe.call_args.kwargs["env"]["TIKTOKEN_CACHE_DIR"] == env["TIKTOKEN_CACHE_DIR"]
 
     del config.parameters["tiktoken_cache_dir"]
@@ -731,6 +734,43 @@ def test_tiktoken_cache_rejects_symlink_outside_test_data(
     config.parameters["tiktoken_cache_dir"] = str(link)
     with pytest.raises(ValueError, match=r"parameters\.tiktoken_cache_dir must point to an existing directory"):
         _execution.build_env(config, "petri")
+
+
+def test_tiktoken_cache_reports_path_to_file(job_spec_path, staged_tiktoken_cache, monkeypatch):
+    cached_file = staged_tiktoken_cache / "sha1-cache-entry"
+    cached_file.touch()
+    probe = MagicMock()
+    monkeypatch.setattr(_execution.subprocess, "run", probe)
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = str(cached_file)
+    with pytest.raises(ValueError, match=r"sha1-cache-entry is not a directory.*parameters\.tiktoken_cache_dir"):
+        _execution.build_env(config, "petri")
+    probe.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("mode", "parameters", "extra_models"),
+    [
+        ("petri", {"realism_model": "openai/text-davinci-003"}, ["openai/text-davinci-003"]),
+        ("standard", {"model_roles": {"grader": {"model": "text-davinci-003"}}}, ["openai/text-davinci-003"]),
+        ("bloom", {"scenarios_model": "openai/text-davinci-003"}, ["openai/text-davinci-003"]),
+        ("bloom", {"scenarios_model": "text-davinci-003", "behavior_dir": "/behavior"}, []),
+    ],
+)
+def test_tiktoken_cache_probe_uses_routed_models(
+    job_spec_path, staged_tiktoken_cache, monkeypatch, mode, parameters, extra_models
+):
+    probe = MagicMock(return_value=subprocess.CompletedProcess([], 0))
+    monkeypatch.setattr(_execution.subprocess, "run", probe)
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters.update(parameters, tiktoken_cache_dir=str(staged_tiktoken_cache))
+
+    _execution.build_env(config, mode)
+
+    expected_models = {"openai/ibm-granite/granite-3.3-8b-instruct", *extra_models}
+    if mode in ("petri", "bloom"):
+        expected_models.add("openai/gpt-oss-20b")
+    assert set(probe.call_args.args[0][3:]) == expected_models
 
 
 def test_tiktoken_cache_probe_failure_is_reported(

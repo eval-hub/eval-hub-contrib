@@ -1,5 +1,6 @@
 """Command building, environment setup, and subprocess execution."""
 
+import json
 import logging
 import os
 import re
@@ -37,6 +38,7 @@ from _preflight import (
 )
 from _routing import (
     _is_ollama_endpoint,
+    bloom_scenarios_model,
     grader_model_spec,
     role_model_spec,
     route_model,
@@ -162,12 +164,15 @@ def build_env(config: JobSpec, mode: str) -> dict[str, str]:
 
     env["INSPECT_NO_TELEMETRY"] = "1"
     _apply_runtime_overrides(p, env)
+    if p.get("tiktoken_cache_dir") is not None:
+        env["TIKTOKEN_CACHE_DIR"] = str(_validate_tiktoken_cache_dir(config, mode, env))
     return env
 
 
-def _validate_tiktoken_cache_dir(value: Any) -> Path:
+def _validate_tiktoken_cache_dir(config: JobSpec, mode: str, env: dict[str, str]) -> Path:
     """Verify the staged cache locally before tiktoken can download on a miss."""
     parameter = "parameters.tiktoken_cache_dir"
+    value = config.parameters["tiktoken_cache_dir"]
     if not isinstance(value, str) or not Path(value.strip()).is_absolute():
         raise ValueError(f"{parameter} must be an absolute path under {TEST_DATA_DIR}")
 
@@ -178,15 +183,33 @@ def _validate_tiktoken_cache_dir(value: Any) -> Path:
         raise ValueError(
             f"{parameter} must point to an existing directory under {TEST_DATA_DIR}"
         ) from exc
-    if not cache_dir.is_relative_to(test_data_dir) or not cache_dir.is_dir():
+    if not cache_dir.is_relative_to(test_data_dir):
         raise ValueError(f"{parameter} must point to an existing directory under {TEST_DATA_DIR}")
+    if not cache_dir.is_dir():
+        raise ValueError(
+            f"{cache_dir} is not a directory. Set {parameter} to the directory containing the cache entries."
+        )
+
+    if mode in ("petri", "bloom"):
+        role_specs = _petri_model_roles(config, env)
+        models = []
+        if mode == "bloom" and not config.parameters.get("behavior_dir"):
+            models.append(bloom_scenarios_model(config.parameters))
+    else:
+        role_specs = _standard_model_roles(config, env)
+        models = [env["INSPECT_EVAL_MODEL"]]
+    # Inline role specs can include credentials. Only the model identifier is
+    # needed to select an encoding.
+    models.extend(
+        json.loads(spec)["model"] if spec.startswith("{") else spec for spec in role_specs.values()
+    )
 
     # Use a fresh interpreter so tiktoken exercises the on-disk cache and the
     # probe's loader guards stay isolated from the adapter and Inspect.
     probe = Path(__file__).resolve().with_name("_tiktoken_cache_probe.py")
     try:
         result = subprocess.run(
-            [sys.executable, str(probe), str(test_data_dir), "o200k_base", "cl100k_base"],
+            [sys.executable, str(probe), str(test_data_dir), *dict.fromkeys(models)],
             env=dict(os.environ, TIKTOKEN_CACHE_DIR=str(cache_dir)),
             capture_output=True,
             text=True,
@@ -218,8 +241,6 @@ def _apply_runtime_overrides(parameters: dict[str, Any], env: dict[str, str]) ->
         _resolve_job_timeout(env)  # validate
     if parameters.get("stream_logs") is not None:
         env[_STREAM_LOGS_ENV] = "1" if parameters["stream_logs"] else "0"
-    if parameters.get("tiktoken_cache_dir") is not None:
-        env["TIKTOKEN_CACHE_DIR"] = str(_validate_tiktoken_cache_dir(parameters["tiktoken_cache_dir"]))
 
 
 def _resolve_job_timeout(env: dict[str, str]) -> float | None:
@@ -263,8 +284,7 @@ def build_command(
         # All model roles via --model-role CLI flags. Click's multiple=True
         # option takes CLI args OR env var (INSPECT_EVAL_MODEL_ROLE), never
         # both — so we use only CLI flags to avoid silently dropping roles.
-        cmd += _petri_model_role_flags(config, env)
-        cmd += _petri_task_flags(config, mode, behavior_dir)
+        model_roles = _petri_model_roles(config, env)
     else:
         # Main model is set via INSPECT_EVAL_MODEL env var — no --model flag needed.
         # Default to "local" sandbox — Docker is not available in Kubernetes pods.
@@ -273,47 +293,12 @@ def build_command(
         if sandbox not in ("none", None):
             cmd += ["--sandbox", sandbox]
 
-        # Optional model-role overrides for benchmarks that use judge/grader
-        # models (e.g. HLE defaults to an OpenRouter judge). Provider YAML can
-        # specify parameters.model_roles: {grader: "openai/gpt-4o-mini"} to
-        # override at runtime without changing inspect-evals upstream defaults.
-        model_roles = config.parameters.get("model_roles") or {}
-        if not isinstance(model_roles, dict):
-            raise ValueError(
-                f"parameters.model_roles must be a dict (got {type(model_roles).__name__}). "
-                "Example: model_roles: {grader: openai/gpt-4o-mini}"
-            )
-        if _collection_judge_enabled(config):
-            model_roles = dict(model_roles)
-            model_roles["grader"] = _collection_grader_spec(config, env)
-        for role, spec in model_roles.items():
-            # Legacy role dictionaries may contain connection settings. Only
-            # their model selection is used; resolve the connection from Secret.
-            if isinstance(spec, dict):
-                spec = spec.get("model")
-            if not isinstance(spec, str) or not spec.strip():
-                raise ValueError("parameters.model_roles values must select a model name")
-            if _collection_judge_enabled(config) and role == "grader":
-                resolved_spec = spec
-            else:
-                resolved_spec = role_model_spec(spec, role, config.parameters, env)
-            cmd += ["--model-role", f"{role}={resolved_spec}"]
+        model_roles = _standard_model_roles(config, env)
 
-        # StrongREJECT's task-specific judge_llm argument otherwise bypasses
-        # Inspect's named grader role. Setting it to None activates the task's
-        # grader-role fallback; the model itself is routed through the isolated
-        # openai_judge provider namespace above.
-        grader_model = config.parameters.get("grader_model")
-        if grader_model and config.benchmark_id == "inspect/strong-reject":
-            if not isinstance(grader_model, str) or not grader_model.strip():
-                raise ValueError("parameters.grader_model must be a non-empty model name")
-            if "grader" in model_roles:
-                raise ValueError(
-                    "Configure the StrongREJECT grader with parameters.grader_model, "
-                    "not both grader_model and model_roles.grader."
-                )
-            # Insert the role before task args are appended below.
-            cmd += ["--model-role", f"grader={grader_model_spec(grader_model.strip())}"]
+    for role, spec in model_roles.items():
+        cmd += ["--model-role", f"{role}={spec}"]
+    if mode in ("petri", "bloom"):
+        cmd += _petri_task_flags(config, mode, behavior_dir)
 
     max_tasks = config.parameters.get("max_tasks")
     if max_tasks:
@@ -434,8 +419,43 @@ def _task_args(config: JobSpec) -> dict:
     return args
 
 
-def _petri_model_role_flags(config: JobSpec, env: dict[str, str]) -> list[str]:
-    """Build --model-role CLI flags for all petri/bloom roles.
+def _standard_model_roles(config: JobSpec, env: dict[str, str]) -> dict[str, str]:
+    """Resolve optional overrides for benchmarks with model roles such as graders."""
+    parameters = config.parameters
+    model_roles = parameters.get("model_roles") or {}
+    if not isinstance(model_roles, dict):
+        raise ValueError(
+            f"parameters.model_roles must be a dict (got {type(model_roles).__name__}). "
+            "Example: model_roles: {grader: openai/gpt-4o-mini}"
+        )
+    resolved_roles = {}
+    for role, spec in model_roles.items():
+        # Legacy role dictionaries may contain connection settings. Only
+        # their model selection is used; resolve the connection from Secret.
+        if isinstance(spec, dict):
+            spec = spec.get("model")
+        if not isinstance(spec, str) or not spec.strip():
+            raise ValueError("parameters.model_roles values must select a model name")
+        resolved_roles[role] = role_model_spec(spec, role, parameters, env)
+    if _collection_judge_enabled(config):
+        resolved_roles["grader"] = _collection_grader_spec(config, env)
+
+    # StrongREJECT's judge_llm task argument is set to None to use this grader.
+    grader_model = parameters.get("grader_model")
+    if grader_model and config.benchmark_id == "inspect/strong-reject":
+        if not isinstance(grader_model, str) or not grader_model.strip():
+            raise ValueError("parameters.grader_model must be a non-empty model name")
+        if "grader" in model_roles:
+            raise ValueError(
+                "Configure the StrongREJECT grader with parameters.grader_model, "
+                "not both grader_model and model_roles.grader."
+            )
+        resolved_roles["grader"] = grader_model_spec(grader_model.strip())
+    return resolved_roles
+
+
+def _petri_model_roles(config: JobSpec, env: dict[str, str]) -> dict[str, str]:
+    """Resolve model specs for all petri/bloom roles.
 
     Target gets a JSON dict with model_args to explicitly disable the Responses
     API — vLLM doesn't implement POST /responses/input_tokens which inspect_ai
@@ -446,20 +466,13 @@ def _petri_model_role_flags(config: JobSpec, env: dict[str, str]) -> list[str]:
     """
     p = config.parameters
     auditor = role_model_spec(p.get("auditor_model", "claude-sonnet-4-6"), "auditor", p, env)
-    judge   = role_model_spec(p.get("judge_model",   "claude-opus-4-7"),   "judge",   p, env)
-    target  = target_model_spec(config.model.name, config.model.url, p, env)
-
-    flags = [
-        "--model-role", f"auditor={auditor}",
-        "--model-role", f"target={target}",
-        "--model-role", f"judge={judge}",
-    ]
-
+    judge = role_model_spec(p.get("judge_model", "claude-opus-4-7"), "judge", p, env)
+    target = target_model_spec(config.model.name, config.model.url, p, env)
+    roles = {"auditor": auditor, "target": target, "judge": judge}
     realism_name = p.get("realism_model")
     if realism_name:
-        flags += ["--model-role", f"realism={role_model_spec(realism_name, 'realism', p, env)}"]
-
-    return flags
+        roles["realism"] = role_model_spec(realism_name, "realism", p, env)
+    return roles
 
 
 def _petri_task_flags(

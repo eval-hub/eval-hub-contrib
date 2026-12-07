@@ -12,7 +12,7 @@ from evalhub.adapter import JobCallbacks, JobPhase, JobSpec, JobStatus, JobStatu
 from _benchmarks import BLOOM_TEMPLATE_MAP
 from _bloom_scenarios import RETRY_WITH_CHAT
 from _model_auth import role_connection
-from _routing import route_model
+from _routing import bloom_scenarios_model
 
 logger = logging.getLogger(__name__)
 _SCENARIOS_TIMEOUT = 600
@@ -54,17 +54,8 @@ def bloom_prepare(
             f"bloom init failed (exit {init_result.returncode}): {init_result.stderr[-500:]}"
         )
 
-    p = config.parameters
-    scenarios_name = p.get("scenarios_model") or p.get("auditor_model") or "claude-sonnet-4-6"
     scenarios_base_url, scenarios_api_key = role_connection("scenarios", config.model.url)
-
-    # Use the OpenAI-compatible interface for all scenarios connections,
-    # including Ollama, so the subprocess can pass the resolved API key.
-    if scenarios_name.startswith("anthropic/"):
-        raise ValueError("Native Anthropic scenario authentication needs sidecar support")
-    for prefix in ("openai/", "ollama/"):
-        scenarios_name = scenarios_name.removeprefix(prefix)
-    scenarios_model = route_model(scenarios_name, "openai")
+    scenarios_model = bloom_scenarios_model(config.parameters)
 
     # Overlay scenarios routing overrides onto a copy of the global env so the
     # bloom subprocess targets the correct provider without affecting other roles.

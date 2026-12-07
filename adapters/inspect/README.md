@@ -130,6 +130,8 @@ import tiktoken
 
 tiktoken.get_encoding("o200k_base")
 tiktoken.get_encoding("cl100k_base")
+# For a configured OpenAI model that uses another encoding, also run
+# tiktoken.encoding_for_model("text-davinci-003")  # stages p50k_base
 PY
 ```
 
@@ -155,11 +157,12 @@ In the example, `inspect/petri-v1/tiktoken` on the PVC appears as
 `/test_data/tiktoken` in the container.
 
 Setting `tiktoken_cache_dir` opts the benchmark into using the staged cache.
-The adapter fails before launching Inspect if the directory is missing or if
-either required `o200k_base` or `cl100k_base` cache file is missing or invalid.
-Stage any additional encodings needed by the configured models in the same
-directory. Connected jobs can omit the parameter to use normal tiktoken caching
-and downloads, including when they mount a PVC for other inputs.
+The adapter checks the directory during initialization and validates `o200k_base`,
+`cl100k_base`, and any additional encodings selected for the configured models
+routed through Inspect's `openai` provider. Stage these encodings in the same
+directory. Missing or invalid entries fail initialization without a download
+attempt. Connected jobs can omit the parameter to use normal tiktoken caching and
+downloads, including when they mount a PVC for other inputs.
 
 ### HuggingFace datasets
 
