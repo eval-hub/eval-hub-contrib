@@ -1,23 +1,9 @@
 """Shared fixtures for Inspect AI adapter tests."""
 
-import sys
 import json
-import pytest
 from pathlib import Path
-from unittest.mock import MagicMock
 
-# Add the adapter directory to sys.path so `from main import ...` works.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-# Mock inspect-ai and petri packages at collection time — they are not installed
-# in the test environment (only eval-hub-sdk and pytest are). The adapter calls
-# inspect via subprocess, so no real import of inspect_ai occurs at runtime.
-for _mod in [
-    "inspect_ai",
-    "inspect_petri",
-    "petri_bloom",
-]:
-    sys.modules.setdefault(_mod, MagicMock())
+import pytest
 
 
 def pytest_configure(config):

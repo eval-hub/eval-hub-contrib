@@ -1,0 +1,22 @@
+{
+  "_provenance": {
+    "commit": "50deea086b12540edbc0b489dd1789f8f43de79c",
+    "digest": "sha256:6ed8b7762c90999708c17806ce78ade01af093fcddfd6c53cef4c2a8f0e28d99",
+    "image": "quay.io/evalhub/community-atif:v1.1.0-alpha.1",
+    "judge": "tests/test_review_regressions.py::install_judge",
+    "recapture": "python tests/golden/atif/capture_metrics.py --commit 50deea086b12540edbc0b489dd1789f8f43de79c --tag v1.1.0-alpha.1 --digest sha256:6ed8b7762c90999708c17806ce78ade01af093fcddfd6c53cef4c2a8f0e28d99"
+  },
+  "metadata": {
+    "atif_complete": true,
+    "atif_failed_trajectory_count": 0,
+    "atif_invalid_input_count": 0,
+    "atif_unscored_trajectory_count": 0
+  },
+  "metrics": {
+    "atif_failure_categorization_rate": 1.0,
+    "atif_overall_score": 0.9,
+    "atif_trajectory_count": 1.0
+  },
+  "num_examples_evaluated": 1,
+  "overall_score": 0.9
+}

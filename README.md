@@ -15,7 +15,7 @@ This repository contains adapters that integrate various evaluation frameworks w
 | [GuideLLM](https://github.com/vllm-project/guidellm) | `quay.io/evalhub/community-guidellm:latest` | ✓ | Performance benchmarking for LLM inference servers |
 | [MTEB](https://github.com/embeddings-benchmark/mteb) | `quay.io/evalhub/community-mteb:latest` | ✓ | Massive Text Embedding Benchmark for embedding models |
 | [IBM CLEAR](https://github.com/IBM/CLEAR) | `quay.io/evalhub/community-ibm-clear:latest` | ✓ | Agentic trace analysis (LLM-as-judge error reporting) |
-| [Inspect AI](https://inspect.aisi.org.uk/) | `quay.io/evalhub/community-inspect:latest` | ✓ | UK AISI framework — 74 curated benchmarks plus a custom-task entry: 36 Petri alignment audits, 2 Bloom suites, and 36 inspect-evals benchmarks |
+| [Inspect AI](https://inspect.aisi.org.uk/) | `quay.io/evalhub/community-inspect:latest` | ✓ | UK AISI framework for Petri alignment audits, Bloom suites, and inspect-evals benchmarks; see the [benchmark catalog](adapters/inspect/README.md#benchmarks) |
 | [RAGAS](https://github.com/explodinggradients/ragas) | `quay.io/evalhub/community-ragas:latest` | ✓ | RAG pipeline quality evaluation (faithfulness, relevancy, context precision/recall, and more) |
 | [SWE-bench](https://github.com/SWE-bench/SWE-bench) | `quay.io/evalhub/community-swebench:latest` | ✓ | Software engineering benchmark for code patch evaluation |
 | [DeepEval](https://github.com/confident-ai/deepeval) | `quay.io/evalhub/community-deepeval:latest` | ✓ | LLM-as-judge evaluation: faithfulness, relevancy, hallucination, correctness, summarization, and multi-turn conversation metrics |
@@ -27,6 +27,7 @@ This repository contains adapters that integrate various evaluation frameworks w
 | [ToolEval](https://github.com/OpenBMB/ToolBench) | `quay.io/evalhub/community-tooleval:latest` | ✓ | Tool-use sequencing / multi-step planning (tool server image separate) |
 | [FollowBench](https://github.com/YJiangcm/FollowBench) | `quay.io/evalhub/community-followbench:latest` | ✓ | Multi-level instruction-following benchmark with HSR, SSR, and CSL metrics |
 | [promptfoo](https://github.com/promptfoo/promptfoo) | `quay.io/evalhub/community-promptfoo:latest` | ✓ | Assertion-based prompt regression testing (`promptfoo-eval`) and adversarial red-team scanning (`promptfoo-redteam`) — 155 plugins covering the OWASP LLM Top 10 plus industry-vertical compliance packs (financial, medical, insurance, telecom, and more) |
+| [PyRIT](https://github.com/Azure/PyRIT) | `quay.io/evalhub/community-pyrit:latest` | ✓ | Microsoft PyRIT adversarial scanning via headless `pyrit_scan` (`pyrit-scan`) — scenario-based red-teaming with `pass_rate` (= 1 − attack success rate) |
 
 ## MLflow and OCI Export Tracking
 
@@ -46,6 +47,7 @@ MLflow `Yes` means both metrics and artifacts; `Yes (metrics only)` indicates pa
 | [mteb](adapters/mteb/main.py) | Yes | Yes |
 | [nemo-guardrails](adapters/nemo-guardrails/main.py) | Yes (metrics only) | No |
 | [promptfoo](adapters/promptfoo/main.py) | Yes | Yes |
+| [pyrit](adapters/pyrit/main.py) | Yes | Yes |
 | [ragas](adapters/ragas/main.py) | Yes | Yes |
 | [ruler](adapters/ruler/main.py) | Yes | Yes |
 | [skillevaluator](adapters/skillevaluator/main.py) | Yes | Yes |
@@ -57,11 +59,11 @@ MLflow `Yes` means both metrics and artifacts; `Yes (metrics only)` indicates pa
 
 The Inspect AI adapter exposes alignment auditing and safety evaluation through the [Petri](https://meridianlabs-ai.github.io/inspect_petri/) and [Bloom](https://meridianlabs-ai.github.io/inspect_petri/extensions/petri-bloom.html) tools from Meridian Labs, as well as curated benchmarks from the [inspect-evals](https://github.com/UKGovernmentBEIS/inspect_evals) community library.
 
-**74 curated benchmarks** across three categories, plus a custom-task entry:
+The [benchmark catalog](adapters/inspect/README.md#benchmarks) covers three categories:
 
-- **36 Petri alignment audits** — covers all 40 built-in seed tag categories including sycophancy, deception, alignment faking, jailbreak, harmful cooperation, self-preservation, power seeking, oversight subversion, and more.
-- **2 Bloom behavioral suites** — automated scenario generation from high-level behavior descriptions.
-- **36 inspect-evals** — safety (AgentHarm, WMDP, StrongREJECT, MASK), scheming (agentic misalignment, GDM stealth), cybersecurity (Cybench, CyberSecEval), coding (HumanEval, SWE-bench), math (GSM8K, MATH, AIME), knowledge (MMLU, GPQA), and agent capabilities (GAIA, TheAgentCompany).
+- **Petri alignment audits** — covers all 40 built-in seed tag categories including sycophancy, deception, alignment faking, jailbreak, harmful cooperation, self-preservation, power seeking, oversight subversion, and more.
+- **Bloom behavioral suites** — automated scenario generation from high-level behavior descriptions.
+- **inspect-evals** — safety (AgentHarm, WMDP, StrongREJECT, MASK), scheming (agentic misalignment), cybersecurity (CyberSecEval), coding (HumanEval), math (GSM8K, MATH, AIME), knowledge (MMLU, GPQA), and agent capabilities (GAIA).
 
 **Model configuration** — no provider prefixes required in job specs. The adapter detects the correct API from environment variables:
 
@@ -304,6 +306,7 @@ make image-swebench
 make image-ruler
 make image-nemo-guardrails
 make image-promptfoo
+make image-pyrit
 make image-followbench
 
 # Build all adapter images
@@ -321,6 +324,7 @@ make test-swebench
 make test-ruler
 make test-nemo-guardrails
 make test-promptfoo
+make test-pyrit
 make tests
 
 # Push to registry
@@ -334,6 +338,7 @@ make push-swebench REGISTRY=quay.io/your-org VERSION=v1.0.0
 make push-ruler REGISTRY=quay.io/your-org VERSION=v1.0.0
 make push-nemo-guardrails REGISTRY=quay.io/your-org VERSION=v1.0.0
 make push-promptfoo REGISTRY=quay.io/your-org VERSION=v1.0.0
+make push-pyrit REGISTRY=quay.io/your-org VERSION=v1.0.0
 ```
 
 ## Publishing a Versioned Framework Image

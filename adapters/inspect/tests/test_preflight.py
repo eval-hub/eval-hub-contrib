@@ -251,6 +251,35 @@ def test_bfcl_needs_github_not_huggingface():
     assert pf.required_urls("inspect_evals/bfcl", {}) == ["https://github.com"]
 
 
+@pytest.mark.parametrize("offline", [False, True])
+def test_gpqa_probes_blob_host_when_uncached(tmp_path, offline):
+    env = {
+        pf.INSPECT_EVALS_CACHE_DIR_ENV: str(tmp_path),
+        "HF_ENDPOINT": "https://hf-mirror.internal",
+    }
+    if offline:
+        env["HF_HUB_OFFLINE"] = "1"
+
+    assert pf.required_urls("inspect_evals/gpqa_diamond", env) == [
+        "https://openaipublic.blob.core.windows.net"
+    ]
+
+
+def test_gpqa_rejects_invalid_staged_csv(tmp_path):
+    staged = tmp_path / "staged"
+    cache_file = staged / "gpqa" / "gpqa_diamond.csv"
+    cache_file.parent.mkdir(parents=True)
+    cache_file.write_text("invalid cached data", encoding="utf-8")
+    env = {pf.INSPECT_EVALS_CACHE_DIR_ENV: str(tmp_path / "configured")}
+
+    pf.configure_staged_gpqa_cache("inspect_evals/gpqa_diamond", env, staged)
+
+    assert env[pf.INSPECT_EVALS_CACHE_DIR_ENV] == str(tmp_path / "configured")
+    assert pf.required_urls("inspect_evals/gpqa_diamond", env) == [
+        "https://openaipublic.blob.core.windows.net"
+    ]
+
+
 def test_cyberseceval_prompt_injection_probes_raw_github_when_not_cached(tmp_path):
     """CyberSecEval 2 loads its dataset from a pinned raw GitHub URL, not the Hub."""
     env = {"XDG_CACHE_HOME": str(tmp_path)}
