@@ -13,8 +13,14 @@ from evalhub.adapter import JobSpec
 from _execution import build_command, build_env, run_inspect
 
 
-@pytest.mark.parametrize("responses_api", [False, True])
-def test_generation_limit_reaches_both_target_calls_and_judge(tmp_path, monkeypatch, responses_api):
+@pytest.mark.parametrize(("responses_api", "target"), [
+    (False, "smoke-target"),
+    (True, "smoke-target"),
+    (False, "my-vision-model"),
+])
+def test_generation_limit_reaches_both_target_calls_and_judge(
+    tmp_path, monkeypatch, responses_api, target
+):
     pytest.importorskip("inspect_ai")
     pytest.importorskip("openai")
     requests = []
@@ -64,9 +70,19 @@ from inspect_ai.solver import solver
 @solver
 def target_then_judge():
     async def solve(state, generate):
-        await get_model().generate("First target call", config=GenerateConfig(max_tokens=2048))
+        await get_model().generate(
+            "First target call",
+            config=GenerateConfig(
+                max_tokens=2048,
+                extra_body={"max_tokens": 2048, "max_output_tokens": 2048, "service_tier": "default"},
+            ),
+        )
         await get_model().generate("Second target call", config=GenerateConfig(max_tokens=64))
         await get_model(role="judge").generate("Judge call", config=GenerateConfig(max_tokens=2048))
+        await get_model(role="judge").generate(
+            "Judge with a lower extra body limit",
+            config=GenerateConfig(extra_body={"max_completion_tokens": 32}),
+        )
         await get_model(role="judge").generate("Judge without override")
         state.completed = True
         return state
@@ -90,7 +106,7 @@ def generation_probe():
         adapter_dir = Path(__file__).parents[1]
         config = JobSpec.model_validate_json((adapter_dir / "meta/job.json").read_text())
         config.benchmark_id = "inspect/custom"
-        config.model.name = "smoke-target"
+        config.model.name = target
         config.model.url = f"{base}/target/v1"
         config.num_examples = 1
         config.parameters = {
@@ -115,16 +131,20 @@ def generation_probe():
     # Inspect may also send a Responses capability probe, outside the task's calls.
     calls = [(path, key, body) for path, key, body in requests
              if any(text in json.dumps(body) for text in
-                    ("First target call", "Second target call", "Judge call", "Judge without override"))]
+                    ("First target call", "Second target call", "Judge call",
+                     "Judge with a lower extra body limit", "Judge without override"))]
     target_path = "/target/v1/responses" if responses_api else "/target/v1/chat/completions"
     assert [(path, key, body["model"]) for path, key, body in calls] == [
-        (target_path, "Bearer target-test-key", "smoke-target"),
-        (target_path, "Bearer target-test-key", "smoke-target"),
+        (target_path, "Bearer target-test-key", target),
+        (target_path, "Bearer target-test-key", target),
+        ("/judge/v1/chat/completions", "Bearer judge-test-key", "smoke-judge"),
         ("/judge/v1/chat/completions", "Bearer judge-test-key", "smoke-judge"),
         ("/judge/v1/chat/completions", "Bearer judge-test-key", "smoke-judge"),
     ]
-    limits = [
-        body.get("max_output_tokens", body.get("max_completion_tokens", body.get("max_tokens")))
-        for _, _, body in calls
-    ]
-    assert limits == [1024, 64, 1024, 1024]
+    for (_, _, body), expected in zip(calls, [1024, 64, 1024, 32, 1024], strict=True):
+        limits = [
+            body[key] for key in ("max_output_tokens", "max_completion_tokens", "max_tokens")
+            if key in body
+        ]
+        assert limits == [expected]
+    assert calls[0][2]["service_tier"] == "default"
