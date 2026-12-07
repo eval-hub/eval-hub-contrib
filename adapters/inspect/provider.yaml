@@ -735,8 +735,11 @@ parameters:
     type: string
     default: null
     description: >
-      Absolute path under /test_data to a pre-populated tiktoken cache directory
-      containing o200k_base and cl100k_base. Use with test_data_ref for disconnected jobs.
+      Opt in to a staged tiktoken cache for this benchmark. test_data_ref mounts
+      the staged files at /test_data, and this parameter selects the cache directory
+      by its absolute path in the adapter container. The directory must contain
+      valid o200k_base and cl100k_base cache files. Omit to use normal tiktoken
+      caching and downloads.
 
   - name: behavior_dir
     type: string

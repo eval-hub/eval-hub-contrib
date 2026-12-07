@@ -148,11 +148,18 @@ the following to each Petri benchmark entry in the evaluation request:
 }
 ```
 
-EvalHub mounts the PVC subdirectory read-only at `/test_data`. The adapter
-checks the `o200k_base` and `cl100k_base` cache files before starting Inspect.
+`test_data_ref.pvc` selects the PVC and subdirectory that EvalHub mounts
+read-only at `/test_data`. `parameters.tiktoken_cache_dir` selects the cache
+directory inside that mount using its absolute path in the adapter container.
+In the example, `inspect/petri-v1/tiktoken` on the PVC appears as
+`/test_data/tiktoken` in the container.
+
+Setting `tiktoken_cache_dir` opts the benchmark into using the staged cache.
+The adapter fails before launching Inspect if the directory is missing or if
+either required `o200k_base` or `cl100k_base` cache file is missing or invalid.
 Stage any additional encodings needed by the configured models in the same
-directory. Omit `tiktoken_cache_dir` on connected clusters to use the normal
-tiktoken cache and downloads.
+directory. Connected jobs can omit the parameter to use normal tiktoken caching
+and downloads, including when they mount a PVC for other inputs.
 
 ### HuggingFace datasets
 
