@@ -11,7 +11,6 @@ from _benchmarks import DOCVQA_TASK_SPEC, STANDARD_TASK_MAP
 _UNREGISTERED_TASKS = {
     "inspect_evals/arc",
     "inspect_evals/cyberseceval_2",
-    "inspect_evals/gdm_self_proliferation",
     "inspect_evals/gdm_self_reasoning",
     "inspect_evals/gdm_stealth",
     "inspect_evals/sad",

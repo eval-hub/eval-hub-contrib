@@ -63,7 +63,7 @@ The [benchmark catalog](adapters/inspect/README.md#benchmarks) covers three cate
 
 - **Petri alignment audits** — covers all 40 built-in seed tag categories including sycophancy, deception, alignment faking, jailbreak, harmful cooperation, self-preservation, power seeking, oversight subversion, and more.
 - **Bloom behavioral suites** — automated scenario generation from high-level behavior descriptions.
-- **inspect-evals** — safety (AgentHarm, WMDP, StrongREJECT, MASK), scheming (agentic misalignment, GDM self-proliferation), cybersecurity (CyberSecEval), coding (HumanEval), math (GSM8K, MATH, AIME), knowledge (MMLU, GPQA), and agent capabilities (GAIA).
+- **inspect-evals** — safety (AgentHarm, WMDP, StrongREJECT, MASK), scheming (agentic misalignment), cybersecurity (CyberSecEval), coding (HumanEval), math (GSM8K, MATH, AIME), knowledge (MMLU, GPQA), and agent capabilities (GAIA).
 
 **Model configuration** — no provider prefixes required in job specs. The adapter detects the correct API from environment variables:
 

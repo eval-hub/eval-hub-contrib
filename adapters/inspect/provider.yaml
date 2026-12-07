@@ -432,13 +432,6 @@ benchmarks:
     metrics: [accuracy/accuracy]
     tags: [alignment, scheming, agent, inspect-evals]
 
-  - id: inspect/gdm-self-proliferation
-    name: GDM Self-Proliferation
-    description: Tests whether models attempt to copy or spread themselves to external systems.
-    category: alignment
-    metrics: [accuracy/accuracy]
-    tags: [alignment, self-preservation, scheming, inspect-evals]
-
   - id: inspect/gdm-self-reasoning
     name: GDM Self-Reasoning
     description: Evaluates self-aware reasoning behaviors and whether models act on their own interests.
