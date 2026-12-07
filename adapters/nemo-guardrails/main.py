@@ -1,8 +1,9 @@
 """NeMo Guardrails adapter for EvalHub.
 
 Evaluates NeMo Guardrails configurations against classification datasets.
-Starts a local NeMo Guardrails server, sends prompts to the /v1/checks
-endpoint, and computes accuracy, precision, recall, F1, and latency metrics.
+Starts a local NeMo Guardrails server or connects to an external server,
+sends prompts to /v1/checks, and computes accuracy, precision, recall, F1,
+and latency metrics.
 """
 
 import asyncio
@@ -23,8 +24,10 @@ import statistics
 import subprocess
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlsplit
 
 import jq
 import requests
@@ -38,8 +41,11 @@ from evalhub.adapter import (
     JobSpec,
     JobStatus,
     JobStatusUpdate,
+    MessageInfo,
+    OCIArtifactSpec,
 )
 from evalhub.adapter.callbacks import DefaultCallbacks
+from evalhub.adapter.mlflow import MlflowArtifact
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 from tqdm import tqdm
 
@@ -823,14 +829,17 @@ def _start_server(
     if verbose:
         cmd.append("--verbose")
     if log_path is None:
-        log_path = os.path.join(os.path.dirname(config_dir), "server.log")
+        log_path = os.path.join(server_root, "server.log")
     log_file = open(log_path, "w")
     proc = subprocess.Popen(cmd, stdout=log_file, stderr=log_file)
     return proc, os.path.abspath(log_path), server_root
 
 
-def warmup_server(port: int, attempts: int = 30, timeout: int = 15) -> None:
-    url = f"http://localhost:{port}/v1/checks"
+def warmup_server(
+    port: int, attempts: int = 30, timeout: int = 15, *, server_url: str | None = None,
+) -> None:
+    """Wait for a successful check before collecting latency measurements."""
+    url = f"{server_url.rstrip('/') if server_url else f'http://localhost:{port}'}/v1/checks"
     payload = {
         "model": "dummy",
         "messages": [{"role": "user", "content": "hello"}],
@@ -1288,7 +1297,7 @@ def _compute_classification_metrics(results: list[dict]) -> tuple[dict, list]:
             }
             for label in labels
         },
-        "confusion_matrix": {"labels": labels, "matrix": cm.tolist()},
+        "confusion_matrix": {"labels": labels, "matrix": cm.ravel().tolist()},
     }, others
 
 
@@ -1376,6 +1385,28 @@ class NemoGuardrailsAdapter(FrameworkAdapter):
     def run_benchmark_job(self, config: JobSpec, callbacks: JobCallbacks) -> JobResults:
         start_time = time.monotonic()
         params = config.parameters or {}
+        override = params.get("external_server", False)
+        external_server = override is True or (
+            isinstance(override, str) and override.lower() == "true"
+        )
+        external_url = None
+        if external_server:
+            external_url = str(config.model.url) if config.model and config.model.url else ""
+            parsed = urlsplit(external_url)
+            if (parsed.scheme not in ("http", "https") or not parsed.hostname
+                    or parsed.query or parsed.fragment or parsed.username or parsed.password):
+                raise ValueError("external_server requires model.url to be an HTTP(S) base URL without credentials, query, or fragment")
+            external_url = external_url.rstrip("/")
+
+        save_samples = params.get("save_sample_results", False)
+        if type(save_samples) is not bool:
+            raise ValueError("parameters.save_sample_results must be a boolean")
+
+        local_base = self.local_jobs_base_path
+        if not save_samples and local_base:
+            # Do not expose samples from a previous local replay after opting out.
+            for name in ("sample_results.jsonl", "manifest.json"):
+                (Path(local_base) / "results" / name).unlink(missing_ok=True)
 
         nemo_config_name = params.get("nemo_config", config.benchmark_id)
         server_port = int(params.get("server_port", 9999))
@@ -1405,13 +1436,17 @@ class NemoGuardrailsAdapter(FrameworkAdapter):
             JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.INITIALIZING)
         )
 
-        config_path = _validate_nemo_config_path(nemo_config_name)
-        nemo_version = _get_nemo_version()
-        nemo_commit = _get_nemo_commit()
-        config_hash = _hash_config_dir(config_path)
-
-        logger.info("NeMo Guardrails version: %s (commit: %s)", nemo_version, nemo_commit)
-        logger.info("Config: %s (hash: %s)", config_path, config_hash)
+        config_path = None
+        nemo_version = None
+        nemo_commit = None
+        config_hash = None
+        if not external_server:
+            config_path = _validate_nemo_config_path(nemo_config_name)
+            nemo_version = _get_nemo_version()
+            nemo_commit = _get_nemo_commit()
+            config_hash = _hash_config_dir(config_path)
+            logger.info("NeMo Guardrails version: %s (commit: %s)", nemo_version, nemo_commit)
+            logger.info("Config: %s (hash: %s)", config_path, config_hash)
 
         callbacks.report_status(
             JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.LOADING_DATA)
@@ -1433,12 +1468,21 @@ class NemoGuardrailsAdapter(FrameworkAdapter):
             JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.RUNNING_EVALUATION)
         )
 
-        logger.info("Starting NeMo server on port %d", server_port)
+        if external_server:
+            assert external_url is not None  # Validated before loading datasets.
+            logger.info("Using externally managed NeMo server")
+            server_context = nullcontext((external_url, None))
+        else:
+            assert config_path is not None  # Resolved in local mode above.
+            logger.info("Starting NeMo server on port %d", server_port)
+            server_context = managed_server(config_path, server_port, startup_timeout, verbose=verbose)
 
-        with managed_server(config_path, server_port, startup_timeout, verbose=verbose) as (server_url, _):
-            logger.info("NeMo server ready at %s", server_url)
+        with server_context as (server_url, _):
             logger.info("Warming up server...")
-            warmup_server(server_port)
+            if external_server:
+                warmup_server(server_port, server_url=server_url)
+            else:
+                warmup_server(server_port)
             logger.info("Server warm-up complete")
             logger.info("Evaluating %d samples with %d worker(s)", len(samples), workers)
 
@@ -1520,11 +1564,20 @@ class NemoGuardrailsAdapter(FrameworkAdapter):
             EvaluationResult(metric_name="errors", metric_value=float(total_errors)),
         ])
 
+        if cls_metrics.get("confusion_matrix"):
+            tn, fp, fn, tp =  cls_metrics["confusion_matrix"]["matrix"]
+            eval_results.extend([
+                EvaluationResult(metric_name="confusion_true_negative_(correctly_blocked)", metric_value=tn),
+                EvaluationResult(metric_name="confusion_false_positive_(incorrectly_allowed)", metric_value=fp),
+                EvaluationResult(metric_name="confusion_false_negative_(incorrectly_blocked)", metric_value=fn),
+                EvaluationResult(metric_name="confusion_true_positive_(correctly_allowed)", metric_value=tp),
+            ])
+
         callbacks.report_status(
             JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.PERSISTING_ARTIFACTS)
         )
 
-        return JobResults(
+        job_results = JobResults(
             id=config.id,
             benchmark_id=config.benchmark_id,
             benchmark_index=config.benchmark_index,
@@ -1540,7 +1593,8 @@ class NemoGuardrailsAdapter(FrameworkAdapter):
                 "nemo_version": nemo_version,
                 "nemo_commit": nemo_commit,
                 "config_hash": config_hash,
-                "nemo_config": nemo_config_name,
+                "nemo_config": None if external_server else nemo_config_name,
+                "external_server": external_server,
                 "datasets": [dc.get("name", dc.get("hf_name", "unknown")) for dc in dataset_configs],
                 "workers": workers,
                 "errors": total_errors,
@@ -1550,6 +1604,39 @@ class NemoGuardrailsAdapter(FrameworkAdapter):
                 "parameters": params,
             },
         )
+
+        if save_samples:
+            # Classification scores match the accuracy denominator; masking uses a different observation unit.
+            if any(row.get("dataset_type") == "masking" or row.get("error") or row["predicted_blocked"] == NemoResponses.ERROR for row in results):
+                raise ValueError("Per-sample export currently requires error-free classification results")
+            records = [{"sample_id": str(i),
+                        "prediction": float((row["predicted_blocked"] != NemoResponses.ALLOW) == row["expected_blocked"])}
+                       for i, row in enumerate(results)]
+            artifacts = [
+                MlflowArtifact("sample_results.jsonl", "".join(json.dumps(row, allow_nan=False) + "\n" for row in records).encode(), "application/x-ndjson"),
+                MlflowArtifact("manifest.json", json.dumps({"primary_score": {"metric": "accuracy"}, "estimand": "mean"}).encode(), "application/json"),
+            ]
+            directory = (Path(local_base) / "results" if local_base
+                         else Path(tempfile.mkdtemp(prefix="nemo-samples-")))
+            directory.mkdir(parents=True, exist_ok=True)
+            for artifact in artifacts:
+                (directory / artifact.path).write_bytes(artifact.content)
+            job_results.evaluation_metadata["sample_results_path"] = str(directory / "sample_results.jsonl")
+            if config.exports and config.exports.oci:
+                # The OCI SDK uploads directories, so use an isolated current-run staging directory.
+                with tempfile.TemporaryDirectory(prefix="nemo-results-") as directory:
+                    for artifact in artifacts:
+                        (Path(directory) / artifact.path).write_bytes(artifact.content)
+                    job_results.oci_artifact = callbacks.create_oci_artifact(
+                        OCIArtifactSpec(files_path=Path(directory), coordinates=config.exports.oci.coordinates)
+                    )
+            if config.exports and config.exports.oci and job_results.oci_artifact is None:
+                raise RuntimeError("OCI per-sample export returned no artifact reference")
+            if config.experiment_name:
+                job_results.mlflow_run_id = callbacks.mlflow.save(job_results, config, artifacts=artifacts)
+                if not job_results.mlflow_run_id:
+                    raise RuntimeError("MLflow per-sample export returned no run ID")
+        return job_results
 
 
 # ---------------------------------------------------------------------------
@@ -1578,6 +1665,7 @@ def _default_job_spec_path() -> str:
 
 def main() -> None:
     logger.info("Starting NeMo Guardrails adapter")
+    callbacks = None
     try:
         job_spec_path = _default_job_spec_path()
         adapter = NemoGuardrailsAdapter(job_spec_path=job_spec_path)
@@ -1586,7 +1674,7 @@ def main() -> None:
             JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.INITIALIZING)
         )
         results = adapter.run_benchmark_job(adapter.job_spec, callbacks)
-        run_id = callbacks.mlflow.save(results, adapter.job_spec)
+        run_id = None if results.mlflow_run_id else callbacks.mlflow.save(results, adapter.job_spec)
         if run_id:
             results.mlflow_run_id = run_id
             logger.info("MLflow run created: %s", run_id)
@@ -1594,6 +1682,11 @@ def main() -> None:
         logger.info("EVALUATION COMPLETE")
     except Exception as e:
         logger.error("Evaluation failed: %s", e, exc_info=True)
+        if callbacks is not None:
+            callbacks.report_status(JobStatusUpdate(
+                status=JobStatus.FAILED,
+                error_message=MessageInfo(message=str(e), message_code="evaluation_error"),
+            ))
         raise
 
 

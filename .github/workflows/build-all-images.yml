@@ -28,8 +28,11 @@ jobs:
           - lighteval
           - mteb
           - nemo-guardrails
+          - promptfoo
+          - pyrit
           - ragas
           - ruler
+          - skillevaluator
           - swebench
           - tooleval
           - toolbench-server

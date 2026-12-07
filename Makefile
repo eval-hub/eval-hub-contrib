@@ -29,7 +29,9 @@ TOOLBENCH_SERVER_REGISTRY ?= quay.io/evalhub
 TOOLBENCH_SERVER_VERSION ?= 0.3.0
 IMAGE_TOOLBENCH_SERVER = $(TOOLBENCH_SERVER_REGISTRY)/community-toolbench-server:$(TOOLBENCH_SERVER_VERSION)
 IMAGE_PROMPTFOO = $(REGISTRY)/community-promptfoo:$(VERSION)
+IMAGE_PYRIT = $(REGISTRY)/community-pyrit:$(VERSION)
 IMAGE_WILDGUARD = $(REGISTRY)/community-wildguard:$(VERSION)
+IMAGE_SKILLEVALUATOR = $(REGISTRY)/community-skillevaluator:$(VERSION)
 
 # Default target
 .PHONY: help
@@ -50,6 +52,7 @@ help:
 	@echo "  make image-toolbench-server - Build ToolBench tool server ($(TOOLBENCH_SERVER_VERSION); FETCH_FULL_CACHE=1 -> $(TOOLBENCH_SERVER_VERSION)-full)"
 	@echo "  make image-swebench     - Build SWE-bench adapter image"
 	@echo "  make image-ruler        - Build RULER adapter image"
+	@echo "  make image-skillevaluator - Build SkillEvaluator adapter image"
 	@echo "  make image-evalhub-post-processor - Build post-processing runtime"
 	@echo "  make images             - Build all adapter images"
 	@echo ""
@@ -64,6 +67,7 @@ help:
 	@echo "  make push-toolbench-server - Push ToolBench tool server image"
 	@echo "  make push-swebench      - Push SWE-bench adapter image"
 	@echo "  make push-ruler         - Push RULER adapter image"
+	@echo "  make push-skillevaluator - Push SkillEvaluator adapter image"
 	@echo "  make push-evalhub-post-processor - Push post-processing runtime"
 	@echo "  make push-images        - Push all adapter images"
 	@echo ""
@@ -78,6 +82,7 @@ help:
 	@echo "  make clean-toolbench-server - Remove ToolBench tool server image"
 	@echo "  make clean-swebench     - Remove SWE-bench adapter image"
 	@echo "  make clean-ruler        - Remove RULER adapter image"
+	@echo "  make clean-skillevaluator - Remove SkillEvaluator adapter image"
 	@echo "  make clean-images       - Remove all adapter images"
 	@echo ""
 	@echo "Test:"
@@ -91,6 +96,10 @@ help:
 	@echo "  make test-ragas        - Run RAGAS adapter tests"
 	@echo "  make test-tooleval     - Run ToolEval adapter tests"
 	@echo "  make test-ruler        - Run RULER adapter tests"
+	@echo "  make test-promptfoo    - Run promptfoo adapter tests"
+	@echo "  make test-pyrit        - Run PyRIT adapter tests"
+	@echo "  make test-skillevaluator - Run SkillEvaluator adapter tests (offline)"
+	@echo "  make test-skillevaluator-live - Run SkillEvaluator contract tests against the real pinned CLIs"
 	@echo "  make test-evalhub-post-processor - Run post-processing tests"
 	@echo "  make tests             - Run all adapter tests"
 	@echo ""
@@ -193,7 +202,7 @@ image-swebench:
 	@echo "✅ Built: $(IMAGE_SWEBENCH)"
 
 .PHONY: images
-images: image-lighteval image-guidellm image-mteb image-ragas image-swebench image-ruler image-nemo-guardrails image-promptfoo image-followbench image-tooleval image-toolbench-server
+images: image-lighteval image-guidellm image-mteb image-ragas image-swebench image-ruler image-nemo-guardrails image-promptfoo image-pyrit image-followbench image-tooleval image-toolbench-server
 	@echo "✅ All adapter images built"
 
 # Push targets
@@ -244,7 +253,7 @@ push-swebench:
 	@echo "✅ Pushed: $(IMAGE_SWEBENCH)"
 
 .PHONY: push-images
-push-images: push-lighteval push-guidellm push-mteb push-ragas push-swebench push-ruler push-nemo-guardrails push-promptfoo push-tooleval push-toolbench-server
+push-images: push-lighteval push-guidellm push-mteb push-ragas push-swebench push-ruler push-nemo-guardrails push-promptfoo push-pyrit push-tooleval push-toolbench-server
 	@echo "✅ All adapter images pushed"
 
 # Clean targets
@@ -295,7 +304,7 @@ clean-swebench:
 	@echo "✅ Removed: $(IMAGE_SWEBENCH)"
 
 .PHONY: clean-images
-clean-images: clean-lighteval clean-guidellm clean-mteb clean-ragas clean-swebench clean-ruler clean-nemo-guardrails clean-promptfoo clean-tooleval clean-toolbench-server
+clean-images: clean-lighteval clean-guidellm clean-mteb clean-ragas clean-swebench clean-ruler clean-nemo-guardrails clean-promptfoo clean-pyrit clean-tooleval clean-toolbench-server
 	@echo "✅ All adapter images removed"
 
 # Development targets
@@ -365,7 +374,7 @@ test-inspect:
 	cd adapters/inspect && \
 	test -d .venv || uv venv --python $(PYTHON_VERSION) .venv && \
 	uv pip install --quiet --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
-	PATH="$$(pwd)/.venv/bin:$$PATH" .venv/bin/pytest tests/ -v
+	PATH="$$(pwd)/.venv/bin:$$PATH" .venv/bin/pytest tests/ registry_tests/ -v
 	@echo "✅ Inspect AI tests passed"
 
 .PHONY: tests
@@ -391,7 +400,7 @@ test-ragas:
 	@echo "✅ RAGAS tests passed"
 
 .PHONY: tests
-tests: test-guidellm test-lighteval test-mteb test-clear test-ragas test-ruler test-nemo-guardrails test-promptfoo test-swebench test-tooleval
+tests: test-guidellm test-lighteval test-mteb test-clear test-ragas test-ruler test-nemo-guardrails test-promptfoo test-pyrit test-swebench test-tooleval
 	@echo "✅ All adapter tests passed"
 .PHONY: test-swebench
 test-swebench:
@@ -497,11 +506,17 @@ images: image-evalhub-post-processor
 push-images: push-evalhub-post-processor
 clean-images: clean-evalhub-post-processor
 tests: test-evalhub-post-processor
+# Optional override for product builds, e.g.
+#   make image-promptfoo BASE_IMAGE=registry.redhat.io/rhel9/rhel-minimal:latest
+BASE_IMAGE ?=
+
 .PHONY: image-promptfoo
 image-promptfoo:
 	@echo "Building promptfoo adapter image..."
 	cd adapters/promptfoo && \
-	$(BUILD_TOOL) build -t $(IMAGE_PROMPTFOO) -f Containerfile .
+	$(BUILD_TOOL) build \
+		$(if $(BASE_IMAGE),--build-arg BASE_IMAGE=$(BASE_IMAGE),) \
+		-t $(IMAGE_PROMPTFOO) -f Containerfile .
 	@echo "✅ Built: $(IMAGE_PROMPTFOO)"
 
 .PHONY: push-promptfoo
@@ -528,6 +543,43 @@ test-promptfoo:
 	uv pip install --quiet --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
 	PATH="$$(pwd)/.venv/bin:$$PATH" .venv/bin/pytest tests/ -v
 	@echo "✅ promptfoo tests passed"
+
+.PHONY: image-pyrit
+image-pyrit:
+	@echo "Building PyRIT adapter image..."
+	cd adapters/pyrit && \
+	$(BUILD_TOOL) build -t $(IMAGE_PYRIT) -f Containerfile .
+	@echo "✅ Built: $(IMAGE_PYRIT)"
+
+.PHONY: push-pyrit
+push-pyrit:
+	@echo "Pushing PyRIT adapter image..."
+	$(BUILD_TOOL) push $(IMAGE_PYRIT)
+	@echo "✅ Pushed: $(IMAGE_PYRIT)"
+
+.PHONY: clean-pyrit
+clean-pyrit:
+	@echo "Removing PyRIT adapter image..."
+	$(BUILD_TOOL) rmi $(IMAGE_PYRIT) 2>/dev/null || true
+	@echo "✅ Removed: $(IMAGE_PYRIT)"
+
+.PHONY: build-and-push-pyrit
+build-and-push-pyrit: image-pyrit push-pyrit
+	@echo "✅ PyRIT adapter built and pushed"
+
+.PHONY: test-pyrit
+test-pyrit:
+	@echo "Running PyRIT adapter tests..."
+	cd adapters/pyrit && \
+	test -d .venv || uv venv --python $(PYTHON_VERSION) .venv && \
+	uv pip install --quiet --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
+	PATH="$$(pwd)/.venv/bin:$$PATH" .venv/bin/pytest tests/ -v
+	@echo "✅ PyRIT tests passed"
+
+images: image-pyrit
+push-images: push-pyrit
+clean-images: clean-pyrit
+tests: test-pyrit
 
 .PHONY: image-wildguard
 image-wildguard:
@@ -567,6 +619,64 @@ images: image-wildguard
 push-images: push-wildguard
 clean-images: clean-wildguard
 tests: test-wildguard
+
+.PHONY: image-skillevaluator
+image-skillevaluator:
+	@echo "Building SkillEvaluator adapter image..."
+	cd adapters/skillevaluator && \
+	$(BUILD_TOOL) build -t $(IMAGE_SKILLEVALUATOR) -f Containerfile .
+	@echo "✅ Built: $(IMAGE_SKILLEVALUATOR)"
+
+.PHONY: push-skillevaluator
+push-skillevaluator:
+	@echo "Pushing SkillEvaluator adapter image..."
+	$(BUILD_TOOL) push $(IMAGE_SKILLEVALUATOR)
+	@echo "✅ Pushed: $(IMAGE_SKILLEVALUATOR)"
+
+.PHONY: clean-skillevaluator
+clean-skillevaluator:
+	@echo "Removing SkillEvaluator adapter image..."
+	$(BUILD_TOOL) rmi $(IMAGE_SKILLEVALUATOR) 2>/dev/null || true
+	@echo "✅ Removed: $(IMAGE_SKILLEVALUATOR)"
+
+.PHONY: build-and-push-skillevaluator
+build-and-push-skillevaluator: image-skillevaluator
+	$(MAKE) push-skillevaluator
+	@echo "✅ SkillEvaluator adapter built and pushed"
+
+# Offline by design (matches CI): the skillevaluator CLI is replaced by a stub that emits golden
+# reports. Tests that need the real CLIs carry the live_cli marker; see test-skillevaluator-live.
+.PHONY: test-skillevaluator
+test-skillevaluator:
+	@echo "Running SkillEvaluator adapter tests..."
+	cd adapters/skillevaluator && \
+	{ test -d .venv || uv venv --python $(PYTHON_VERSION) .venv; } && \
+	uv pip install --quiet --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
+	PATH="$$(pwd)/.venv/bin:$$PATH" .venv/bin/pytest tests/ -v -m "not live_cli"
+	@echo "✅ SkillEvaluator tests passed"
+
+# Contract test against the real pinned CLIs (SkillSpector is not on PyPI and SkillEvaluator is not
+# published for every release, so each is installed from its pinned commit into its own venv).
+# Needs git and network access.
+.PHONY: test-skillevaluator-live
+test-skillevaluator-live:
+	@echo "Running SkillEvaluator live-CLI contract tests..."
+	cd adapters/skillevaluator && \
+	{ test -d .venv || uv venv --python $(PYTHON_VERSION) .venv; } && \
+	uv pip install --quiet --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
+	{ test -d .venv-skillevaluator || uv venv --python $(PYTHON_VERSION) .venv-skillevaluator; } && \
+	uv pip install --quiet --python .venv-skillevaluator/bin/python -r requirements-skillevaluator.txt && \
+	{ test -d .venv-skillspector || uv venv --python $(PYTHON_VERSION) .venv-skillspector; } && \
+	uv pip install --quiet --python .venv-skillspector/bin/python -r requirements-skillspector.txt && \
+	SKILLEVALUATOR_BIN="$$(pwd)/.venv-skillevaluator/bin/skillevaluator" \
+	SKILLEVALUATOR_SKILLSPECTOR_PATH="$$(pwd)/.venv-skillspector/bin/skillspector" \
+	.venv/bin/pytest tests/ -v -m live_cli
+	@echo "✅ SkillEvaluator live-CLI tests passed"
+
+images: image-skillevaluator
+push-images: push-skillevaluator
+clean-images: clean-skillevaluator
+tests: test-skillevaluator
 
 .PHONY: image-tooleval
 image-tooleval:
@@ -653,8 +763,19 @@ test-lm-eval:
 	cd adapters/lm-eval && \
 	(test -d .venv || uv venv --python $(PYTHON_VERSION) .venv) && \
 	uv pip install --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
+	.venv/bin/python scripts/apply_harness_fixes.py && \
+	.venv/bin/python -m ruff check --config 'src = ["."]' . && \
 	.venv/bin/python -m pytest tests/ -m "not local" -v
 images: image-lm-eval
 push-images: push-lm-eval
 clean-images: clean-lm-eval
 tests: test-lm-eval
+
+.PHONY: test-followbench
+test-followbench:
+	cd adapters/followbench && \
+	(test -d .venv || uv venv --python $(PYTHON_VERSION) .venv) && \
+	uv pip install --quiet --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
+	.venv/bin/python -m pytest tests/ -v
+
+tests: test-followbench

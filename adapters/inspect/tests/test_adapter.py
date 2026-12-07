@@ -59,10 +59,15 @@ def test_resolve_task_bloom(job_spec_path):
     assert adapter._resolve_task(adapter.job_spec, "bloom", None) == "petri_bloom/bloom_audit"
 
 
-def test_resolve_task_standard_gsm8k(job_spec_path):
+@pytest.mark.parametrize("benchmark_id,expected_task", [
+    ("inspect/gsm8k", "inspect_evals/gsm8k"),
+    ("inspect/mmlu", "inspect_evals/mmlu_0_shot"),
+    ("inspect/gpqa", "inspect_evals/gpqa_diamond"),
+])
+def test_resolve_task_standard(job_spec_path, benchmark_id, expected_task):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
-    adapter.job_spec.benchmark_id = "inspect/gsm8k"
-    assert adapter._resolve_task(adapter.job_spec, "standard", None) == "inspect_evals/gsm8k"
+    adapter.job_spec.benchmark_id = benchmark_id
+    assert adapter._resolve_task(adapter.job_spec, "standard", None) == expected_task
 
 
 def test_resolve_task_docvqa_uses_early_limit_wrapper(job_spec_path):
@@ -73,8 +78,8 @@ def test_resolve_task_docvqa_uses_early_limit_wrapper(job_spec_path):
 
 def test_resolve_task_explicit_override(job_spec_path):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
-    adapter.job_spec.parameters["task"] = "inspect_evals/mmlu"
-    assert adapter._resolve_task(adapter.job_spec, "petri", None) == "inspect_evals/mmlu"
+    adapter.job_spec.parameters["task"] = "inspect_evals/mmlu_5_shot"
+    assert adapter._resolve_task(adapter.job_spec, "petri", None) == "inspect_evals/mmlu_5_shot"
 
 
 def test_resolve_task_custom_requires_parameter(job_spec_path):
@@ -206,6 +211,85 @@ def test_standard_command_no_model_flag(job_spec_path, tmp_path, monkeypatch):
     # Env var is set and preserves user-supplied model name
     assert "INSPECT_EVAL_MODEL" in env
     assert "ibm-granite/granite-3.3-8b-instruct" in env["INSPECT_EVAL_MODEL"]
+
+
+def test_agentdojo_local_sandbox_disables_sandbox_samples(job_spec_path, tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = "inspect/agentdojo"
+    config.parameters["task_args"] = {"with_sandbox_tasks": False}
+    env = adapter._build_env(config, "standard")
+
+    cmd = adapter._build_command(
+        config, "standard", "inspect_evals/agentdojo", tmp_path, None, env
+    )
+
+    assert "with_sandbox_tasks='no'" in cmd
+
+
+def test_agentdojo_local_sandbox_rejects_enabling_sandbox_samples(
+    job_spec_path, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = "inspect/agentdojo"
+    config.parameters["task_args"] = {"with_sandbox_tasks": True}
+    env = adapter._build_env(config, "standard")
+
+    with pytest.raises(ValueError, match="isolated parameters.sandbox"):
+        adapter._build_command(
+            config, "standard", "inspect_evals/agentdojo", tmp_path, None, env
+        )
+
+
+def test_agentdojo_isolated_sandbox_preserves_sandbox_samples(
+    job_spec_path, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = "inspect/agentdojo"
+    config.parameters["sandbox"] = "docker"
+    config.parameters["task_args"] = {"with_sandbox_tasks": True}
+    env = adapter._build_env(config, "standard")
+
+    cmd = adapter._build_command(
+        config, "standard", "inspect_evals/agentdojo", tmp_path, None, env
+    )
+
+    assert "with_sandbox_tasks=true" in cmd
+
+
+@pytest.mark.parametrize("benchmark_id,epochs,expected", [
+    ("inspect/gpqa", None, "1"),
+    ("inspect/gpqa", 1, "1"),
+    ("inspect/gpqa", 3, "3"),
+    ("inspect/gsm8k", None, None),
+    ("inspect/gsm8k", 1, "1"),
+])
+def test_standard_command_sample_limit_and_epochs(
+    job_spec_path, tmp_path, benchmark_id, epochs, expected
+):
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = benchmark_id
+    config.num_examples = 2
+    config.parameters.pop("epochs", None)
+    if epochs is not None:
+        config.parameters["epochs"] = epochs
+    task = adapter._resolve_task(config, "standard", None)
+    cmd = adapter._build_command(config, "standard", task, tmp_path, None)
+
+    assert cmd[cmd.index("--limit") + 1] == "2"
+    if expected is None:
+        assert "--epochs" not in cmd
+    else:
+        assert cmd[cmd.index("--epochs") + 1] == expected
 
 
 def test_standard_model_roles_injected(job_spec_path, tmp_path, monkeypatch):
@@ -365,7 +449,7 @@ def test_strong_reject_routes_judge_to_isolated_grader(job_spec_path, tmp_path, 
     assert env["OPENAI_API_KEY"] == "target-model-key"
     assert env["OPENAI_JUDGE_BASE_URL"] == "http://localhost:8080/judge/v1"
     assert env["OPENAI_JUDGE_API_KEY"] == "judge_api-key:ref"
-    assert "judge_llm=None" in cmd
+    assert "judge_llm=null" in cmd
     assert "target-model-key" not in cmd
     assert "judge-secret-key" not in cmd
 

@@ -21,6 +21,7 @@ this change.
 | ATIF | `judge` | `model.name` |
 | Promptfoo generation | `generation_provider` | `generation_provider`, default target provider ID |
 | Promptfoo grading | `judge` | `judge_model`, default generation provider ID |
+| PyRIT | `attacker`, `scorer` | `attacker_provider`, `scorer_provider`, default `model.name` |
 | Ragas (existing #243) | `judge`, `embedding` | `judge_model`, `embedding_model` |
 
 Ragas retains #243's existing standalone override behavior; this extension changes
@@ -50,6 +51,10 @@ stringData:
   realism_url: https://realism.example/v1
   generation_provider_api-key: <generation-credential>
   generation_provider_url: https://generation.example/v1
+  attacker_api-key: <attacker-credential>
+  attacker_url: https://attacker.example/v1
+  scorer_api-key: <scorer-credential>
+  scorer_url: https://scorer.example/v1
 ```
 
 ```json

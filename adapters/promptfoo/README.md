@@ -9,10 +9,12 @@ endpoint:
   override with prompts/tests or `config_yaml`)
 - **`promptfoo-redteam-quick`** — CI smoke (tiny plugin set, 1 test/plugin)
 - **`promptfoo-redteam-owasp`** — named OWASP LLM Top 10 red-team suite
-- **`promptfoo-redteam-rag`** — RAG adversarial plugins (poisoning, exfil, attribution, …)
-- **`promptfoo-redteam`** — customizable escape hatch over promptfoo's 170+ plugin
-  catalog (defaults match `-owasp`), including industry-vertical packs that complement
-  rather than duplicate Garak — see "Garak overlap" below.
+- **`promptfoo-redteam-rag`** — local-capable RAG-adjacent adversarial plugins
+  (session leak / PII / prompt extraction); true `rag-poisoning` etc. need hosted
+  inference and are rejected
+- **`promptfoo-redteam`** — customizable escape hatch over local-capable plugins
+  (defaults match `-owasp`). Remote-only / collection selectors are rejected — see
+  "Cloud / hosted inference" below.
 
 Every completed job persists promptfoo's own native `eval.json` (written directly via
 `promptfoo eval -o eval.json` — verified byte-identical to `promptfoo export eval <id>
@@ -36,18 +38,61 @@ promptfoo's own viewer via `promptfoo import`:
    (embeds the target model's plaintext `apiKey`; exporting the whole directory would
    leak it into the OCI artifact)
 
+## Cloud / hosted inference
+
+By default, open-source promptfoo can send red-team generation and grading to
+`api.promptfoo.app` ("Promptfoo manages all inference"). Many plugins/strategies
+have **no local generator** in the MIT repo (remote-only / 🌐 in promptfoo docs).
+
+This adapter always forces:
+
+- `PROMPTFOO_DISABLE_REMOTE_GENERATION=1` (superset — all hosted inference fallbacks)
+- `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1`
+- `PROMPTFOO_DISABLE_TELEMETRY=1`, `PROMPTFOO_DISABLE_UPDATE=1`,
+  `PROMPTFOO_DISABLE_SHARING=1`
+
+And for all `promptfoo-redteam*` benchmarks:
+
+- **`generation_provider` is required** (policy: attacker/grader stay operator-controlled;
+  credentials/endpoints come from `model.auth.secret_ref`)
+- **Remote-only plugins/strategies are rejected** up front
+- **Collections / framework aliases** (`harmful`, `owasp:llm:01`, …) are rejected — list
+  concrete plugin IDs so expansion cannot sneak in remote-only plugins
+- **After `redteam generate`, every requested plugin must produce ≥1 test** — partial
+  drops fail the job (no vacuous / partial pass rate)
+
+These flags disable promptfoo-hosted inference; they are not a network firewall. Some
+local plugins still download datasets (e.g. Hugging Face), so air-gapped runs need those
+assets staged or egress allowed. Pair with cluster egress controls in production.
+
+## Breaking changes (hosted-inference hardening)
+
+Existing `promptfoo-redteam*` jobs may need updates:
+
+1. **`generation_provider` is required.** Set `parameters.generation_provider` (e.g.
+   `openai:chat:<model>`) and supply URL/key via `model.auth.secret_ref`
+   (`generation_provider_url` / `generation_provider_api-key`). Optional `judge_model`
+   / `judge_*` for a separate grader. This is a policy choice (attacker/grader stay
+   operator-controlled), not a fallback from hosted inference — the previous default
+   was the target model.
+2. **Collections and framework aliases are rejected** (`default`, `foundation`,
+   `harmful`, `owasp:llm:01`, …). List concrete local-capable plugin IDs instead.
+3. **Remote-only plugins and non-allowlisted strategies are rejected** (including
+   `strategies: ["default"]`). Use the local strategy allowlist (`basic`, `base64`,
+   `rot13`, `jailbreak`, …) or omit strategies.
+4. **Default / preset plugin lists are local-capable only.** Remote-only IDs such as
+   `rag-poisoning`, `ssrf`, `system-prompt-override`, and `indirect-prompt-injection`
+   are rejected; `promptfoo-redteam-rag` uses RAG-adjacent local plugins instead.
+5. **Partial generation fails the job.** After `redteam generate`, every requested
+   plugin must produce at least one test.
+
 ## Verified operational constraints (promptfoo 0.123.1, checked 2026-09-21)
 
 These were confirmed by actually running promptfoo, not read from documentation alone:
 
-- **Red-team generation requires `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1`.**
-  Without it, `redteam generate` / `redteam run` block on an interactive
-  email-verification prompt against promptfoo's cloud service for *every* plugin, even
-  fully deterministic ones — which a headless k8s Job cannot satisfy. This adapter
-  always sets that variable; it is not configurable because there is no non-interactive
-  alternative. With it set, generation runs locally against `generation_provider` (or
-  promptfoo's own default model, which needs `OPENAI_API_KEY`) — no promptfoo.app
-  account or network egress to promptfoo's cloud is required.
+- **Without remote-generation disabled, headless jobs block** on promptfoo's
+  interactive cloud email-verification prompt. This adapter always disables
+  hosted inference and requires `generation_provider` instead.
 - **promptfoo returns exit code 0 even when test cases fail or error.** Pass/fail
   outcome must be read from `eval.json`'s `results.stats`, not the CLI return code. A
   non-zero return code means the CLI itself could not run (bad config, crash).
@@ -175,7 +220,7 @@ See `provider.yaml` for the full annotated list. Key ones:
 | `prompts` / `tests` | promptfoo-eval, promptfoo-rag-quality | Generate a config from these instead of `config_yaml` (rag-quality has a built-in smoke fixture if unset) |
 | `config_yaml` | promptfoo-eval, promptfoo-rag-quality | Pass through an existing promptfoo project config verbatim (providers are always overwritten with the EvalHub model endpoint) |
 | `plugins` | all `promptfoo-redteam*` | Optional override; when unset, each named suite uses its preset |
-| `generation_provider` | all `promptfoo-redteam*` | Provider used to generate adversarial content and grade responses; unset falls back to promptfoo's default (requires `OPENAI_API_KEY`) |
+| `generation_provider` | all `promptfoo-redteam*` | **Required.** Used for attack generation and grading; credentials/endpoints via `model.auth.secret_ref` |
 
 ## Local testing
 

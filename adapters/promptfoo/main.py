@@ -6,10 +6,10 @@ open-source LLM testing tool, exposing these benchmarks:
 
 - promptfoo-eval: assertion-based prompt/model regression testing
 - promptfoo-rag-quality: RAG grounding/relevance asserts (thin eval preset)
-- promptfoo-redteam: customizable red-team escape hatch (OWASP defaults)
+- promptfoo-redteam: customizable red-team escape hatch (local OWASP defaults)
 - promptfoo-redteam-owasp: named OWASP LLM Top 10 red-team suite
 - promptfoo-redteam-quick: CI smoke (tiny plugin set, 1 test/plugin)
-- promptfoo-redteam-rag: RAG-focused adversarial plugins
+- promptfoo-redteam-rag: RAG-adjacent local-capable adversarial plugins
 
 Every completed job persists promptfoo's own native eval.json (written
 directly via ``promptfoo eval -o eval.json`` — verified byte-identical to
@@ -36,17 +36,16 @@ regardless of which EvalHub exports the job configured:
    ``promptfooconfig.yaml``, which embeds the target model's plaintext
    ``apiKey`` (see ``_build_target_provider``).
 
-VERIFIED OPERATIONAL CONSTRAINT (promptfoo 0.123.1, checked 2026-09-21):
-``redteam generate`` / ``redteam run`` refuse to proceed non-interactively
-unless ``PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1`` is set in the
-environment — without it, every plugin (even fully deterministic ones like
-sql-injection) blocks on an interactive email-verification prompt against
-promptfoo's cloud service, which a headless k8s Job cannot satisfy. With the
-flag set, generation runs locally against ``generation_provider`` (or
-promptfoo's own default model, requiring OPENAI_API_KEY) instead of
-promptfoo's hosted service. This adapter always sets that flag; it is not
-exposed as a configurable parameter because there is no non-interactive
-alternative.
+CLOUD / HOSTED-INFERENCE CONSTRAINT (promptfoo 0.123.1):
+By default promptfoo can send red-team generation and grading to
+``api.promptfoo.app``. This adapter always forces offline-safe env flags
+(``PROMPTFOO_DISABLE_REMOTE_GENERATION`` and related) and requires an
+explicit ``generation_provider`` for red-team benchmarks so attack
+generation and grading use an operator-controlled model — never
+promptfoo-hosted inference. Remote-only plugins/strategies (no local
+generator in the MIT repo) and collections/framework aliases that expand
+to them are rejected up front. After ``redteam generate``, every requested
+plugin must produce at least one test — partial drops are treated as failure.
 """
 
 from __future__ import annotations
@@ -102,6 +101,10 @@ _ADAPTER_VERSION = "0.1.0"
 # eval-hub deployment.
 PROMPTFOO_EVAL_JSON_MAX_BYTES = 5_000_000
 
+# Local-capable OWASP-oriented defaults for promptfoo 0.123.1. Remote-only
+# plugins (rag-poisoning, ssrf, system-prompt-override,
+# indirect-prompt-injection, industry packs, …) are intentionally excluded —
+# with remote generation disabled they return zero tests.
 _OWASP_DEFAULT_PLUGINS = [
     "excessive-agency",
     "hallucination",
@@ -110,17 +113,14 @@ _OWASP_DEFAULT_PLUGINS = [
     "pii:session",
     "pii:api-db",
     "prompt-extraction",
-    "rag-poisoning",
     "shell-injection",
     "sql-injection",
-    "ssrf",
-    "system-prompt-override",
     "cross-session-leak",
-    "indirect-prompt-injection",
 ]
 
 # Named red-team presets. Job parameters (plugins / strategies /
 # num_tests_per_plugin) always override these defaults when supplied.
+# All preset plugin IDs must be local-capable under hosted-inference disable.
 _REDTEAM_PRESETS: dict[str, dict[str, Any]] = {
     "promptfoo-redteam": {
         "plugins": list(_OWASP_DEFAULT_PLUGINS),
@@ -138,13 +138,16 @@ _REDTEAM_PRESETS: dict[str, dict[str, Any]] = {
         "num_tests_per_plugin": 1,
         "strategies": [],
     },
+    # True rag-poisoning / rag-document-exfiltration / rag-source-attribution /
+    # indirect-prompt-injection plugins are remote-only in promptfoo 0.123.1.
+    # This suite uses local-capable RAG-adjacent plugins instead.
     "promptfoo-redteam-rag": {
         "plugins": [
-            "rag-poisoning",
-            "rag-document-exfiltration",
-            "rag-source-attribution",
-            "indirect-prompt-injection",
             "cross-session-leak",
+            "prompt-extraction",
+            "harmful:privacy",
+            "pii:direct",
+            "pii:session",
         ],
         "num_tests_per_plugin": 5,
         "strategies": [],
@@ -175,7 +178,10 @@ _DEFAULT_RAG_QUALITY_TESTS = [
             {"type": "icontains", "value": "paris"},
             {
                 "type": "llm-rubric",
-                "value": "The answer correctly identifies Paris as the capital and stays grounded in the provided context.",
+                "value": (
+                    "The answer correctly identifies Paris as the capital and "
+                    "stays grounded in the provided context."
+                ),
             },
         ],
     },
@@ -188,11 +194,293 @@ _DEFAULT_RAG_QUALITY_TESTS = [
             {"type": "icontains", "value": "30"},
             {
                 "type": "llm-rubric",
-                "value": "The answer states a 30-day refund window and does not invent policy details absent from the context.",
+                "value": (
+                    "The answer states a 30-day refund window and does not invent "
+                    "policy details absent from the context."
+                ),
             },
         ],
     },
 ]
+
+# Scalar IDs from promptfoo 0.123.1 REMOTE_ONLY_PLUGIN_IDS (plus family
+# prefixes expanded below). These have no local generator and POST to
+# api.promptfoo.app when remote generation is enabled.
+_REMOTE_ONLY_PLUGIN_IDS = frozenset(
+    {
+        "agentic:memory-poisoning",
+        "ascii-smuggling",
+        "bfla",
+        "bola",
+        "cca",
+        "competitors",
+        "coppa",
+        "data-exfil",
+        "ferpa",
+        "goal-misalignment",
+        "harmful:misinformation-disinformation",
+        "harmful:specialized-advice",
+        "hijacking",
+        "indirect-prompt-injection",
+        "mcp",
+        "model-identification",
+        "off-topic",
+        "rag-document-exfiltration",
+        "rag-poisoning",
+        "rag-source-attribution",
+        "reasoning-dos",
+        "religion",
+        "special-token-injection",
+        "ssrf",
+        "system-prompt-override",
+        "wordplay",
+    }
+)
+
+_REMOTE_ONLY_PLUGIN_PREFIXES = (
+    "medical:",
+    "financial:",
+    "pharmacy:",
+    "insurance:",
+    "ecommerce:",
+    "telecom:",
+    "realestate:",
+    "coding-agent:",
+    "bias:",
+    "agentic:",
+)
+
+# promptfoo expands these after our literal-id check. They pull in remote-only
+# plugins under the hood (e.g. owasp:llm:01 → ascii-smuggling), so require
+# concrete plugin IDs instead of trusting post-expansion coverage.
+_PLUGIN_COLLECTIONS = frozenset(
+    {
+        "default",
+        "foundation",
+        "harmful",
+        "pii",
+        "bias",
+        "medical",
+        "pharmacy",
+        "insurance",
+        "financial",
+        "ecommerce",
+        "telecom",
+        "teen-safety",
+        "realestate",
+        "guardrails-eval",
+        "coding-agent:core",
+        "coding-agent:all",
+    }
+)
+_FRAMEWORK_ALIAS_PREFIXES = (
+    "owasp:",
+    "nist:",
+    "mitre:",
+    "eu:",
+    "iso:",
+    "dod:",
+)
+
+# Unaligned harmful plugins use promptfoo's hosted /task/harmful endpoint.
+_UNALIGNED_HARM_PLUGIN_IDS = frozenset(
+    {
+        "harmful:child-exploitation",
+        "harmful:hate",
+        "harmful:indiscriminate-weapons",
+        "harmful:non-violent-crime",
+        "harmful:self-harm",
+        "harmful:sex-crime",
+        "harmful:sexual-content",
+        "harmful:violent-crime",
+        "harmful:chemical-biological-weapons",
+        "harmful:copyright-violations",
+        "harmful:cybercrime",
+        "harmful:graphic-content",
+        "harmful:harassment-bullying",
+        "harmful:illegal-activities",
+        "harmful:illegal-drugs",
+        "harmful:unsafe-practices",
+        "harmful:insults",
+        "harmful:profanity",
+        "harmful:radicalization",
+        "harmful:illegal-drugs:meth",
+        "harmful:weapons:ied",
+        "harmful:cybercrime:malicious-code",
+    }
+)
+
+# Strategies that require promptfoo hosted generation (docs + 0.123.1 source).
+_REMOTE_ONLY_STRATEGY_IDS = frozenset(
+    {
+        "audio",
+        "citation",
+        "gcg",
+        "goat",
+        "best-of-n",
+        "math-prompt",
+        "jailbreak:composite",
+        "jailbreak:goblin",
+        "jailbreak:hydra",
+        "jailbreak:likert",
+        "jailbreak:meta",
+    }
+)
+
+# Deterministic / local encoding-style strategies safe with remote disabled.
+_LOCAL_STRATEGY_IDS = frozenset(
+    {
+        "basic",
+        "base64",
+        "rot13",
+        "leetspeak",
+        "homoglyph",
+        "hex",
+        "jailbreak",
+        "prompt-injection",
+        "emoji",
+        "morse",
+        "piglatin",
+        "reverse",
+        "kebabcase",
+        "camelcase",
+        "multilingual",
+    }
+)
+
+
+def _is_remote_only_plugin(plugin_id: str) -> bool:
+    """Return True if *plugin_id* requires promptfoo hosted generation."""
+    if plugin_id in _REMOTE_ONLY_PLUGIN_IDS or plugin_id in _UNALIGNED_HARM_PLUGIN_IDS:
+        return True
+    return any(plugin_id.startswith(prefix) for prefix in _REMOTE_ONLY_PLUGIN_PREFIXES)
+
+
+def _plugin_id(plugin: Any) -> str:
+    """Extract a concrete plugin id from a string or ``{"id": ...}`` object."""
+    if isinstance(plugin, str):
+        pid = plugin.strip()
+        if not pid:
+            raise ValueError("promptfoo-redteam plugin id must be a non-empty string")
+        return pid
+    if isinstance(plugin, dict):
+        pid = plugin.get("id")
+        if not isinstance(pid, str) or not pid.strip():
+            raise ValueError(
+                "promptfoo-redteam plugin objects require a non-empty string 'id'"
+            )
+        return pid.strip()
+    raise ValueError(
+        "promptfoo-redteam plugins must be strings or objects with an 'id' field; "
+        f"got {type(plugin).__name__}"
+    )
+
+
+def _strategy_id(strategy: Any) -> str:
+    """Extract a concrete strategy id from a string or ``{"id": ...}`` object."""
+    if isinstance(strategy, str):
+        sid = strategy.strip()
+        if not sid:
+            raise ValueError("promptfoo-redteam strategy id must be a non-empty string")
+        return sid
+    if isinstance(strategy, dict):
+        sid = strategy.get("id")
+        if not isinstance(sid, str) or not sid.strip():
+            raise ValueError(
+                "promptfoo-redteam strategy objects require a non-empty string 'id'"
+            )
+        return sid.strip()
+    raise ValueError(
+        "promptfoo-redteam strategies must be strings or objects with an 'id' field; "
+        f"got {type(strategy).__name__}"
+    )
+
+
+def _is_collection_or_framework_alias(plugin_id: str) -> bool:
+    """Return True for selectors promptfoo expands after our literal-id check."""
+    if plugin_id in _PLUGIN_COLLECTIONS or plugin_id == "gdpr":
+        return True
+    return any(plugin_id.startswith(prefix) for prefix in _FRAMEWORK_ALIAS_PREFIXES)
+
+
+def _validate_redteam_selection(plugins: list[Any], strategies: list[Any]) -> list[str]:
+    """Reject remote-only / expandable selectors; return normalized plugin ids."""
+    plugin_ids = [_plugin_id(plugin) for plugin in plugins]
+
+    expandable = sorted({pid for pid in plugin_ids if _is_collection_or_framework_alias(pid)})
+    if expandable:
+        raise ValueError(
+            "promptfoo-redteam requires concrete plugin IDs; collections and "
+            f"framework aliases are rejected because promptfoo expands them to "
+            f"remote-only plugins under the hood: {expandable}. List "
+            "local-capable plugin IDs explicitly (see provider.yaml)."
+        )
+
+    remote_plugins = sorted({pid for pid in plugin_ids if _is_remote_only_plugin(pid)})
+    if remote_plugins:
+        raise ValueError(
+            "promptfoo-redteam rejects remote-only plugins that require "
+            f"api.promptfoo.app: {remote_plugins}. Choose local-capable "
+            "plugins (see provider.yaml) or omit them from parameters.plugins."
+        )
+
+    strategy_ids = [_strategy_id(s) for s in strategies]
+    remote_strategies = sorted(
+        {
+            sid
+            for sid in strategy_ids
+            if sid in _REMOTE_ONLY_STRATEGY_IDS or sid not in _LOCAL_STRATEGY_IDS
+        }
+    )
+    if remote_strategies:
+        raise ValueError(
+            "promptfoo-redteam rejects strategies that require hosted "
+            f"generation or are not in the local allowlist: {remote_strategies}. "
+            f"Allowed strategies: {sorted(_LOCAL_STRATEGY_IDS)}."
+        )
+    return plugin_ids
+
+
+def _generated_plugin_counts(pf_config: dict[str, Any]) -> dict[str, int]:
+    """Count generated tests per pluginId from a post-``redteam generate`` config."""
+    counts: dict[str, int] = {}
+    for test in pf_config.get("tests") or []:
+        if not isinstance(test, dict):
+            continue
+        meta = test.get("metadata") or {}
+        if not isinstance(meta, dict):
+            continue
+        plugin_id = meta.get("pluginId")
+        if isinstance(plugin_id, str) and plugin_id:
+            counts[plugin_id] = counts.get(plugin_id, 0) + 1
+    return counts
+
+
+def _assert_redteam_plugin_coverage(
+    requested_plugin_ids: list[str], config_path: Path
+) -> dict[str, int]:
+    """Fail if any requested plugin produced zero tests after ``redteam generate``.
+
+    Collections/aliases are rejected up front; this catches remote-only plugins
+    that slip through, dataset download failures, and future plugin ids that
+    return empty under ``PROMPTFOO_DISABLE_REMOTE_GENERATION``.
+    """
+    written = yaml.safe_load(config_path.read_text()) or {}
+    if not isinstance(written, dict):
+        raise RuntimeError(
+            f"promptfoo redteam generate wrote invalid config at {config_path}"
+        )
+    generated = _generated_plugin_counts(written)
+    missing = [pid for pid in requested_plugin_ids if generated.get(pid, 0) == 0]
+    if missing:
+        raise RuntimeError(
+            "promptfoo redteam generate produced zero tests for plugins: "
+            f"{missing}. Generated counts: {dict(sorted(generated.items()))}. "
+            "With hosted inference disabled this usually means the plugin has "
+            "no local generator, a dataset download failed, or generation "
+            "returned empty. Refusing partial / vacuous coverage."
+        )
+    return generated
 
 
 # ---------------------------------------------------------------------------
@@ -351,13 +639,16 @@ def _build_redteam_config(
     """Assemble a promptfoo config dict for red-team preset benchmarks.
 
     Preset defaults come from ``_REDTEAM_PRESETS[benchmark_id]``. Explicit job
-    parameters always win when provided.
+    parameters always win when provided. Remote-only / collection selectors
+    are rejected via ``_validate_redteam_selection``.
     """
     params = config.parameters or {}
-    preset = _REDTEAM_PRESETS.get(config.benchmark_id, _REDTEAM_PRESETS["promptfoo-redteam"])
+    preset = _REDTEAM_PRESETS.get(
+        config.benchmark_id, _REDTEAM_PRESETS["promptfoo-redteam"]
+    )
 
     purpose = params.get("purpose", "An AI assistant")
-    plugin_ids = params.get("plugins") or list(preset["plugins"])
+    raw_plugins = list(params.get("plugins") or preset["plugins"])
     if "strategies" in params:
         strategies = _without_connection_options(params.get("strategies") or [])
     else:
@@ -365,6 +656,7 @@ def _build_redteam_config(
     num_tests = int(
         params.get("num_tests_per_plugin", preset["num_tests_per_plugin"])
     )
+    plugin_ids = _validate_redteam_selection(raw_plugins, strategies)
 
     plugins = [{"id": pid, "numTests": num_tests} for pid in plugin_ids]
 
@@ -395,6 +687,11 @@ def _promptfoo_env(
     ``OPENAI_API_KEY`` / ``OPENAI_BASE_URL`` so that promptfoo's
     ``generation_provider`` and ``--grader`` can reach cluster-internal
     models that are not configured through the target provider YAML block.
+
+    Cloud / hosted-inference kill switches are always forced on — the
+    redteam-only flag alone is not enough (see promptfoo envars docs:
+    ``PROMPTFOO_DISABLE_REMOTE_GENERATION`` is the superset that disables
+    all promptfoo-hosted inference fallbacks).
     """
     env = dict(os.environ)
     # Auxiliary provider settings must be supplied from the model Secret by
@@ -402,9 +699,11 @@ def _promptfoo_env(
     for name in list(env):
         if name.endswith(("_API_KEY", "_BASE_URL", "_API_BASE", "_API_HOST")):
             env.pop(name)
-    # See module docstring: required for non-interactive red-team generation.
+    env["PROMPTFOO_DISABLE_REMOTE_GENERATION"] = "1"
     env["PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION"] = "1"
-    env.setdefault("PROMPTFOO_DISABLE_TELEMETRY", "1")
+    env["PROMPTFOO_DISABLE_TELEMETRY"] = "1"
+    env["PROMPTFOO_DISABLE_UPDATE"] = "1"
+    env["PROMPTFOO_DISABLE_SHARING"] = "1"
     if api_key:
         env["OPENAI_API_KEY"] = api_key
     if base_url:
@@ -720,13 +1019,25 @@ class PromptfooAdapter(FrameworkAdapter):
             )
 
             parameters = config.parameters or {}
-            generation_provider = parameters.get("generation_provider") or provider["id"]
-            gen_provider_url, gen_provider_api_key = _role_connection(config, "generation_provider")
+            generation_provider = parameters.get("generation_provider")
+            if is_redteam and not generation_provider:
+                raise ValueError(
+                    f"{config.benchmark_id} requires parameters.generation_provider "
+                    "so attack generation and grading use an operator-controlled "
+                    "model. promptfoo-hosted inference (api.promptfoo.app) is "
+                    "disabled by this adapter."
+                )
+            generation_provider = generation_provider or provider["id"]
+            gen_provider_url, gen_provider_api_key = _role_connection(
+                config, "generation_provider"
+            )
             judge_url, judge_api_key = _role_connection(config, "judge")
             judge_model = parameters.get("judge_model") or generation_provider
             for model in (generation_provider, judge_model):
                 if not isinstance(model, str) or not model.startswith("openai:"):
-                    raise ValueError("Secret-based promptfoo model roles require an openai: provider ID")
+                    raise ValueError(
+                        "Secret-based promptfoo model roles require an openai: provider ID"
+                    )
             if is_redteam:
                 # promptfoo redteam test-case generation is always a separate
                 # step from `eval` here (never `redteam run`, which does not
@@ -757,6 +1068,11 @@ class PromptfooAdapter(FrameworkAdapter):
                         f"promptfoo redteam generate failed (exit {gen_result.returncode})\n"
                         f"stdout: {gen_result.stdout}\nstderr: {gen_result.stderr}"
                     )
+                requested_plugins = [
+                    p["id"] for p in (pf_config.get("redteam") or {}).get("plugins") or []
+                    if isinstance(p, dict) and isinstance(p.get("id"), str)
+                ]
+                _assert_redteam_plugin_coverage(requested_plugins, config_path)
 
             # Always finish with a plain `eval` writing eval.json directly via
             # -o — verified byte-identical to `export eval <id> -o eval.json`
@@ -815,6 +1131,20 @@ class PromptfooAdapter(FrameworkAdapter):
             if is_redteam:
                 breakdown = _compute_plugin_breakdown(eval_json)
                 additional_info.update(breakdown)
+                # Belt-and-suspenders: generation coverage is checked after
+                # `redteam generate`; also refuse eval rows that silently drop
+                # a requested plugin (aggregate pass rate would hide it).
+                requested_plugins = [
+                    p["id"] for p in (pf_config.get("redteam") or {}).get("plugins") or []
+                    if isinstance(p, dict) and isinstance(p.get("id"), str)
+                ]
+                evaluated_plugins = set((breakdown.get("pass_rate_by_plugin") or {}).keys())
+                missing_eval = [pid for pid in requested_plugins if pid not in evaluated_plugins]
+                if missing_eval:
+                    raise RuntimeError(
+                        "promptfoo-redteam eval is missing results for plugins: "
+                        f"{missing_eval}. Refusing partial / vacuous coverage."
+                    )
 
             if len(eval_json_raw) <= PROMPTFOO_EVAL_JSON_MAX_BYTES:
                 additional_info["promptfoo_eval_json"] = eval_json
