@@ -29,6 +29,7 @@ from main import (
     _build_pyrit_conf,
     _build_pyrit_env,
     _build_scan_argv,
+    _callbacks_for_adapter,
     _compute_metrics,
     _dotenv_payload,
     _format_pyrit_scan_failure,
@@ -740,13 +741,20 @@ def test_persisting_artifacts_without_oci(pyrit_adapter, mock_callbacks, monkeyp
     assert json.loads(base64.b64decode(b64))["total_attacks"] == 1
 
 
-def test_evalhub_mode_local_still_reports_to_sidecar(monkeypatch):
-    """EVALHUB_MODE=local alone must not disable callback_url posting."""
+def test_evalhub_mode_local_still_reports_to_sidecar(monkeypatch, pyrit_adapter):
+    """EVALHUB_MODE=local alone must still wire callback_url into callbacks."""
     monkeypatch.setenv("EVALHUB_MODE", "local")
     monkeypatch.delenv("PYRIT_LOCAL_ONLY", raising=False)
     assert _local_only_run() is False
 
+    callbacks = _callbacks_for_adapter(pyrit_adapter)
+    assert callbacks.sidecar_url == pyrit_adapter.job_spec.callback_url.rstrip("/")
 
-def test_pyrit_local_only_skips_sidecar(monkeypatch):
+
+def test_pyrit_local_only_skips_sidecar(monkeypatch, pyrit_adapter):
+    """PYRIT_LOCAL_ONLY opts into offline callbacks even when callback_url is set."""
     monkeypatch.setenv("PYRIT_LOCAL_ONLY", "1")
     assert _local_only_run() is True
+
+    callbacks = _callbacks_for_adapter(pyrit_adapter)
+    assert callbacks.sidecar_url is None
