@@ -33,10 +33,12 @@ from main import (
     _build_evaluate_options,
     _build_redteam_config,
     _build_target_provider,
+    _callbacks_for_adapter,
     _compute_metrics,
     _compute_plugin_breakdown,
     _generated_plugin_counts,
     _is_remote_only_plugin,
+    _local_only_run,
     _plugin_id,
     _promptfoo_env,
     _resolve_api_key,
@@ -1231,3 +1233,22 @@ def test_promptfoo_redteam_ignores_inline_connections(monkeypatch, role_entries)
     for call, role in zip(calls, ("generation_provider", "judge"), strict=True):
         assert call["api_key"] == entries.get(f"{role}_api-key", "api-key:ref")
         assert call["base_url"].rstrip("/") == entries.get(f"{role}_url", config.model.url).rstrip("/")
+
+
+def test_evalhub_mode_local_still_reports_to_sidecar(monkeypatch, promptfoo_adapter):
+    """EVALHUB_MODE=local alone must still wire callback_url into callbacks."""
+    monkeypatch.setenv("EVALHUB_MODE", "local")
+    monkeypatch.delenv("PROMPTFOO_LOCAL_ONLY", raising=False)
+    assert _local_only_run() is False
+
+    callbacks = _callbacks_for_adapter(promptfoo_adapter)
+    assert callbacks.sidecar_url == promptfoo_adapter.job_spec.callback_url.rstrip("/")
+
+
+def test_promptfoo_local_only_skips_sidecar(monkeypatch, promptfoo_adapter):
+    """PROMPTFOO_LOCAL_ONLY opts into offline callbacks even when callback_url is set."""
+    monkeypatch.setenv("PROMPTFOO_LOCAL_ONLY", "1")
+    assert _local_only_run() is True
+
+    callbacks = _callbacks_for_adapter(promptfoo_adapter)
+    assert callbacks.sidecar_url is None
