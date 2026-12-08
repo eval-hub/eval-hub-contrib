@@ -50,6 +50,9 @@ from _hf_offline import (
 
 logger = logging.getLogger(__name__)
 
+# Placeholder for the api key in the command line that is logged.
+_REDACTED = "***"
+
 CUSTOM_TASK_ALIASES = {
     "piqa": "evalhub_piqa",
     "truthfulqa:mc": "evalhub_truthfulqa_mc",
@@ -497,21 +500,32 @@ class LightEvalAdapter(FrameworkAdapter):
         _patch_script = str(Path(__file__).parent / "lighteval_logprob_patch.py")
         _lighteval_cmd = ["python", _patch_script] if Path(_patch_script).exists() else ["lighteval"]
 
+        # The api key is the only part of the command line that carries credential
+        # material, so it is tracked apart from ``model_args``: the subprocess gets
+        # the real value, while the command line that is logged is rendered from a
+        # placeholder, and neither rendering is derived from the other. A job may
+        # also pass its own key in the benchmark parameters; that one is taken out of
+        # ``model_args`` below for the same reason.
+        api_key: str | None = None
+        masked_value = _REDACTED
+        explicit_api_key: str | None = None
+
         if provider == "transformers":
             # For HuggingFace transformers models
+            subcommand = ["accelerate"]
             model_args = f"pretrained={model_config.name}"
             device = benchmark_config.get("device")
             if device:
                 model_args += f",device={device}"
-            cmd = [*_lighteval_cmd, "accelerate", model_args, tasks_arg]
 
         elif provider == "vllm":
             # For vLLM models
+            subcommand = ["vllm"]
             model_args = f"pretrained={model_config.name}"
-            cmd = [*_lighteval_cmd, "vllm", model_args, tasks_arg]
 
         elif provider in ["openai", "anthropic", "endpoint", "litellm"]:
             # For API-based models (OpenAI, Anthropic, custom endpoints)
+            subcommand = ["endpoint", "litellm"]
             model_name = model_config.name
 
             # Add openai/ prefix if not present and using custom endpoint
@@ -531,19 +545,24 @@ class LightEvalAdapter(FrameworkAdapter):
                 creds = resolve_model_credentials()
                 if creds.api_key:
                     # Inject ref token so the sidecar resolves it to the real key.
-                    model_args += f",api_key={creds.api_key}"
+                    api_key = creds.api_key
+                    masked_value = _REDACTED
                 else:
                     # litellm rejects a falsy api_key client-side before making any
                     # HTTP call. "dummy" passes the check; the sidecar sees an empty
                     # Bearer (isBearerEmpty) and injects the SA token, or for truly
                     # open models forwards the request as-is.
-                    model_args += ",api_key=dummy"
+                    api_key = "dummy"
+                    masked_value = "dummy"
 
             # Add additional parameters from benchmark_config
             parameters = benchmark_config.get("parameters") or {}
             if not isinstance(parameters, dict):
                 raise ValueError("parameters must be an object")
             parameters = dict(parameters)
+            # A job-supplied api_key is credential material too: keep it out of
+            # ``model_args``, which is copied into the logged command.
+            explicit_api_key = parameters.pop("api_key", None)
             # generation_parameters is declared at the top level of the provider schema;
             # forward it if not already overridden by the nested "parameters" sub-key.
             if "generation_parameters" in benchmark_config and "generation_parameters" not in parameters:
@@ -558,29 +577,48 @@ class LightEvalAdapter(FrameworkAdapter):
                     value = self._format_generation_parameters(value)
                 model_args += f",{key}={value}"
 
-            cmd = [*_lighteval_cmd, "endpoint", "litellm", model_args, tasks_arg]
-
         else:
             raise ValueError(f"Unsupported model provider: {provider}")
 
+        # A job-supplied api_key wins over the one resolved from the model secret, and
+        # only the winner is rendered: LightEval keeps the last duplicate argument, so
+        # rendering both would leave the effective key dependent on argument order.
+        if explicit_api_key is not None:
+            api_key = explicit_api_key
+            masked_value = _REDACTED
+
+        # Render the command the subprocess runs and the command that is logged from
+        # the same pieces, so an argument added later cannot reach one and miss the
+        # other; only the api_key value differs between them.
+        cli_model_args = model_args
+        logged_model_args = model_args
+        if api_key is not None:
+            cli_model_args = f"{model_args},api_key={api_key}"
+            logged_model_args = f"{model_args},api_key={masked_value}"
+
+        cmd = [*_lighteval_cmd, *subcommand, cli_model_args, tasks_arg]
+        log_cmd = [*_lighteval_cmd, *subcommand, logged_model_args, tasks_arg]
+
         # Add common arguments
-        cmd.extend([
+        trailing_args = [
             "--output-dir", str(output_dir),
             "--no-push-to-hub",
             "--save-details",
-        ])
+        ]
 
         if any(task in self.CUSTOM_TASK_ALIASES.values() for task in tasks):
             custom_tasks_path = Path(__file__).with_name("custom_tasks.py")
-            cmd.extend(["--custom-tasks", str(custom_tasks_path)])
+            trailing_args.extend(["--custom-tasks", str(custom_tasks_path)])
 
         # Add max-samples limit if specified
         if limit is not None:
-            cmd.extend(["--max-samples", str(limit)])
+            trailing_args.extend(["--max-samples", str(limit)])
             logger.info(f"Limiting evaluation to {limit} samples per task")
 
-        safe_cmd = [re.sub(r"(,api_key=)[^,]*", r"\1***", arg) for arg in cmd]
-        logger.info(f"Executing LightEval CLI: {' '.join(safe_cmd)}")
+        cmd.extend(trailing_args)
+        log_cmd.extend(trailing_args)
+        # ``log_cmd`` is the credential-free rendering; ``cmd`` must not be logged.
+        logger.info(f"Executing LightEval CLI: {' '.join(log_cmd)}")
 
         env = dict(subprocess_env) if subprocess_env is not None else None
         effective_env = env if env is not None else os.environ
