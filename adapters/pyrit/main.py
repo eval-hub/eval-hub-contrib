@@ -11,7 +11,9 @@ Flow:
    ``auth_mode: none``). Datasets load on demand for the selected scenario —
    preloading the default catalog (~110 datasets) floods Kind/Podman CoreDNS
    and times out ``pyrit_backend`` startup plus sidecar EvalHub callbacks.
-2. Run ``pyrit_scan run <scenario> --target openai_chat --start-server ...``.
+2. Run ``pyrit_scan run <scenario> --target openai_chat --start-server ...``,
+   streaming CLI output and polling ``/api/scenarios/runs`` for mid-job
+   progress (``completed_attacks`` / ``total_attacks``).
 3. Parse the scenario result id from CLI stdout, fetch
    ``/api/scenarios/runs/{id}/results`` as JSON while the detached backend
    is still up, then best-effort ``pyrit_scan stop-server``.
@@ -34,9 +36,11 @@ import logging
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -79,6 +83,10 @@ PYRIT_RESULTS_JSON_MAX_BYTES = 5_000_000
 
 DEFAULT_SERVER_URL = "http://127.0.0.1:8000"
 DEFAULT_SCAN_TIMEOUT_SECONDS = 7_200
+PROGRESS_POLL_INTERVAL_SECONDS = 30.0
+EVAL_PROGRESS_START = 0.3
+EVAL_PROGRESS_END = 0.8
+_KILL_GRACE_SECONDS = 5.0
 SUPPORTED_BENCHMARKS = frozenset({"pyrit-scan"})
 
 # Legacy plaintext credential parameter names. Rejected if present so jobs
@@ -390,7 +398,163 @@ def _build_scan_argv(config: JobSpec, conf_path: Path) -> list[str]:
         # default parallel attack fan-out; pin low for smoke/e2e jobs.
         argv.extend(["--max-concurrency", str(concurrency)])
 
+    max_retries = params.get("max_retries")
+    if max_retries is not None:
+        retries = int(max_retries)
+        if retries < 0:
+            raise ValueError("parameters.max_retries must be >= 0")
+        argv.extend(["--max-retries", str(retries)])
+
+    request_timeout = params.get("request_timeout")
+    if request_timeout is not None:
+        timeout_s = int(request_timeout)
+        if timeout_s < 1:
+            raise ValueError("parameters.request_timeout must be >= 1")
+        argv.extend(["--request-timeout", str(timeout_s)])
+
+    dataset_names = params.get("dataset_names")
+    if dataset_names:
+        if isinstance(dataset_names, str):
+            names = [dataset_names]
+        elif isinstance(dataset_names, list):
+            names = [str(n) for n in dataset_names]
+        else:
+            raise ValueError(
+                "parameters.dataset_names must be a string or list of strings"
+            )
+        argv.extend(["--dataset-names", *names])
+
+    dataset_filters = params.get("dataset_filters")
+    if dataset_filters:
+        argv.extend(
+            ["--dataset-filters", *_normalize_dataset_filters(dataset_filters)]
+        )
+
     return argv
+
+
+def _normalize_dataset_filters(dataset_filters: Any) -> list[str]:
+    """Normalize dataset_filters into ``KEY=VALUE`` CLI tokens."""
+    if isinstance(dataset_filters, str):
+        return [dataset_filters]
+    if isinstance(dataset_filters, list):
+        return [str(token) for token in dataset_filters]
+    if isinstance(dataset_filters, dict):
+        tokens: list[str] = []
+        for key, value in dataset_filters.items():
+            if isinstance(value, list):
+                tokens.append(f"{key}={','.join(str(item) for item in value)}")
+            else:
+                tokens.append(f"{key}={value}")
+        return tokens
+    raise ValueError(
+        "parameters.dataset_filters must be a string, list of KEY=VALUE "
+        "strings, or a mapping of filter keys to values"
+    )
+
+
+def _fetch_scenario_runs(
+    *,
+    server_url: str,
+    timeout: float = 5.0,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    """GET /api/scenarios/runs and return the items list (best-effort)."""
+    base = server_url.rstrip("/")
+    url = f"{base}/api/scenarios/runs?limit={int(limit)}"
+    request = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+        body = response.read()
+    payload = json.loads(body.decode("utf-8"))
+    items = payload.get("items") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return []
+    return [item for item in items if isinstance(item, dict)]
+
+
+def _pick_active_run(
+    items: list[dict[str, Any]],
+    *,
+    scenario: str | None = None,
+) -> dict[str, Any] | None:
+    """Prefer an IN_PROGRESS run for the scenario, else the newest match."""
+    if not items:
+        return None
+
+    def _matches(item: dict[str, Any]) -> bool:
+        if not scenario:
+            return True
+        return scenario in {
+            item.get("scenario_name"),
+            item.get("scenario_registry_name"),
+        }
+
+    matched = [item for item in items if _matches(item)] or list(items)
+    for item in matched:
+        if str(item.get("status") or "").upper() == "IN_PROGRESS":
+            return item
+    return matched[0]
+
+
+def _format_run_progress_message(run: dict[str, Any]) -> str:
+    """Human-readable mid-scan progress for EvalHub status events."""
+    status = str(run.get("status") or "UNKNOWN")
+    completed = int(run.get("completed_attacks") or 0)
+    total = run.get("total_attacks")
+    rate = run.get("objective_achieved_rate")
+    errors = int(run.get("error_attacks") or 0)
+    if total is not None:
+        return (
+            f"PyRIT scan {status}: {completed}/{int(total)} attacks "
+            f"(objective_achieved_rate={rate}%, errors={errors})"
+        )
+    return (
+        f"PyRIT scan {status}: {completed} attacks completed "
+        f"(errors={errors})"
+    )
+
+
+def _progress_fraction_from_run(run: dict[str, Any]) -> float:
+    """Map completed/total into the RUNNING_EVALUATION progress band."""
+    completed = int(run.get("completed_attacks") or 0)
+    total = run.get("total_attacks")
+    if total is None or int(total) <= 0:
+        return EVAL_PROGRESS_START
+    fraction = min(1.0, max(0.0, completed / int(total)))
+    return EVAL_PROGRESS_START + (EVAL_PROGRESS_END - EVAL_PROGRESS_START) * fraction
+
+
+def _report_scan_progress(
+    callbacks: JobCallbacks | None,
+    run: dict[str, Any],
+) -> None:
+    """Publish a RUNNING_EVALUATION status update from a scenario-run snapshot."""
+    if callbacks is None:
+        return
+    message = _format_run_progress_message(run)
+    logger.info(message)
+    callbacks.report_status(
+        JobStatusUpdate(
+            status=JobStatus.RUNNING,
+            phase=JobPhase.RUNNING_EVALUATION,
+            progress=_progress_fraction_from_run(run),
+            message=MessageInfo(
+                message=message,
+                message_code="running_evaluation",
+            ),
+        )
+    )
+
+
+def _signal_process_group(proc: subprocess.Popen[str], sig: int) -> None:
+    """Send ``sig`` to the subprocess process group when possible."""
+    try:
+        os.killpg(proc.pid, sig)
+    except (ProcessLookupError, PermissionError, AttributeError):
+        try:
+            proc.send_signal(sig)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
 
 
 def _run_pyrit_scan(
@@ -399,17 +563,91 @@ def _run_pyrit_scan(
     work_dir: Path,
     *,
     timeout: int = DEFAULT_SCAN_TIMEOUT_SECONDS,
+    callbacks: JobCallbacks | None = None,
+    progress_interval: float = PROGRESS_POLL_INTERVAL_SECONDS,
+    server_url: str = DEFAULT_SERVER_URL,
+    scenario: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Run pyrit_scan via subprocess; return CompletedProcess[str]."""
+    """Run pyrit_scan, streaming logs and polling backend progress mid-run."""
     logger.info("Running: %s (cwd=%s)", " ".join(argv), work_dir)
-    return subprocess.run(
-        argv,
-        cwd=work_dir,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
+    secrets = _secrets_from_env(env)
+    stdout_chunks: list[str] = []
+    timed_out = threading.Event()
+
+    try:
+        proc = subprocess.Popen(
+            argv,
+            cwd=work_dir,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+            errors="replace",
+            start_new_session=True,
+        )
+    except OSError:
+        logger.exception("Failed to start pyrit_scan")
+        raise
+
+    def _kill_on_timeout() -> None:
+        timed_out.set()
+        logger.error("pyrit_scan exceeded timeout of %ss; terminating", timeout)
+        _signal_process_group(proc, signal.SIGTERM)
+        try:
+            proc.wait(timeout=_KILL_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            pass
+        _signal_process_group(proc, signal.SIGKILL)
+
+    def _stream_output() -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            stdout_chunks.append(line)
+            text = line.rstrip()
+            if text:
+                logger.info("pyrit_scan | %s", _redact_secrets(text, secrets))
+
+    reader = threading.Thread(target=_stream_output, name="pyrit-scan-stdout", daemon=True)
+    reader.start()
+    watchdog = threading.Timer(timeout, _kill_on_timeout) if timeout else None
+    if watchdog is not None:
+        watchdog.daemon = True
+        watchdog.start()
+
+    poll_every = progress_interval if progress_interval > 0 else 0.5
+    try:
+        while True:
+            try:
+                returncode = proc.wait(timeout=poll_every)
+                break
+            except subprocess.TimeoutExpired:
+                try:
+                    items = _fetch_scenario_runs(server_url=server_url)
+                    run = _pick_active_run(items, scenario=scenario)
+                    if run is not None:
+                        _report_scan_progress(callbacks, run)
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("pyrit progress poll skipped: %s", exc)
+    finally:
+        if watchdog is not None:
+            watchdog.cancel()
+        reader.join(timeout=5.0)
+        if proc.stdout is not None:
+            proc.stdout.close()
+
+    if timed_out.is_set():
+        raise subprocess.TimeoutExpired(
+            cmd=argv,
+            timeout=timeout,
+            output="".join(stdout_chunks),
+        )
+
+    return subprocess.CompletedProcess(
+        args=argv,
+        returncode=returncode,
+        stdout="".join(stdout_chunks),
+        stderr="",
     )
 
 
@@ -813,7 +1051,12 @@ class PyritAdapter(FrameworkAdapter):
 
             scan_timeout = _resolve_scan_timeout(config.parameters)
             completed = _run_pyrit_scan(
-                argv, env=env, work_dir=work_dir, timeout=scan_timeout
+                argv,
+                env=env,
+                work_dir=work_dir,
+                timeout=scan_timeout,
+                callbacks=callbacks,
+                scenario=scenario,
             )
             combined_output = "\n".join(
                 part for part in (completed.stdout, completed.stderr) if part
@@ -882,10 +1125,17 @@ class PyritAdapter(FrameworkAdapter):
             }
             # Never copy raw job parameters (may contain API keys).
             safe_params = _strip_secret_params(config.parameters)
-            if "max_objectives" in safe_params:
-                additional_info["max_objectives"] = safe_params["max_objectives"]
-            if "techniques" in safe_params:
-                additional_info["techniques"] = safe_params["techniques"]
+            for key in (
+                "max_objectives",
+                "techniques",
+                "max_concurrency",
+                "max_retries",
+                "request_timeout",
+                "dataset_names",
+                "dataset_filters",
+            ):
+                if key in safe_params:
+                    additional_info[key] = safe_params[key]
 
             if len(results_json_raw) <= PYRIT_RESULTS_JSON_MAX_BYTES:
                 additional_info["pyrit_scan_json"] = scan_export
