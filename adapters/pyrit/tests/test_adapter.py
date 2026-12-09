@@ -321,12 +321,39 @@ def test_build_scan_argv_and_scenario_validation(tmp_path):
         _build_scan_argv(config, conf_path)
 
 
-def test_normalize_dataset_filters_from_mapping():
-    """Dict filters become KEY=VALUE tokens for the CLI."""
-    assert _normalize_dataset_filters({"harm_categories": ["cyber", "violence"]}) == [
-        "harm_categories=cyber,violence"
+def test_normalize_dataset_filters_requires_key_value_list():
+    """provider.yaml type:array — only KEY=VALUE string lists are accepted."""
+    assert _normalize_dataset_filters(["harm_categories=cyber"]) == [
+        "harm_categories=cyber"
     ]
-    assert _normalize_dataset_filters({"data_types": "text"}) == ["data_types=text"]
+    with pytest.raises(ValueError, match="list of KEY=VALUE"):
+        _normalize_dataset_filters({"harm_categories": ["cyber"]})
+    with pytest.raises(ValueError, match="list of KEY=VALUE"):
+        _normalize_dataset_filters("harm_categories=cyber")
+    with pytest.raises(ValueError, match="KEY=VALUE strings"):
+        _normalize_dataset_filters(["cyber"])
+
+
+def test_build_scan_argv_rejects_non_int_retries_and_timeout(tmp_path):
+    """max_retries/request_timeout must be real ints (no float/str coercion)."""
+    config = MagicMock()
+    config.benchmark_id = "pyrit-scan"
+    conf_path = tmp_path / ".pyrit_conf"
+
+    config.parameters = {"scenario": "foundry.red_team_agent", "max_retries": 2.5}
+    with pytest.raises(ValueError, match="max_retries must be an integer"):
+        _build_scan_argv(config, conf_path)
+
+    config.parameters = {"scenario": "foundry.red_team_agent", "max_retries": "2"}
+    with pytest.raises(ValueError, match="max_retries must be an integer"):
+        _build_scan_argv(config, conf_path)
+
+    config.parameters = {
+        "scenario": "foundry.red_team_agent",
+        "request_timeout": 90.1,
+    }
+    with pytest.raises(ValueError, match="request_timeout must be an integer"):
+        _build_scan_argv(config, conf_path)
 
 
 def test_pick_active_run_prefers_in_progress_for_scenario():
@@ -368,10 +395,24 @@ def test_pick_active_run_does_not_fall_back_to_other_scenario():
         }
     ]
     assert _pick_active_run(items, scenario="foundry.red_team_agent") is None
-    # Without a scenario filter, the newest/in-progress item is fine.
+    # Without a scenario filter, an IN_PROGRESS item is fine.
     picked = _pick_active_run(items, scenario=None)
     assert picked is not None
     assert picked["scenario_name"] == "other"
+
+
+def test_pick_active_run_ignores_stale_completed():
+    """Never publish a previous COMPLETED run as live progress."""
+    items = [
+        {
+            "scenario_name": "foundry.red_team_agent",
+            "status": "COMPLETED",
+            "completed_attacks": 4,
+            "total_attacks": 4,
+        }
+    ]
+    assert _pick_active_run(items, scenario="foundry.red_team_agent") is None
+    assert _pick_active_run(items, scenario=None) is None
 
 
 def test_progress_message_and_fraction():
@@ -385,12 +426,27 @@ def test_progress_message_and_fraction():
     }
     message = _format_run_progress_message(run)
     assert "2/10" in message
+    assert "objective_achieved_rate=25%" in message
     assert "errors=1" in message
     progress = _progress_fraction_from_run(run)
     assert progress == pytest.approx(
         EVAL_PROGRESS_START + 0.2 * (EVAL_PROGRESS_END - EVAL_PROGRESS_START)
     )
     assert _progress_fraction_from_run({"completed_attacks": 0}) == EVAL_PROGRESS_START
+
+    sparse = _format_run_progress_message(
+        {
+            "status": "IN_PROGRESS",
+            "completed_attacks": 1,
+            "total_attacks": "n/a",
+            "objective_achieved_rate": None,
+            "error_attacks": 0,
+        }
+    )
+    assert "None%" not in sparse
+    assert "objective_achieved_rate=" not in sparse
+    assert "1 attacks completed" in sparse
+    assert "(errors=0)" in sparse
 
 
 def test_run_pyrit_scan_streams_and_reports_progress(tmp_path, monkeypatch):

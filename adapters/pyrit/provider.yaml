@@ -163,9 +163,10 @@ parameters:
     type: array
     default: null
     description: >
-      Optional dataset seed filters as KEY=VALUE tokens (`pyrit_scan
-      --dataset-filters`, e.g. harm_categories=cyber). Accepted keys are
-      those supported by PyRIT (harm_categories, data_types).
+      Optional list of dataset seed filter strings in KEY=VALUE form
+      (`pyrit_scan --dataset-filters`, e.g. ["harm_categories=cyber"]).
+      Accepted keys are those supported by PyRIT (harm_categories,
+      data_types). Must be an array of strings, not a mapping.
 
   - name: scan_timeout
     type: integer

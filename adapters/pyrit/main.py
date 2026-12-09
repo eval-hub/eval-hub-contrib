@@ -391,25 +391,23 @@ def _build_scan_argv(config: JobSpec, conf_path: Path) -> list[str]:
 
     max_concurrency = params.get("max_concurrency")
     if max_concurrency is not None:
-        concurrency = int(max_concurrency)
-        if concurrency < 1:
-            raise ValueError("parameters.max_concurrency must be >= 1")
+        concurrency = _require_int_param(
+            max_concurrency, "max_concurrency", minimum=1
+        )
         # Kind/Podman CoreDNS and ClusterIP conntrack melt under pyrit's
         # default parallel attack fan-out; pin low for smoke/e2e jobs.
         argv.extend(["--max-concurrency", str(concurrency)])
 
     max_retries = params.get("max_retries")
     if max_retries is not None:
-        retries = int(max_retries)
-        if retries < 0:
-            raise ValueError("parameters.max_retries must be >= 0")
+        retries = _require_int_param(max_retries, "max_retries", minimum=0)
         argv.extend(["--max-retries", str(retries)])
 
     request_timeout = params.get("request_timeout")
     if request_timeout is not None:
-        timeout_s = int(request_timeout)
-        if timeout_s < 1:
-            raise ValueError("parameters.request_timeout must be >= 1")
+        timeout_s = _require_int_param(
+            request_timeout, "request_timeout", minimum=1
+        )
         argv.extend(["--request-timeout", str(timeout_s)])
 
     dataset_names = params.get("dataset_names")
@@ -433,24 +431,33 @@ def _build_scan_argv(config: JobSpec, conf_path: Path) -> list[str]:
     return argv
 
 
+def _require_int_param(value: Any, name: str, *, minimum: int) -> int:
+    """Require a real int job parameter (reject bool/float/str coercion)."""
+    if type(value) is not int:
+        raise ValueError(f"parameters.{name} must be an integer")
+    if value < minimum:
+        raise ValueError(f"parameters.{name} must be >= {minimum}")
+    return value
+
+
 def _normalize_dataset_filters(dataset_filters: Any) -> list[str]:
-    """Normalize dataset_filters into ``KEY=VALUE`` CLI tokens."""
-    if isinstance(dataset_filters, str):
-        return [dataset_filters]
-    if isinstance(dataset_filters, list):
-        return [str(token) for token in dataset_filters]
-    if isinstance(dataset_filters, dict):
-        tokens: list[str] = []
-        for key, value in dataset_filters.items():
-            if isinstance(value, list):
-                tokens.append(f"{key}={','.join(str(item) for item in value)}")
-            else:
-                tokens.append(f"{key}={value}")
-        return tokens
-    raise ValueError(
-        "parameters.dataset_filters must be a string, list of KEY=VALUE "
-        "strings, or a mapping of filter keys to values"
-    )
+    """Normalize dataset_filters into ``KEY=VALUE`` CLI tokens.
+
+    Matches provider.yaml ``type: array`` — only a list of KEY=VALUE strings.
+    """
+    if not isinstance(dataset_filters, list):
+        raise ValueError(
+            "parameters.dataset_filters must be a list of KEY=VALUE strings"
+        )
+    tokens: list[str] = []
+    for token in dataset_filters:
+        if not isinstance(token, str) or "=" not in token or not token.strip():
+            raise ValueError(
+                "parameters.dataset_filters entries must be non-empty "
+                "KEY=VALUE strings"
+            )
+        tokens.append(token)
+    return tokens
 
 
 def _fetch_scenario_runs(
@@ -477,10 +484,11 @@ def _pick_active_run(
     *,
     scenario: str | None = None,
 ) -> dict[str, Any] | None:
-    """Prefer an IN_PROGRESS run for the scenario, else the newest match.
+    """Return an IN_PROGRESS run for the scenario, else None.
 
-    When ``scenario`` is set, never fall back to a different scenario's run —
-    that would publish another job's completed/total as this job's progress.
+    Never falls back to COMPLETED/FAILED runs — that would publish a previous
+    job's completed/total as this job's live progress. When ``scenario`` is
+    set, never fall back to a different scenario either.
     """
     if not items:
         return None
@@ -495,42 +503,61 @@ def _pick_active_run(
                 item.get("scenario_registry_name"),
             }
         ]
-        if not matched:
-            return None
     else:
         matched = list(items)
 
     for item in matched:
         if str(item.get("status") or "").upper() == "IN_PROGRESS":
             return item
-    return matched[0]
+    return None
+
+
+def _coerce_nonneg_int(value: Any, *, default: int = 0) -> int:
+    """Best-effort non-negative int for progress fields; invalid → default."""
+    if type(value) is int:
+        return max(0, value)
+    if type(value) is float and value.is_integer():
+        return max(0, int(value))
+    return default
+
+
+def _coerce_optional_nonneg_int(value: Any) -> int | None:
+    """Parse optional non-negative int; invalid/missing → None."""
+    if value is None:
+        return None
+    if type(value) is int:
+        return max(0, value)
+    if type(value) is float and value.is_integer():
+        return max(0, int(value))
+    return None
 
 
 def _format_run_progress_message(run: dict[str, Any]) -> str:
     """Human-readable mid-scan progress for EvalHub status events."""
     status = str(run.get("status") or "UNKNOWN")
-    completed = int(run.get("completed_attacks") or 0)
-    total = run.get("total_attacks")
+    completed = _coerce_nonneg_int(run.get("completed_attacks"))
+    total = _coerce_optional_nonneg_int(run.get("total_attacks"))
     rate = run.get("objective_achieved_rate")
-    errors = int(run.get("error_attacks") or 0)
+    errors = _coerce_nonneg_int(run.get("error_attacks"))
     if total is not None:
+        progress = f"{completed}/{total} attacks"
+    else:
+        progress = f"{completed} attacks completed"
+    if type(rate) in (int, float) and type(rate) is not bool:
         return (
-            f"PyRIT scan {status}: {completed}/{int(total)} attacks "
-            f"(objective_achieved_rate={rate}%, errors={errors})"
+            f"PyRIT scan {status}: {progress} "
+            f"(objective_achieved_rate={int(rate)}%, errors={errors})"
         )
-    return (
-        f"PyRIT scan {status}: {completed} attacks completed "
-        f"(errors={errors})"
-    )
+    return f"PyRIT scan {status}: {progress} (errors={errors})"
 
 
 def _progress_fraction_from_run(run: dict[str, Any]) -> float:
     """Map completed/total into the RUNNING_EVALUATION progress band."""
-    completed = int(run.get("completed_attacks") or 0)
-    total = run.get("total_attacks")
-    if total is None or int(total) <= 0:
+    completed = _coerce_nonneg_int(run.get("completed_attacks"))
+    total = _coerce_optional_nonneg_int(run.get("total_attacks"))
+    if total is None or total <= 0:
         return EVAL_PROGRESS_START
-    fraction = min(1.0, max(0.0, completed / int(total)))
+    fraction = min(1.0, max(0.0, completed / total))
     return EVAL_PROGRESS_START + (EVAL_PROGRESS_END - EVAL_PROGRESS_START) * fraction
 
 
@@ -604,9 +631,9 @@ def _run_pyrit_scan(
         raise
 
     def _kill_on_timeout() -> None:
-        # Only signal + poll here — the main loop owns proc.wait to avoid a
-        # racy double-wait. Signal before flipping timed_out so SIGTERM is not
-        # raced out by the main loop's SIGKILL path.
+        # Only signal + poll here — the main loop owns proc.wait / reaping to
+        # avoid a racy double-wait. Signal before flipping timed_out so
+        # SIGTERM is not raced out by the main loop's SIGKILL path.
         logger.error("pyrit_scan exceeded timeout of %ss; terminating", timeout)
         _signal_process_group(proc, signal.SIGTERM)
         timed_out.set()
@@ -616,6 +643,31 @@ def _run_pyrit_scan(
                 return
             time.sleep(0.1)
         _signal_process_group(proc, signal.SIGKILL)
+
+    def _reap_after_timeout() -> int:
+        """Reap the timed-out process group; never fake an unreaped exit."""
+        returncode = proc.poll()
+        if returncode is not None:
+            return returncode
+        try:
+            return proc.wait(timeout=_KILL_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            pass
+        _signal_process_group(proc, signal.SIGKILL)
+        try:
+            return proc.wait(timeout=_KILL_GRACE_SECONDS)
+        except subprocess.TimeoutExpired as exc:
+            logger.error(
+                "pyrit_scan process group still alive after SIGKILL "
+                "(pid=%s); abandoning wait",
+                proc.pid,
+            )
+            raise subprocess.TimeoutExpired(
+                cmd=argv,
+                timeout=timeout,
+                output="".join(stdout_chunks),
+                stderr="".join(stderr_chunks),
+            ) from exc
 
     def _stream_pipe(
         pipe: Any,
@@ -661,16 +713,8 @@ def _run_pyrit_scan(
         while True:
             if timed_out.is_set():
                 # Watchdog already signaled; reap here so we never share wait()
-                # with the timer thread.
-                returncode = proc.poll()
-                if returncode is None:
-                    try:
-                        returncode = proc.wait(timeout=_KILL_GRACE_SECONDS)
-                    except subprocess.TimeoutExpired:
-                        _signal_process_group(proc, signal.SIGKILL)
-                        returncode = proc.poll()
-                        if returncode is None:
-                            returncode = -signal.SIGKILL
+                # with the timer thread, and never invent an exit code.
+                returncode = _reap_after_timeout()
                 break
             try:
                 returncode = proc.wait(timeout=poll_every)
