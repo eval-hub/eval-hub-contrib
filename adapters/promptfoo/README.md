@@ -132,7 +132,7 @@ deployment (deployed via the `mlflow.opendatahub.io/v1` `MLflow` custom resource
 MLflow](https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/latest/html/working_with_mlflow/index)),
 not just code-reviewed. Three things had to be right, none of which are adapter code
 changes — this is deployment/RBAC guidance for anyone running this adapter in
-`EVALHUB_MODE=local` (a bare k8s Job, not behind a full EvalHub CR/server):
+`PROMPTFOO_LOCAL_ONLY=1` (a bare k8s Job, not behind a full EvalHub CR/server):
 
 1. **`MLFLOW_TRACKING_URI` needs the tracking-server path prefix reported by the
    MLflow CR itself.** Read it from `status.address.url` rather than assuming a bare
@@ -145,7 +145,7 @@ changes — this is deployment/RBAC guidance for anyone running this adapter in
    needed once the URL was correct. RHOAI's MLflow uses namespace-based multi-tenancy;
    see the linked MLflow-on-RHOAI docs for the full model. (This is a different code
    path from MLflow result-commit as mediated by a full EvalHub CR/server — this
-   adapter's `EVALHUB_MODE=local` path calls MLflow directly via the SDK's own
+   adapter's `PROMPTFOO_LOCAL_ONLY` path calls MLflow directly via the SDK's own
    `MlflowClient` and never goes through an EvalHub server at all.)
 3. **The calling identity needs RBAC on `mlflow.kubeflow.org/{experiments,runs}`** (a
    pseudo-resource RHOAI's MLflow auth layer checks via SubjectAccessReview). A
@@ -242,7 +242,7 @@ To exercise the real CLI locally (requires Node.js and a reachable model endpoin
 
 ```sh
 npm install -g promptfoo@0.123.1
-EVALHUB_MODE=local EVALHUB_JOB_SPEC_PATH=meta/job.json .venv/bin/python main.py
+PROMPTFOO_LOCAL_ONLY=1 EVALHUB_JOB_SPEC_PATH=meta/job.json .venv/bin/python main.py
 ```
 
 ## Model-role authentication
