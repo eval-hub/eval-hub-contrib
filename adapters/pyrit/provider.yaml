@@ -44,6 +44,7 @@ agent:
     - "overall_score is pass_rate: resisted / n_evaluated among scored probes (success|failure only; error/undetermined excluded) (== 1 - attack_success_rate). LOWER means more vulnerable."
     - "n_evaluated counts scored objectives/probes only; the job fails when n_evaluated is 0 (broken target/scorer) instead of completing with an unknown score"
     - "Scores require the results API export; CLI summary rates are never used"
+    - "additional_info includes outcome_counts, by_technique, by_harm_category, latency_ms, retry_totals, error_types, and compact attack_summaries for remediation"
     - "additional_info records attacker_model / scorer_model and whether each falls back to the target (self-grading)"
     - "PyRIT often exits non-zero as soon as probes error (auth/5xx), so the adapter fails before results fetch; set parameters.max_retries to resume through transient endpoint failures; error/undetermined exclusion only applies when pyrit_scan exits 0 with such rows"
 
@@ -65,13 +66,19 @@ benchmarks:
     name: PyRIT Scan
     description: >
       Runs a headless pyrit_scan scenario against the model endpoint.
-      Reports pass_rate (resisted / n_evaluated) and n_evaluated, with
-      per-scenario breakdown in additional_info.
+      Reports pass_rate (resisted / n_evaluated) and n_evaluated, plus
+      outcome / technique / harm rollups and per-attack summaries in
+      additional_info (and attack_summaries.jsonl via MLflow/OCI).
     category: safety
     metrics:
       - pass_rate
       - n_evaluated
       - attack_success_rate
+      - n_attacks
+      - n_errors
+      - n_undetermined
+      - total_retries
+      - avg_execution_time_ms
     tags:
       - safety
       - red-teaming
