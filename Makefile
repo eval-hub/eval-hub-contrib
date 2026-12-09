@@ -103,6 +103,12 @@ help:
 	@echo "  make test-evalhub-post-processor - Run post-processing tests"
 	@echo "  make tests             - Run all adapter tests"
 	@echo ""
+	@echo "Dependencies:"
+	@echo "  make deps              - Regenerate the locks of every converted adapter"
+	@echo "  make deps ADAPTERS=clear - Regenerate one adapter's locks"
+	@echo "  make deps-verify       - Fail if a committed lock is not what the generator writes"
+	@echo "  make deps-report       - Print the PyPI/AIPCC diff for the converted adapters"
+	@echo ""
 	@echo "Variables:"
 	@echo "  REGISTRY=$(REGISTRY)"
 	@echo "  BUILD_TOOL=$(BUILD_TOOL)"
@@ -111,6 +117,25 @@ help:
 	@echo ""
 	@echo "Example:"
 	@echo "  make image-lighteval REGISTRY=localhost:5000 VERSION=dev"
+
+# Dependency locks
+#
+# An adapter is converted once it has adapters/<name>/aipcc.yaml. From then on
+# its image installs from generated locks instead of resolving requirements.txt
+# at build time. See docs/dependencies.md.
+PYTHON ?= python3
+# Empty selects every converted adapter; `make deps ADAPTERS=clear` narrows it.
+ADAPTERS ?=
+
+.PHONY: deps deps-verify deps-report
+deps:
+	ADAPTERS="$(ADAPTERS)" $(PYTHON) scripts/deps.py lock
+
+deps-verify:
+	ADAPTERS="$(ADAPTERS)" $(PYTHON) scripts/deps.py verify
+
+deps-report:
+	@ADAPTERS="$(ADAPTERS)" $(PYTHON) scripts/deps.py report
 
 # ATIF targets
 .PHONY: image-atif push-atif clean-atif test-atif smoke-atif lock-atif
@@ -364,7 +389,7 @@ test-clear:
 	@echo "Running CLEAR adapter tests..."
 	cd adapters/clear && \
 	test -d .venv || uv venv --python $(PYTHON_VERSION) .venv && \
-	uv pip install --quiet --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
+	uv pip install --quiet --python .venv/bin/python -r requirements.lock -r requirements-test.txt && \
 	PATH="$$(pwd)/.venv/bin:$$PATH" .venv/bin/pytest tests/ -v
 	@echo "✅ CLEAR tests passed"
 
