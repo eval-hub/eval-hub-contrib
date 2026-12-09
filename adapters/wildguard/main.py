@@ -398,9 +398,11 @@ class WildGuardAdapter(FrameworkAdapter):
 
 
 def _local_only_run() -> bool:
-    mode = os.getenv("EVALHUB_MODE", "").strip().lower()
-    if mode == "local":
-        return True
+    """Skip sidecar only for standalone runs.
+
+    EvalHub local runtime sets EVALHUB_MODE=local *and* a callback_url pointing
+    at the sidecar. Treating EVALHUB_MODE=local as no-sidecar leaves jobs pending.
+    """
     return os.getenv("WILDGUARD_LOCAL_ONLY", "").strip().lower() in ("1", "true", "yes")
 
 
