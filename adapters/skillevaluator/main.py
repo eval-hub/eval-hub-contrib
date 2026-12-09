@@ -411,12 +411,20 @@ class SkillEvaluatorAdapter(FrameworkAdapter):
 
 
 def _local_only_run() -> bool:
-    """Return True when ``EVALHUB_MODE=local``, i.e. there is no sidecar to report to."""
-    return os.getenv("EVALHUB_MODE", "").strip().lower() == "local"
+    """Skip sidecar only for standalone runs.
+
+    EvalHub local runtime sets EVALHUB_MODE=local *and* a callback_url pointing
+    at the sidecar. Treating EVALHUB_MODE=local as no-sidecar leaves jobs pending.
+    """
+    return os.getenv("SKILLEVALUATOR_LOCAL_ONLY", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
 
 
 def _callbacks_for_adapter(adapter: FrameworkAdapter) -> JobCallbacks:
-    """Build callbacks that skip the sidecar in local mode and use the adapter's settings otherwise."""
+    """Build callbacks; offline only when SKILLEVALUATOR_LOCAL_ONLY is set."""
     if _local_only_run():
         return DefaultCallbacks(
             job_id=adapter.job_spec.id,

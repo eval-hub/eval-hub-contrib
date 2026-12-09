@@ -309,6 +309,33 @@ def test_k8s_judge_and_embeddings_use_projected_reference_tokens(monkeypatch, tm
         assert client.auth_headers["Authorization"] == f"Bearer {ref}"
 
 
+def test_faithfulness_uses_secret_judge_without_model_url(monkeypatch, tmp_path):
+    adapter = RagasAdapter(job_spec_path="meta/job.json")
+    adapter.job_spec.model.url = ""
+    adapter.job_spec.parameters = {"metrics": ["faithfulness"]}
+    monkeypatch.setenv("EVALHUB_MODE", "k8s")
+    judge_url = "http://localhost:8080/v1"
+    auth = {"judge_url": judge_url, "judge_api-key": "judge_api-key:ref"}
+    monkeypatch.setattr("main.read_model_auth_key", auth.get)
+    judge = MagicMock(return_value=object())
+    embeddings = MagicMock()
+    monkeypatch.setattr("main._create_ragas_llm", judge)
+    monkeypatch.setattr("main._create_ragas_embeddings", embeddings)
+    dataset = tmp_path / "dataset.jsonl"
+    dataset.write_text('{"user_input":"Question","response":"Answer","retrieved_contexts":["Answer"]}\n')
+    monkeypatch.setattr("main._resolve_data_path", lambda config: dataset)
+    monkeypatch.setattr(
+        adapter, "_run_ragas",
+        lambda **kwargs: _make_mock_ragas_result(["faithfulness"], n_rows=1),
+    )
+
+    adapter.run_benchmark_job(adapter.job_spec, create_autospec(JobCallbacks))
+
+    assert judge.call_args.args[0] == judge_url
+    assert judge.call_args.kwargs["api_key"] == "judge_api-key:ref"
+    embeddings.assert_not_called()
+
+
 @pytest.mark.parametrize("role", ["judge", "embedding"])
 @pytest.mark.parametrize("separate_path", [False, True])
 def test_role_connection_reads_projected_credentials(monkeypatch, role, separate_path):

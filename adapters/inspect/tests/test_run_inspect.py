@@ -1,5 +1,6 @@
 """Tests for the streaming, bounded inspect runner and its job-parameter overrides."""
 
+import hashlib
 import shutil
 import sys
 import time
@@ -263,6 +264,28 @@ def test_run_inspect_uses_staged_cyberseceval_cache_before_preflight(
 
     assert result == log_dir / "run.json"
     assert env[pf.INSPECT_EVALS_CACHE_DIR_ENV] == str(tmp_path)
+
+
+def test_run_inspect_uses_verified_staged_gpqa_cache_before_preflight(tmp_path, monkeypatch):
+    staged = tmp_path / "test_data"
+    cache_file = staged / "gpqa" / "gpqa_diamond.csv"
+    cache_file.parent.mkdir(parents=True)
+    csv_bytes = b"Question,Correct Answer\n"
+    cache_file.write_bytes(csv_bytes)
+    monkeypatch.setattr(pf, "_GPQA_DATASET_SHA256", hashlib.sha256(csv_bytes).hexdigest())
+    monkeypatch.setattr(ex, "TEST_DATA_DIR", str(staged))
+    monkeypatch.setattr(pf, "probe", lambda *_: pytest.fail("staged GPQA must not probe"))
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    log_file = log_dir / "run.json"
+    log_file.write_text("{}\n", encoding="utf-8")
+    env = {
+        pf.INSPECT_EVALS_CACHE_DIR_ENV: str(tmp_path / "configured"),
+        "HF_HUB_OFFLINE": "1",
+    }
+
+    assert ex.run_inspect(_true_cmd("inspect_evals/gpqa_diamond"), env, log_dir) == log_file
+    assert env[pf.INSPECT_EVALS_CACHE_DIR_ENV] == str(staged)
 
 
 def test_run_inspect_preflight_off_allows_missing_cyberseceval_cache(

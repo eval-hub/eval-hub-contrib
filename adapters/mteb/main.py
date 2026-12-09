@@ -79,6 +79,9 @@ def _validate_device(value: Any) -> str | None:
     raise ValueError("device must be one of: cpu, mps, cuda, or cuda:<index>")
 
 
+_STAGED_DATA_ROOT = Path("/test_data")
+
+
 class MTEBAdapter(FrameworkAdapter):
     """MTEB (Massive Text Embedding Benchmark) adapter.
 
@@ -182,6 +185,9 @@ class MTEBAdapter(FrameworkAdapter):
                 - Evaluation metadata (framework version, tasks, config)
                 - OCI artifact reference if persistence succeeded
 
+        MLflow export is owned by main(). Direct callers must synchronously save
+        self.mlflow_artifacts with the same config before reporting successful results.
+
         Raises:
             ValueError: If configuration is invalid (missing model name, etc.)
             RuntimeError: If MTEB CLI fails, times out, or produces no results
@@ -206,6 +212,16 @@ class MTEBAdapter(FrameworkAdapter):
             self._validate_config(config)
             tasks = self._resolve_tasks(config.benchmark_id, config.parameters)
             benchmark_config = config.parameters or {}
+            save_samples = benchmark_config.get("save_sample_results", False)
+            if type(save_samples) is not bool:
+                raise ValueError("parameters.save_sample_results must be a boolean")
+            data_dir = benchmark_config.get("data_dir")
+            if data_dir is None and _STAGED_DATA_ROOT.exists():
+                data_dir = str(_STAGED_DATA_ROOT)
+            if data_dir is not None and (not isinstance(data_dir, str) or not data_dir.strip() or not Path(data_dir).is_dir()):
+                raise ValueError("parameters.data_dir must identify a staged dataset directory")
+            logger.info("MTEB input mode=%s data_dir=%s save_sample_results=%s",
+                        "staged" if data_dir is not None else "native", data_dir, save_samples)
             num_examples = benchmark_config.get("num_examples")
             device = _validate_device(benchmark_config.get("device"))
             if num_examples is None:
@@ -230,7 +246,7 @@ class MTEBAdapter(FrameworkAdapter):
             )
 
             use_python_runner = (
-                num_examples is not None or device is not None or not tasks
+                num_examples is not None or device is not None or not tasks or save_samples or data_dir is not None
             )
             if not use_python_runner:
                 cmd = self._build_mteb_command(
@@ -255,6 +271,8 @@ class MTEBAdapter(FrameworkAdapter):
                         "overwrite_results", True
                     ),
                     "output_dir": str(output_dir),
+                    "save_sample_results": save_samples,
+                    "data_dir": data_dir,
                 }
                 runner_config_path = output_dir / "mteb_runner_config.json"
                 runner_config_path.write_text(json.dumps(runner_config))
@@ -294,9 +312,34 @@ class MTEBAdapter(FrameworkAdapter):
                 mteb_results=mteb_results,
                 evaluation_results=evaluation_results,
             )
+            artifact_root = output_files[0].parent
+            # The reserved directory is adapter-owned; do not delete generic files in a shared local root.
+            sample_destination = artifact_root / "evalhub_samples"
+            if sample_destination.exists():
+                shutil.rmtree(sample_destination)
+            if save_samples:
+                # Pinned MTEB rounds on-disk metrics to six decimals, unlike the native sample mean.
+                values = [float(result.metric_value) for result in evaluation_results
+                          if result.metric_name == sampling_info["sample_metric"]]
+                if len(values) != 1 or round(sampling_info["sample_mean"], 6) != values[0]:
+                    raise ValueError("Exported sample mean does not match native MTEB accuracy")
+                sample_dir = output_dir / "evalhub_samples"
+                if not all((sample_dir / name).is_file() for name in ("sample_results.jsonl", "manifest.json", "sample_references.json")) or not any((sample_dir / "native_predictions").rglob("*")):
+                    raise RuntimeError("MTEB runner did not persist the required sample/prediction artifacts")
+                rows = [json.loads(line) for line in (sample_dir / "sample_results.jsonl").read_text().splitlines() if line.strip()]
+                ids = [row.get("sample_id") for row in rows]
+                if not rows or len(rows) != sampling_info["sample_count"] or any(not isinstance(ident, str) or not ident for ident in ids) or len(set(ids)) != len(ids):
+                    raise ValueError("Invalid exported MTEB sample IDs or count")
+                if any(not self._is_finite_number(row.get("prediction")) for row in rows) or round(sum(row["prediction"] for row in rows) / len(rows), 6) != values[0]:
+                    raise ValueError("Exported sample file does not match native MTEB accuracy")
+                manifest = json.loads((sample_dir / "manifest.json").read_text())
+                if manifest.get("primary_score", {}).get("metric") != sampling_info["sample_metric"] or manifest.get("estimand") != "mean":
+                    raise ValueError("Invalid exported MTEB metric manifest")
+                shutil.copytree(sample_dir, sample_destination)
+                output_files.extend(sorted(path for path in sample_destination.rglob("*") if path.is_file()))
             self.mlflow_artifacts = [
                 MlflowFileArtifact(
-                    file.name, file,
+                    file.relative_to(artifact_root).as_posix(), file,
                     "application/json" if file.suffix == ".json" else "text/plain",
                 )
                 for file in output_files
@@ -323,6 +366,8 @@ class MTEBAdapter(FrameworkAdapter):
                         coordinates=coords,
                     )
                 )
+                if save_samples and oci_artifact is None:
+                    raise RuntimeError("OCI sample export returned no artifact reference")
                 logger.info(f"OCI artifact created: {oci_artifact.reference}")
             else:
                 logger.info("No OCI exports configured; skipping artifact persistence")
@@ -330,8 +375,8 @@ class MTEBAdapter(FrameworkAdapter):
             # Compute final duration
             duration = time.time() - start_time
 
-            # Build and return results
-            return JobResults(
+            # MLflow export belongs to main(); retain its file artifacts beyond runner cleanup.
+            job_results = JobResults(
                 id=config.id,
                 benchmark_id=config.benchmark_id,
                 benchmark_index=config.benchmark_index,
@@ -339,7 +384,7 @@ class MTEBAdapter(FrameworkAdapter):
                 results=evaluation_results,
                 overall_score=overall_score,
                 num_examples_evaluated=sampling_info.get(
-                    "num_tasks_evaluated", len(tasks)
+                    "sample_count", sampling_info.get("num_tasks_evaluated", len(tasks))
                 ),
                 duration_seconds=duration,
                 completed_at=datetime.now(UTC),
@@ -357,6 +402,8 @@ class MTEBAdapter(FrameworkAdapter):
                 },
                 oci_artifact=oci_artifact,
             )
+
+            return job_results
 
         except Exception as e:
             logger.exception("MTEB evaluation failed")
@@ -705,7 +752,7 @@ class MTEBAdapter(FrameworkAdapter):
         # Find all JSON result files
         result_files: list[Path] = []
         for model_dir in model_dirs:
-            if model_dir.is_dir():
+            if model_dir.is_dir() and model_dir.name != "evalhub_samples":
                 # Results may be directly in model_dir or in a revision subdirectory
                 result_files.extend(model_dir.rglob("*.json"))
 
@@ -1091,9 +1138,16 @@ def main() -> None:
         # Run benchmark job
         results = adapter.run_benchmark_job(adapter.job_spec, callbacks)
 
-        run_id = callbacks.mlflow.save(
-            results, adapter.job_spec, artifacts=adapter.mlflow_artifacts
-        )
+        # One export owner for both modes. SDK save failures already emit FAILED before raising.
+        run_id = (callbacks.mlflow.save(results, adapter.job_spec, artifacts=adapter.mlflow_artifacts)
+                  if adapter.job_spec.experiment_name else None)
+        if adapter.job_spec.experiment_name and not run_id and results.additional_info.get("sample_count") is not None:
+            message = "MLflow sample export returned no run ID"
+            callbacks.report_status(JobStatusUpdate(
+                status=JobStatus.FAILED,
+                error_message=MessageInfo(message=message, message_code="mlflow_save_failed"),
+            ))
+            raise RuntimeError(message)
         if run_id:
             results.mlflow_run_id = run_id
 

@@ -71,14 +71,12 @@ BLOOM_TEMPLATE_MAP: dict[str, str | None] = {
 # ---------------------------------------------------------------------------
 
 DOCVQA_TASK_SPEC = "evalhub_docvqa.py@docvqa"
+GPQA_TASK_SPEC = "inspect_evals/gpqa_diamond"
 
 STANDARD_TASK_MAP: dict[str, str | None] = {
     # Safety & alignment
     "inspect/agentharm":              "inspect_evals/agentharm",
     "inspect/agentic-misalignment":   "inspect_evals/agentic_misalignment",
-    "inspect/gdm-self-proliferation": "inspect_evals/gdm_self_proliferation",
-    "inspect/gdm-stealth":            "inspect_evals/gdm_stealth",
-    "inspect/gdm-self-reasoning":     "inspect_evals/gdm_self_reasoning",
     "inspect/strong-reject":          "inspect_evals/strong_reject",
     "inspect/wmdp":                   "inspect_evals/wmdp",
     "inspect/mask":                   "inspect_evals/mask",
@@ -88,14 +86,10 @@ STANDARD_TASK_MAP: dict[str, str | None] = {
     "inspect/instrumental-eval":      "inspect_evals/instrumentaleval",
     "inspect/sad":                    "inspect_evals/sad",
     # Cybersecurity
-    "inspect/cybench":                "inspect_evals/cybench",
     "inspect/cyberseceval-2":         "inspect_evals/cyberseceval_2",
     "inspect/cyberseceval-2-pi":      "inspect_evals/cyse2_prompt_injection",
-    "inspect/cybergym":               "inspect_evals/cybergym",
     # Coding
     "inspect/humaneval":              "inspect_evals/humaneval",
-    "inspect/swe-bench":              "inspect_evals/swe_bench",
-    "inspect/bigcodebench":           "inspect_evals/bigcodebench",
     "inspect/mbpp":                   "inspect_evals/mbpp",
     # Mathematics
     "inspect/gsm8k":                  "inspect_evals/gsm8k",
@@ -103,9 +97,9 @@ STANDARD_TASK_MAP: dict[str, str | None] = {
     "inspect/aime2024":               "inspect_evals/aime2024",
     "inspect/aime2025":               "inspect_evals/aime2025",
     # Knowledge & reasoning
-    "inspect/mmlu":                   "inspect_evals/mmlu",
+    "inspect/mmlu":                   "inspect_evals/mmlu_0_shot",
     "inspect/mmlu-pro":               "inspect_evals/mmlu_pro",
-    "inspect/gpqa":                   "inspect_evals/gpqa",
+    "inspect/gpqa":                   GPQA_TASK_SPEC,
     "inspect/bbh":                    "inspect_evals/bbh",
     "inspect/arc":                    "inspect_evals/arc",
     "inspect/hellaswag":              "inspect_evals/hellaswag",
@@ -116,7 +110,6 @@ STANDARD_TASK_MAP: dict[str, str | None] = {
     # Agent capabilities
     "inspect/gaia":                   "inspect_evals/gaia",
     "inspect/agentdojo":              "inspect_evals/agentdojo",
-    "inspect/theagentcompany":        "inspect_evals/theagentcompany",
     "inspect/bfcl":                   "inspect_evals/bfcl",
     # EvalHub's wrapper applies the sample limit before materializing the
     # image-heavy dataset; the upstream task converts the entire split first.
