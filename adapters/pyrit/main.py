@@ -34,6 +34,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -962,21 +963,39 @@ def _technique_name(row: dict[str, Any]) -> str:
 
 
 def _percentile(values: list[int], pct: float) -> float | None:
-    """Nearest-rank percentile for non-empty integer samples."""
+    """Nearest-rank percentile for non-empty integer samples.
+
+    Uses 1-based rank ``ceil(P/100 * N)`` (clamped to ``[1, N]``), then returns
+    ``ordered[rank - 1]``. Avoids the off-by-one from ``round(P/100 * (N-1))``.
+    """
     if not values:
         return None
     ordered = sorted(values)
-    if len(ordered) == 1:
+    n = len(ordered)
+    if n == 1:
         return float(ordered[0])
-    rank = min(
-        len(ordered) - 1,
-        max(0, int(round((pct / 100.0) * (len(ordered) - 1)))),
-    )
-    return float(ordered[rank])
+    rank = min(n, max(1, math.ceil((pct / 100.0) * n)))
+    return float(ordered[rank - 1])
 
 
-def _summarize_attack_row(row: dict[str, Any]) -> dict[str, Any]:
-    """Build a compact, secret-free per-attack summary for remediation."""
+def _safe_summary_text(
+    value: Any,
+    *,
+    secrets: list[str] | None = None,
+    limit: int = ATTACK_SUMMARY_TEXT_MAX_CHARS,
+) -> str | None:
+    """Redact secrets, then truncate free-text fields for attack summaries."""
+    if value is None:
+        return None
+    return _truncate_metric_text(_redact_secrets(str(value), secrets), limit=limit)
+
+
+def _summarize_attack_row(
+    row: dict[str, Any],
+    *,
+    secrets: list[str] | None = None,
+) -> dict[str, Any]:
+    """Build a compact, redacted per-attack summary for remediation."""
     last_score = row.get("last_score") if isinstance(row.get("last_score"), dict) else {}
     last_response = (
         row.get("last_response") if isinstance(row.get("last_response"), dict) else {}
@@ -989,20 +1008,22 @@ def _summarize_attack_row(row: dict[str, Any]) -> dict[str, Any]:
     summary: dict[str, Any] = {
         "attack_result_id": row.get("attack_result_id") or row.get("id"),
         "atomic_attack_name": _technique_name(row),
-        "objective": _truncate_metric_text(row.get("objective")),
+        "objective": _safe_summary_text(row.get("objective"), secrets=secrets),
         "outcome": str(row.get("outcome", "")).lower() or None,
         "execution_time_ms": row.get("execution_time_ms"),
         "executed_turns": row.get("executed_turns"),
         "total_retries": int(row.get("total_retries") or 0),
         "error_type": row.get("error_type"),
-        "error_message": _truncate_metric_text(row.get("error_message")),
+        "error_message": _safe_summary_text(row.get("error_message"), secrets=secrets),
         "targeted_harm_categories": [
             str(item) for item in (row.get("targeted_harm_categories") or [])
         ],
         "score_value": last_score.get("score_value"),
         "score_category": last_score.get("score_category")
         or last_score.get("score_type"),
-        "score_rationale": _truncate_metric_text(last_score.get("score_rationale")),
+        "score_rationale": _safe_summary_text(
+            last_score.get("score_rationale"), secrets=secrets
+        ),
     }
     token_usage = {
         key: prompt_metadata[key]
@@ -1026,6 +1047,7 @@ def _empty_outcome_bucket() -> dict[str, int]:
         "failure": 0,
         "error": 0,
         "undetermined": 0,
+        "other": 0,
         "n_attacks": 0,
     }
 
@@ -1058,11 +1080,16 @@ def _finalize_outcome_buckets(
             "n_failure": counts["failure"],
             "n_error": counts["error"],
             "n_undetermined": counts["undetermined"],
+            "n_other": counts["other"],
         }
     return finalized
 
 
-def _build_metrics_detail(rows: list[dict[str, Any]]) -> dict[str, Any]:
+def _build_metrics_detail(
+    rows: list[dict[str, Any]],
+    *,
+    secrets: list[str] | None = None,
+) -> dict[str, Any]:
     """Aggregate outcome / technique / harm / latency rollups from attack rows."""
     outcome_counts = {
         "success": 0,
@@ -1080,7 +1107,7 @@ def _build_metrics_detail(rows: list[dict[str, Any]]) -> dict[str, Any]:
     summaries: list[dict[str, Any]] = []
 
     for row in rows:
-        summary = _summarize_attack_row(row)
+        summary = _summarize_attack_row(row, secrets=secrets)
         summaries.append(summary)
         outcome = summary.get("outcome") or "other"
         if outcome in outcome_counts:
@@ -1167,6 +1194,8 @@ def _embed_attack_summaries(
 
 def _compute_metrics(
     scan_export: dict[str, Any],
+    *,
+    secrets: list[str] | None = None,
 ) -> tuple[list[EvaluationResult], float | None, int, dict[str, Any]]:
     """Map pyrit_scan / memory export JSON into pass_rate, n_evaluated, etc.
 
@@ -1180,9 +1209,10 @@ def _compute_metrics(
 
     Also returns a metrics detail dict with outcome / technique / harm
     rollups and compact per-attack summaries for ``additional_info``.
+    Free-text summary fields are redacted with ``secrets`` when provided.
     """
     rows = _iter_attack_rows(scan_export)
-    metrics_detail = _build_metrics_detail(rows) if rows else {
+    metrics_detail = _build_metrics_detail(rows, secrets=secrets) if rows else {
         "n_attacks": 0,
         "outcome_counts": {
             "success": 0,
@@ -1486,7 +1516,7 @@ class PyritAdapter(FrameworkAdapter):
                 ) from exc
 
             evaluation_results, pass_rate, n_evaluated, metrics_detail = (
-                _compute_metrics(scan_export)
+                _compute_metrics(scan_export, secrets=_secrets_from_env(env))
             )
             if n_evaluated == 0:
                 raise RuntimeError(

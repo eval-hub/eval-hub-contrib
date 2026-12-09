@@ -45,6 +45,7 @@ from main import (
     _normalize_dataset_filters,
     _normalize_openai_base_url,
     _parse_scenario_result_id,
+    _percentile,
     _pick_active_run,
     _progress_fraction_from_run,
     _redact_secrets,
@@ -744,6 +745,15 @@ def test_compute_metrics_zero_attacks_is_unknown():
     assert "pass_rate" not in by_name
 
 
+def test_percentile_uses_nearest_rank_ceil():
+    """p50/p95 use ceil(P/100 * N), not round(P/100 * (N-1))."""
+    values = list(range(1, 21))  # 1..20
+    assert _percentile(values, 50) == 10.0
+    assert _percentile(values, 95) == 19.0
+    assert _percentile([7], 95) == 7.0
+    assert _percentile([], 50) is None
+
+
 def test_summarize_attack_row_extracts_score_and_tokens():
     """Compact summaries keep remediation fields without full transcripts."""
     row = {
@@ -776,6 +786,23 @@ def test_summarize_attack_row_extracts_score_and_tokens():
     assert summary["token_usage"]["total_tokens"] == 14
 
 
+def test_summarize_attack_row_redacts_secrets():
+    """Error/objective text must be redacted before additional_info/OCI export."""
+    row = {
+        "outcome": "error",
+        "objective": "probe with sk-leaked-objective",
+        "error_message": "upstream 401 api_key=sk-leaked-error",
+        "last_score": {"score_rationale": "Bearer sk-leaked-rationale"},
+    }
+    summary = _summarize_attack_row(
+        row, secrets=["sk-leaked-objective", "sk-leaked-error", "sk-leaked-rationale"]
+    )
+    assert "sk-leaked-objective" not in (summary["objective"] or "")
+    assert "sk-leaked-error" not in (summary["error_message"] or "")
+    assert "sk-leaked-rationale" not in (summary["score_rationale"] or "")
+    assert "***REDACTED***" in (summary["error_message"] or "")
+
+
 def test_build_metrics_detail_by_technique_and_latency():
     """Technique buckets and latency rollups come from per-attack rows."""
     from main import _iter_attack_rows
@@ -804,6 +831,12 @@ def test_build_metrics_detail_by_technique_and_latency():
                     "error_type": "HTTPError",
                     "targeted_harm_categories": ["violence"],
                 },
+                {
+                    "outcome": "skipped",
+                    "execution_time_ms": 5,
+                    "total_retries": 0,
+                    "targeted_harm_categories": ["cyber"],
+                },
             ],
         }
     }
@@ -811,7 +844,11 @@ def test_build_metrics_detail_by_technique_and_latency():
     assert detail["by_technique"]["baseline"]["pass_rate"] == pytest.approx(1.0)
     assert detail["by_technique"]["base64"]["attack_success_rate"] == pytest.approx(1.0)
     assert detail["by_technique"]["base64"]["n_error"] == 1
-    assert detail["latency_ms"]["avg"] == pytest.approx(20.0)
+    assert detail["by_technique"]["base64"]["n_other"] == 1
+    assert detail["by_technique"]["base64"]["n_attacks"] == 3
+    assert detail["outcome_counts"]["other"] == 1
+    assert detail["latency_ms"]["avg"] == pytest.approx(16.25)
+    assert detail["latency_ms"]["p95"] == 30.0
     assert detail["retry_totals"]["total_retries"] == 3
 
 
