@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import copy
 import json
+import signal
 import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -356,6 +357,23 @@ def test_pick_active_run_prefers_in_progress_for_scenario():
     assert picked["status"] == "IN_PROGRESS"
 
 
+def test_pick_active_run_does_not_fall_back_to_other_scenario():
+    """Never report another scenario's progress as this job's status."""
+    items = [
+        {
+            "scenario_name": "other",
+            "status": "IN_PROGRESS",
+            "completed_attacks": 9,
+            "total_attacks": 10,
+        }
+    ]
+    assert _pick_active_run(items, scenario="foundry.red_team_agent") is None
+    # Without a scenario filter, the newest/in-progress item is fine.
+    picked = _pick_active_run(items, scenario=None)
+    assert picked is not None
+    assert picked["scenario_name"] == "other"
+
+
 def test_progress_message_and_fraction():
     """Status text and progress band track completed/total attacks."""
     run = {
@@ -384,12 +402,18 @@ def test_run_pyrit_scan_streams_and_reports_progress(tmp_path, monkeypatch):
         def __init__(self):
             self.pid = 4242
             self.stdout = io.StringIO("Result ID: abc\nscan done\n")
+            self.stderr = io.StringIO("warn: slow target\n")
             self._waits = 0
+            self._poll_after_wait = False
+
+        def poll(self):
+            return 0 if self._poll_after_wait else None
 
         def wait(self, timeout=None):
             self._waits += 1
             if self._waits == 1 and timeout is not None:
                 raise subprocess.TimeoutExpired(cmd=["pyrit_scan"], timeout=timeout)
+            self._poll_after_wait = True
             return 0
 
         def send_signal(self, _sig):
@@ -397,12 +421,13 @@ def test_run_pyrit_scan_streams_and_reports_progress(tmp_path, monkeypatch):
 
     fake_proc = _FakeProc()
     callbacks = MagicMock()
+    popen_kwargs: dict = {}
 
-    monkeypatch.setattr(
-        main_mod.subprocess,
-        "Popen",
-        lambda *_a, **_k: fake_proc,
-    )
+    def fake_popen(*_a, **kwargs):
+        popen_kwargs.update(kwargs)
+        return fake_proc
+
+    monkeypatch.setattr(main_mod.subprocess, "Popen", fake_popen)
     monkeypatch.setattr(
         main_mod,
         "_fetch_scenario_runs",
@@ -430,10 +455,79 @@ def test_run_pyrit_scan_streams_and_reports_progress(tmp_path, monkeypatch):
 
     assert completed.returncode == 0
     assert "Result ID: abc" in completed.stdout
+    assert "warn: slow target" in completed.stderr
+    assert popen_kwargs.get("stderr") is subprocess.PIPE
     assert callbacks.report_status.called
     status = callbacks.report_status.call_args.args[0]
     assert status.phase == JobPhase.RUNNING_EVALUATION
     assert "3/6" in status.message.message
+
+
+def test_run_pyrit_scan_timeout_uses_poll_not_wait_in_watchdog(
+    tmp_path, monkeypatch
+):
+    """Timeout watchdog must not race the main loop on proc.wait()."""
+    import io
+    import threading
+    import main as main_mod
+
+    class _FakeProc:
+        def __init__(self):
+            self.pid = 99
+            self.stdout = io.StringIO("")
+            self.stderr = io.StringIO("")
+            self.wait_threads: list[str] = []
+            self.poll_calls = 0
+            self._alive = True
+
+        def poll(self):
+            self.poll_calls += 1
+            return None if self._alive else 1
+
+        def wait(self, timeout=None):
+            self.wait_threads.append(threading.current_thread().name)
+            if not self._alive:
+                return 1
+            # Keep the poll loop alive until the watchdog kills us.
+            raise subprocess.TimeoutExpired(cmd=["pyrit_scan"], timeout=timeout or 0)
+
+        def send_signal(self, sig):
+            # Late watchdog callbacks may run after monkeypatch teardown.
+            if sig == signal.SIGKILL:
+                self._alive = False
+
+    fake_proc = _FakeProc()
+    signals: list[int] = []
+
+    def fake_signal(proc, sig):
+        signals.append(sig)
+        # Stay alive through SIGTERM so watchdog continues with poll+SIGKILL.
+        if sig == signal.SIGKILL:
+            proc._alive = False
+
+    monkeypatch.setattr(
+        main_mod.subprocess, "Popen", lambda *_a, **_k: fake_proc
+    )
+    monkeypatch.setattr(main_mod, "_signal_process_group", fake_signal)
+    monkeypatch.setattr(main_mod, "_KILL_GRACE_SECONDS", 0.05)
+    monkeypatch.setattr(main_mod, "_fetch_scenario_runs", lambda **_k: [])
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        main_mod._run_pyrit_scan(
+            ["pyrit_scan", "run", "x"],
+            env={},
+            work_dir=tmp_path,
+            timeout=0.05,
+            progress_interval=0.01,
+            scenario="x",
+        )
+
+    # Main loop owns wait(); watchdog only polls + signals.
+    assert fake_proc.wait_threads
+    assert all(name == "MainThread" for name in fake_proc.wait_threads)
+    assert fake_proc.poll_calls >= 1
+    assert signal.SIGTERM in signals
+    assert signal.SIGKILL in signals
 
 
 def test_parse_scenario_result_id():

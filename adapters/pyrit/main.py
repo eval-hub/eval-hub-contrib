@@ -477,19 +477,29 @@ def _pick_active_run(
     *,
     scenario: str | None = None,
 ) -> dict[str, Any] | None:
-    """Prefer an IN_PROGRESS run for the scenario, else the newest match."""
+    """Prefer an IN_PROGRESS run for the scenario, else the newest match.
+
+    When ``scenario`` is set, never fall back to a different scenario's run —
+    that would publish another job's completed/total as this job's progress.
+    """
     if not items:
         return None
 
-    def _matches(item: dict[str, Any]) -> bool:
-        if not scenario:
-            return True
-        return scenario in {
-            item.get("scenario_name"),
-            item.get("scenario_registry_name"),
-        }
+    if scenario:
+        matched = [
+            item
+            for item in items
+            if scenario
+            in {
+                item.get("scenario_name"),
+                item.get("scenario_registry_name"),
+            }
+        ]
+        if not matched:
+            return None
+    else:
+        matched = list(items)
 
-    matched = [item for item in items if _matches(item)] or list(items)
     for item in matched:
         if str(item.get("status") or "").upper() == "IN_PROGRESS":
             return item
@@ -550,11 +560,13 @@ def _signal_process_group(proc: subprocess.Popen[str], sig: int) -> None:
     """Send ``sig`` to the subprocess process group when possible."""
     try:
         os.killpg(proc.pid, sig)
-    except (ProcessLookupError, PermissionError, AttributeError):
-        try:
-            proc.send_signal(sig)
-        except (ProcessLookupError, PermissionError, OSError):
-            pass
+        return
+    except (ProcessLookupError, PermissionError, AttributeError, OSError):
+        pass
+    try:
+        proc.send_signal(sig)
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
 
 
 def _run_pyrit_scan(
@@ -572,6 +584,7 @@ def _run_pyrit_scan(
     logger.info("Running: %s (cwd=%s)", " ".join(argv), work_dir)
     secrets = _secrets_from_env(env)
     stdout_chunks: list[str] = []
+    stderr_chunks: list[str] = []
     timed_out = threading.Event()
 
     try:
@@ -580,7 +593,7 @@ def _run_pyrit_scan(
             cwd=work_dir,
             env=env,
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.PIPE,
             text=True,
             bufsize=1,
             errors="replace",
@@ -591,33 +604,74 @@ def _run_pyrit_scan(
         raise
 
     def _kill_on_timeout() -> None:
-        timed_out.set()
+        # Only signal + poll here — the main loop owns proc.wait to avoid a
+        # racy double-wait. Signal before flipping timed_out so SIGTERM is not
+        # raced out by the main loop's SIGKILL path.
         logger.error("pyrit_scan exceeded timeout of %ss; terminating", timeout)
         _signal_process_group(proc, signal.SIGTERM)
-        try:
-            proc.wait(timeout=_KILL_GRACE_SECONDS)
-        except subprocess.TimeoutExpired:
-            pass
+        timed_out.set()
+        deadline = time.monotonic() + _KILL_GRACE_SECONDS
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                return
+            time.sleep(0.1)
         _signal_process_group(proc, signal.SIGKILL)
 
-    def _stream_output() -> None:
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            stdout_chunks.append(line)
+    def _stream_pipe(
+        pipe: Any,
+        chunks: list[str],
+        *,
+        label: str,
+    ) -> None:
+        assert pipe is not None
+        for line in pipe:
+            chunks.append(line)
             text = line.rstrip()
             if text:
-                logger.info("pyrit_scan | %s", _redact_secrets(text, secrets))
+                logger.info(
+                    "pyrit_scan %s | %s", label, _redact_secrets(text, secrets)
+                )
 
-    reader = threading.Thread(target=_stream_output, name="pyrit-scan-stdout", daemon=True)
-    reader.start()
+    readers = [
+        threading.Thread(
+            target=_stream_pipe,
+            args=(proc.stdout, stdout_chunks),
+            kwargs={"label": "stdout"},
+            name="pyrit-scan-stdout",
+            daemon=True,
+        ),
+        threading.Thread(
+            target=_stream_pipe,
+            args=(proc.stderr, stderr_chunks),
+            kwargs={"label": "stderr"},
+            name="pyrit-scan-stderr",
+            daemon=True,
+        ),
+    ]
+    for reader in readers:
+        reader.start()
     watchdog = threading.Timer(timeout, _kill_on_timeout) if timeout else None
     if watchdog is not None:
         watchdog.daemon = True
         watchdog.start()
 
     poll_every = progress_interval if progress_interval > 0 else 0.5
+    returncode = 0
     try:
         while True:
+            if timed_out.is_set():
+                # Watchdog already signaled; reap here so we never share wait()
+                # with the timer thread.
+                returncode = proc.poll()
+                if returncode is None:
+                    try:
+                        returncode = proc.wait(timeout=_KILL_GRACE_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        _signal_process_group(proc, signal.SIGKILL)
+                        returncode = proc.poll()
+                        if returncode is None:
+                            returncode = -signal.SIGKILL
+                break
             try:
                 returncode = proc.wait(timeout=poll_every)
                 break
@@ -632,22 +686,28 @@ def _run_pyrit_scan(
     finally:
         if watchdog is not None:
             watchdog.cancel()
-        reader.join(timeout=5.0)
+        for reader in readers:
+            reader.join(timeout=5.0)
         if proc.stdout is not None:
             proc.stdout.close()
+        if proc.stderr is not None:
+            proc.stderr.close()
 
+    stdout_text = "".join(stdout_chunks)
+    stderr_text = "".join(stderr_chunks)
     if timed_out.is_set():
         raise subprocess.TimeoutExpired(
             cmd=argv,
             timeout=timeout,
-            output="".join(stdout_chunks),
+            output=stdout_text,
+            stderr=stderr_text,
         )
 
     return subprocess.CompletedProcess(
         args=argv,
         returncode=returncode,
-        stdout="".join(stdout_chunks),
-        stderr="",
+        stdout=stdout_text,
+        stderr=stderr_text,
     )
 
 
