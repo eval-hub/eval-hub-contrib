@@ -91,13 +91,16 @@ def normalise(name: str) -> str:
     return EXTRAS_RE.sub("", name.strip()).lower().replace("_", "-")
 
 
-def version_key(version: str) -> tuple[tuple[int, ...], bool, str]:
+def version_key(version: str) -> tuple[tuple[int, ...], int, str]:
     """A comparable key for the versions these declarations and indexes use.
 
     Full PEP 440 is out of scope for a generator that must stay importable with no
-    third-party packages; release segments plus a suffix cover what the locks
-    carry. A version this cannot read is an error rather than a silent pass, so a
-    lock the check does not understand is reported instead of accepted.
+    third-party packages, but the orderings a pin can hit are modelled: a
+    pre-release sorts before the release it precedes, a post-release after it, and
+    a local build label does not move the public version at all — `==1.0` matches
+    `1.0+rhaiv.1`, which is the label the midstream release tags produce. A version
+    this cannot read is an error rather than a silent pass, so a lock the check
+    does not understand is reported instead of accepted.
     """
     match = VERSION_RE.match(version.strip())
     if not match:
@@ -106,8 +109,16 @@ def version_key(version: str) -> tuple[tuple[int, ...], bool, str]:
     while len(release) > 1 and release[-1] == 0:
         release = release[:-1]
     suffix = match.group(2).lower()
-    # A pre-release (1.0rc1) sorts before the release it precedes (1.0).
-    return release, suffix == "", suffix
+    # A local version label is metadata: PEP 440 ignores it unless the specifier
+    # names one, and a declaration pin does not.
+    suffix = suffix.partition("+")[0]
+    if re.match(r"^(\.post|\.rev|\.r\d|-\d)", suffix):
+        rank = 2  # post-release: follows its final release
+    elif suffix:
+        rank = 0  # dev, a, b, rc, pre: precedes its final release
+    else:
+        rank = 1
+    return release, rank, suffix
 
 
 def satisfies(specifier: str, version: str) -> bool:

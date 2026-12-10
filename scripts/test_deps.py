@@ -447,6 +447,28 @@ class SpecifierTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             deps.satisfies("^1.2", "1.2.0")
 
+    def test_a_post_release_follows_its_final_release(self) -> None:
+        """1.0.6.post1 satisfies a range that admits 1.0.6, and sorts after it."""
+        self.assertTrue(deps.satisfies("~=1.0.6", "1.0.6.post1"))
+        self.assertTrue(deps.satisfies(">=1.0.6,<1.0.7", "1.0.6.post1"))
+        self.assertGreater(deps.version_key("1.0.6.post1"), deps.version_key("1.0.6"))
+
+    def test_a_post_release_is_not_the_final_release(self) -> None:
+        """An exact pin still means that release, not its post-release."""
+        self.assertFalse(deps.satisfies("==1.0.6", "1.0.6.post1"))
+        self.assertTrue(deps.satisfies("==1.0.6.post1", "1.0.6.post1"))
+
+    def test_a_pre_release_still_precedes_its_final_release(self) -> None:
+        self.assertLess(deps.version_key("1.0rc1"), deps.version_key("1.0"))
+        self.assertFalse(deps.satisfies(">=1.0", "1.0rc1"))
+
+    def test_a_local_build_label_does_not_move_the_public_version(self) -> None:
+        """`==0.4.12` matches the midstream's `0.4.12+rhaiv.1` build."""
+        self.assertTrue(deps.satisfies("==0.4.12", "0.4.12+rhaiv.1"))
+        self.assertTrue(deps.satisfies(">=0.4.11,<0.4.13", "0.4.12+rhaiv.1"))
+        self.assertFalse(deps.satisfies("!=0.4.12", "0.4.12+rhaiv.1"))
+        self.assertEqual(deps.version_key("0.4.12+rhaiv.1"), deps.version_key("0.4.12"))
+
     def test_drift_names_the_pin_the_declaration_forbids(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             adapter = make_adapter(Path(tmp), "pkg-a>=2.0.0\nsdk[adapter]~=1.0.6\n")
