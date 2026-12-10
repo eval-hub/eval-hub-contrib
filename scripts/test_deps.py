@@ -531,6 +531,31 @@ class ManifestImageTest(unittest.TestCase):
         self.assertIn("does not match channel", message)
 
 
+class ChannelCauseTest(unittest.TestCase):
+    """The blocker text has to name what the channel does not publish."""
+
+    VERSION = (
+        "error: No solution found when resolving dependencies\n"
+        "  cause: Because there is no version of thing[api]==0.4.13 and you require "
+        "thing[api]==0.4.13, we can conclude that your requirements are unsatisfiable.\n"
+    )
+    # uv distinguishes a version it cannot serve from a name it has never heard of.
+    ABSENT = (
+        "error: No solution found when resolving dependencies\n"
+        "  cause: Because elsewhere was not found in the package registry and you "
+        "require elsewhere==1.0, we can conclude that your requirements are "
+        "unsatisfiable.\n"
+    )
+
+    def test_a_missing_version_is_named(self) -> None:
+        cause = deps.channel_cause(self.VERSION)
+        self.assertIn("the channel does not publish: thing[api]", cause)
+
+    def test_a_distribution_absent_from_the_channel_is_named(self) -> None:
+        cause = deps.channel_cause(self.ABSENT)
+        self.assertIn("the channel does not publish: elsewhere", cause)
+
+
 class BlockedChannelTest(unittest.TestCase):
     """A pin the channel does not publish yet is recorded, not silently skipped."""
 
@@ -592,6 +617,31 @@ class BlockedChannelTest(unittest.TestCase):
             message = "".join(call.args[0] for call in stderr.write.call_args_list)
         self.assertEqual(status, 1)
         self.assertIn("remove the key or the lock", message)
+
+    def test_a_blocker_naming_an_absent_distribution_is_accepted(self) -> None:
+        """uv says "was not found in the package registry", not "no version of"."""
+        manifest = {"channel": "cpu-test", "platforms": ["x86_64"], "blocked_by": "elsewhere==1.0"}
+        cause = deps.channel_cause(
+            "error: No solution found when resolving dependencies\n"
+            "  cause: Because elsewhere was not found in the package registry and you "
+            "require elsewhere==1.0, we can conclude that your requirements are "
+            "unsatisfiable.\n"
+        )
+
+        def resolve(adapter, flavour, workdir, *, seed=None):
+            if flavour == "channel":
+                raise deps.Blocker(cause)
+            return {"elsewhere": deps.Resolved(version="1.0", platforms={"x86_64"})}, deps.PYPI_INDEX, ["x86_64"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "elsewhere==1.0\n", manifest=manifest, has_manifest=True)
+            dists = {"elsewhere": deps.Resolved(version="1.0", platforms={"x86_64"})}
+            (Path(tmp) / deps.PYPI_LOCK).write_text(
+                deps.render(adapter, "pypi", dists, deps.PYPI_INDEX, ["x86_64"])
+            )
+            with mock.patch.object(deps, "resolve", resolve):
+                status = deps.cmd_verify([adapter])
+        self.assertEqual(status, 0)
 
     def test_verify_fails_when_the_gap_is_a_different_distribution(self) -> None:
         def resolve(adapter, flavour, workdir, *, seed=None):

@@ -350,6 +350,15 @@ def uv_compile(adapter: Adapter, index: str, platform: str, dest: Path, *, hashe
         raise Blocker(channel_cause(result.stderr) or result.stderr.strip())
 
 
+#: How uv names a distribution it cannot serve. A version it does not have and a
+#: name it has never heard of are different diagnostics, and both mean the channel
+#: does not publish the pin a ``blocked_by`` records.
+UNPUBLISHED_RE = (
+    re.compile(r"no version of ([A-Za-z0-9._-]+(?:\[[a-z,]+\])?)"),
+    re.compile(r"([A-Za-z0-9._-]+(?:\[[a-z,]+\])?) was not found in the package registry"),
+)
+
+
 def channel_cause(stderr: str) -> str:
     """Keep the actionable part of a uv resolution failure."""
     lines = [line.strip() for line in stderr.splitlines() if line.strip()]
@@ -357,7 +366,7 @@ def channel_cause(stderr: str) -> str:
     if not keep:
         return ""
     cause = next((line for line in keep if line.startswith("cause:")), keep[0])
-    missing = re.findall(r"no version of ([A-Za-z0-9._-]+(?:\[[a-z,]+\])?)", cause)
+    missing = [name for pattern in UNPUBLISHED_RE for name in pattern.findall(cause)]
     if missing:
         return f"{cause}\n  (the channel does not publish: {', '.join(dict.fromkeys(missing))})"
     return cause
