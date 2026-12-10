@@ -1,12 +1,43 @@
 # lm-evaluation-harness adapter container for eval-hub
-FROM registry.access.redhat.com/ubi9/python-312:latest
+#
+# Dependencies are installed from a generated lock rather than from the
+# declaration, so one file builds both tiers (docs/dependencies.md):
+#
+#   community  BASE_IMAGE=registry.access.redhat.com/ubi9/python-312:latest
+#              REQUIREMENTS=requirements.lock
+#
+#   RHOAI      BASE_IMAGE=quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest>
+#              REQUIREMENTS=requirements.aipcc.lock
+#
+# The RHOAI tier cannot be built yet: the channel does not publish the pinned
+# lm_eval 0.4.13, so there is no requirements.aipcc.lock. aipcc.yaml records that
+# as blocked_by, and this comment changes with it when the lock lands.
+#
+# The AIPCC base image ships the single-index pip.conf for the channel named in
+# aipcc.yaml; each lock also carries its own --index-url, so no extra index is
+# configured here. Under a hermetic Konflux build the prefetched wheels are used
+# with --no-index, which overrides the lock's index.
+ARG BASE_IMAGE=registry.access.redhat.com/ubi9/python-312:latest
+FROM ${BASE_IMAGE}
+
+ARG REQUIREMENTS=requirements.lock
 
 USER 0
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The PyPI resolution of the harness is all wheels, so this build installs no
+# toolchain. Both files travel with the build context: requirements.txt is the
+# declaration the lock's banner hashes, and the lock is the closure.
+COPY requirements.txt requirements.lock ./
+# --no-deps: the lock is already the complete closure, so the resolver must not
+# pick anything else. A lock that carries hashes (the channel lock) is installed
+# with --require-hashes, so a non-hermetic build verifies them too instead of
+# trusting the index.
+RUN test -f "${REQUIREMENTS}" && \
+    HASHES= && \
+    if grep -q -- '--hash=' "${REQUIREMENTS}"; then HASHES=--require-hashes; fi && \
+    pip install --no-cache-dir --no-deps ${HASHES} -r "${REQUIREMENTS}"
 
 # Apply the reviewed task fixes to the exact pinned Harness used by its CLI.
 COPY scripts/apply_harness_fixes.py /tmp/apply_harness_fixes.py

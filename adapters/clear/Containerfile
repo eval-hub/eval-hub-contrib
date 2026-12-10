@@ -42,10 +42,14 @@ RUN if [ "${INSTALL_BUILD_TOOLS}" = "true" ]; then \
 # Both locks travel with the build context so the image can be verified against
 # either tier without a second Dockerfile; requirements.txt travels with them
 # because it is the declaration the lock's banner hashes. --no-deps: the lock is
-# already the complete closure, so the resolver must not pick anything else.
+# already the complete closure, so the resolver must not pick anything else. A
+# lock that carries hashes (the channel lock) is installed with --require-hashes,
+# so a non-hermetic build verifies them too instead of trusting the index.
 COPY requirements.txt requirements.lock requirements.aipcc.lock ./
 RUN test -f "${REQUIREMENTS}" && \
-    pip install --no-cache-dir --no-deps -r "${REQUIREMENTS}"
+    HASHES= && \
+    if grep -q -- '--hash=' "${REQUIREMENTS}"; then HASHES=--require-hashes; fi && \
+    pip install --no-cache-dir --no-deps ${HASHES} -r "${REQUIREMENTS}"
 
 COPY main.py .
 # Imported by main (RED_HAT_CLEAR_DASHBOARD_CSS, RED_HAT_DASHBOARD_JS_PATCHES); not fetched remotely.

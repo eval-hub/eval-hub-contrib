@@ -1,0 +1,499 @@
+# GENERATED FILE — do not edit. Change requirements.txt, then run `make deps`.
+#
+#   adapter      lm-eval
+#   purpose      PyPI resolution — community image and tests
+#   index        https://pypi.org/simple
+#   python       3.12
+#   platforms    x86_64
+#   declaration  requirements.txt (pins sha256 d1ca73509894c56d)
+#   generator    uv pip compile requirements.txt --python-version 3.12 --python-platform x86_64-manylinux_2_34
+#
+
+--index-url https://pypi.org/simple
+
+absl-py==2.5.1
+    # via
+    #   rouge-score
+aiobotocore==2.26.0
+    # via
+    #   -r adapters/lm-eval/requirements.txt
+    #   s3fs
+aiohappyeyeballs==2.7.1
+    # via
+    #   aiohttp
+aiohttp==3.14.5
+    # via
+    #   aiobotocore
+    #   fsspec
+    #   lm-eval
+    #   s3fs
+aioitertools==0.13.0
+    # via
+    #   aiobotocore
+aiosignal==1.4.0
+    # via
+    #   aiohttp
+annotated-doc==0.0.7
+    # via
+    #   typer
+annotated-types==0.8.0
+    # via
+    #   pydantic
+antlr4-python3-runtime==4.11.0
+    # via
+    #   latex2sympy2-extended
+    #   lm-eval
+anyio==4.16.0
+    # via
+    #   eval-hub-sdk
+    #   httpx
+    #   httpx2
+attrs==26.1.0
+    # via
+    #   aiohttp
+    #   jsonschema
+    #   referencing
+boto3==1.41.5
+    # via
+    #   aiobotocore
+botocore==1.41.5
+    # via
+    #   aiobotocore
+    #   boto3
+    #   s3transfer
+certifi==2026.11.20
+    # via
+    #   httpcore
+    #   httpx
+    #   requests
+chardet==6.0.0.post1
+    # via
+    #   mbstrdecoder
+charset-normalizer==3.5.3
+    # via
+    #   requests
+click==8.5.1
+    # via
+    #   huggingface-hub
+    #   nltk
+    #   olot
+cloudpickle==3.1.3
+    # via
+    #   joblib
+colorama==0.4.6
+    # via
+    #   sacrebleu
+dataproperty==1.1.1
+    # via
+    #   pytablewriter
+    #   tabledata
+datasets==5.2.0
+    # via
+    #   -r adapters/lm-eval/requirements.txt
+    #   evaluate
+    #   lm-eval
+defusedxml==0.7.1
+    # via
+    #   nltk
+dill==0.4.1
+    # via
+    #   datasets
+    #   evaluate
+    #   lm-eval
+    #   multiprocess
+eval-hub-sdk==1.0.7
+    # via
+    #   -r adapters/lm-eval/requirements.txt
+evaluate==0.4.6
+    # via
+    #   lm-eval
+filelock==4.4.1
+    # via
+    #   datasets
+    #   huggingface-hub
+frozenlist==1.8.0
+    # via
+    #   aiohttp
+    #   aiosignal
+fsspec==2026.9.0
+    # via
+    #   -r adapters/lm-eval/requirements.txt
+    #   datasets
+    #   evaluate
+    #   huggingface-hub
+    #   s3fs
+googleapis-common-protos==1.76.0
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+grpcio==1.86.0
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+h11==0.16.0
+    # via
+    #   httpcore
+    #   httpcore2
+hf-xet==1.8.2
+    # via
+    #   huggingface-hub
+httpcore==1.0.9
+    # via
+    #   httpx
+httpcore2==2.18.1
+    # via
+    #   httpx2
+httpx==0.29.0
+    # via
+    #   eval-hub-sdk
+httpx2==2.18.1
+    # via
+    #   huggingface-hub
+huggingface-hub==2.6.0
+    # via
+    #   datasets
+    #   evaluate
+    #   tokenizers
+    #   transformers
+idna==3.21
+    # via
+    #   anyio
+    #   httpx
+    #   httpx2
+    #   requests
+    #   yarl
+immutabledict==4.3.1
+    # via
+    #   lm-eval
+importlib-metadata==10.2.0
+    # via
+    #   eval-hub-sdk
+jinja2==3.1.6
+    # via
+    #   lm-eval
+jmespath==1.1.0
+    # via
+    #   aiobotocore
+    #   boto3
+    #   botocore
+joblib==1.6.0
+    # via
+    #   nltk
+    #   scikit-learn
+jsonschema==4.26.0
+    # via
+    #   oras
+jsonschema-specifications==2025.9.1
+    # via
+    #   jsonschema
+langdetect==1.0.9
+    # via
+    #   lm-eval
+latex2sympy2-extended==1.11.0
+    # via
+    #   math-verify
+lazy-importer==0.1.0
+    # via
+    #   importlib-metadata
+lm-eval==0.4.13
+    # via
+    #   -r adapters/lm-eval/requirements.txt
+lxml==6.2.1
+    # via
+    #   sacrebleu
+markdown-it-py==4.3.0
+    # via
+    #   rich
+markupsafe==3.0.4
+    # via
+    #   jinja2
+math-verify==0.9.0
+    # via
+    #   lm-eval
+mbstrdecoder==1.1.5
+    # via
+    #   dataproperty
+    #   pytablewriter
+    #   typepy
+mdurl==0.1.2
+    # via
+    #   markdown-it-py
+more-itertools==11.2.1
+    # via
+    #   lm-eval
+mpmath==1.3.0
+    # via
+    #   sympy
+multidict==6.9.1
+    # via
+    #   aiobotocore
+    #   aiohttp
+    #   yarl
+multiprocess==0.70.19
+    # via
+    #   datasets
+    #   evaluate
+narwhals==2.31.0
+    # via
+    #   scikit-learn
+nltk==3.10.4
+    # via
+    #   -r adapters/lm-eval/requirements.txt
+    #   lm-eval
+    #   rouge-score
+numpy==2.5.5
+    # via
+    #   datasets
+    #   evaluate
+    #   lm-eval
+    #   pandas
+    #   rouge-score
+    #   sacrebleu
+    #   scikit-learn
+    #   scipy
+    #   transformers
+olot==1.2.2
+    # via
+    #   eval-hub-sdk
+opentelemetry-api==1.46.1
+    # via
+    #   eval-hub-sdk
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-otlp-common==0.67b1
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-exporter-otlp-proto-common==1.46.1
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-exporter-otlp-proto-grpc==1.46.1
+    # via
+    #   eval-hub-sdk
+opentelemetry-proto==1.46.1
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-sdk==1.46.1
+    # via
+    #   eval-hub-sdk
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-semantic-conventions==0.67b1
+    # via
+    #   opentelemetry-sdk
+oras==0.2.44
+    # via
+    #   eval-hub-sdk
+packaging==26.4
+    # via
+    #   datasets
+    #   evaluate
+    #   huggingface-hub
+    #   transformers
+    #   typepy
+pandas==3.1.2
+    # via
+    #   datasets
+    #   evaluate
+pathvalidate==3.3.1
+    # via
+    #   pytablewriter
+portalocker==4.4.2
+    # via
+    #   sacrebleu
+propcache==0.5.4
+    # via
+    #   aiohttp
+    #   yarl
+protobuf==7.37.0
+    # via
+    #   googleapis-common-protos
+    #   opentelemetry-proto
+pyarrow==26.0.1
+    # via
+    #   datasets
+pydantic==2.14.4
+    # via
+    #   eval-hub-sdk
+    #   olot
+    #   pydantic-settings
+    #   typer
+pydantic-core==2.50.5
+    # via
+    #   pydantic
+pydantic-settings==2.16.4
+    # via
+    #   eval-hub-sdk
+pygments==2.21.0
+    # via
+    #   rich
+pytablewriter==1.2.1
+    # via
+    #   lm-eval
+python-dateutil==2.9.0.post0
+    # via
+    #   aiobotocore
+    #   botocore
+    #   pandas
+    #   typepy
+python-dotenv==1.2.4
+    # via
+    #   pydantic-settings
+pytz==2026.6
+    # via
+    #   typepy
+pyyaml==6.0.4
+    # via
+    #   datasets
+    #   huggingface-hub
+    #   transformers
+referencing==0.37.0
+    # via
+    #   jsonschema
+    #   jsonschema-specifications
+regex==2026.12.8
+    # via
+    #   nltk
+    #   sacrebleu
+    #   tiktoken
+    #   transformers
+requests==2.34.2
+    # via
+    #   evaluate
+    #   lm-eval
+    #   oras
+    #   tiktoken
+rich==15.0.0
+    # via
+    #   typer
+rouge-score==0.1.2
+    # via
+    #   lm-eval
+rpds-py==2026.9.1
+    # via
+    #   jsonschema
+    #   referencing
+s3fs==2026.9.0
+    # via
+    #   -r adapters/lm-eval/requirements.txt
+    #   fsspec
+s3transfer==0.15.0
+    # via
+    #   boto3
+sacrebleu==2.6.0
+    # via
+    #   lm-eval
+safetensors==0.8.0
+    # via
+    #   transformers
+scikit-learn==1.10.0
+    # via
+    #   lm-eval
+scipy==1.18.1
+    # via
+    #   scikit-learn
+setuptools==84.2.1
+    # via
+    #   pytablewriter
+shellingham==1.5.4
+    # via
+    #   typer
+six==1.17.0
+    # via
+    #   langdetect
+    #   python-dateutil
+    #   rouge-score
+sqlitedict==2.1.0
+    # via
+    #   lm-eval
+sympy==1.14.0
+    # via
+    #   latex2sympy2-extended
+    #   lm-eval
+tabledata==1.3.5
+    # via
+    #   pytablewriter
+tabulate==0.10.0
+    # via
+    #   sacrebleu
+tcolorpy==0.1.7
+    # via
+    #   pytablewriter
+tenacity==9.2.1
+    # via
+    #   lm-eval
+threadpoolctl==3.8.0
+    # via
+    #   scikit-learn
+tiktoken==0.14.0
+    # via
+    #   lm-eval
+tokenizers==0.23.3
+    # via
+    #   -r adapters/lm-eval/requirements.txt
+    #   transformers
+tqdm==4.70.1
+    # via
+    #   datasets
+    #   evaluate
+    #   huggingface-hub
+    #   lm-eval
+    #   nltk
+    #   transformers
+transformers==5.22.2
+    # via
+    #   -r adapters/lm-eval/requirements.txt
+truststore==0.10.5
+    # via
+    #   httpcore2
+    #   httpx2
+typepy==1.3.5
+    # via
+    #   dataproperty
+    #   pytablewriter
+    #   tabledata
+typer==0.29.3
+    # via
+    #   transformers
+typing-extensions==4.16.0
+    # via
+    #   aiohttp
+    #   aiosignal
+    #   anyio
+    #   grpcio
+    #   httpx2
+    #   huggingface-hub
+    #   lm-eval
+    #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+    #   pydantic
+    #   pydantic-core
+    #   pydantic-settings
+    #   referencing
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via
+    #   pydantic
+    #   pydantic-settings
+urllib3==2.8.0
+    # via
+    #   botocore
+    #   eval-hub-sdk
+    #   requests
+word2number==1.1
+    # via
+    #   lm-eval
+wrapt==1.17.3
+    # via
+    #   aiobotocore
+xxhash==4.1.0
+    # via
+    #   datasets
+    #   evaluate
+yarl==1.25.1
+    # via
+    #   aiohttp
+zipp==4.1.2
+    # via
+    #   importlib-metadata
