@@ -51,7 +51,7 @@ agent:
 runtime:
   k8s:
     image: quay.io/evalhub/community-pyrit:latest
-    image_pull_policy: Always
+    image_pull_policy: always
     entrypoint:
       - python
       - main.py
