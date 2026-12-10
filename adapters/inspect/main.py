@@ -218,6 +218,10 @@ class InspectAdapter(FrameworkAdapter):
             # without identifying the samples that skipped interaction.
             if task_spec == "inspect_petri/audit" and not evaluation_results:
                 if petri_had_no_target_interaction(eval_log):
+                    # Petri emits the same warning when the auditor ends the audit early
+                    # and when it reaches max_turns without interacting with the target.
+                    # Keep the message generic so it reports only what we can confirm:
+                    # no audit interacted with the target.
                     raise _PetriResultsError(
                         "No Petri audit interacted with the target.",
                         "petri_no_target_interaction",
