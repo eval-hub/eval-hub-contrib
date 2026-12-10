@@ -447,6 +447,30 @@ class SpecifierTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             deps.satisfies("^1.2", "1.2.0")
 
+    def test_a_wildcard_keeps_the_segments_it_names(self) -> None:
+        """`==1.0.*` is the 1.0 series: a trimmed prefix would widen it to every 1.x."""
+        self.assertTrue(deps.satisfies("==1.0.*", "1.0"))
+        self.assertTrue(deps.satisfies("==1.0.*", "1.0.5"))
+        self.assertFalse(deps.satisfies("==1.0.*", "1.1.0"))
+        self.assertFalse(deps.satisfies("==1.0.*", "1.9.9"))
+        # A wildcard on the major alone still covers the whole major.
+        self.assertTrue(deps.satisfies("==1.*", "1.9.9"))
+
+    def test_a_compatible_release_ending_in_zero_fixes_its_minor(self) -> None:
+        """`~=1.0.0` is `>=1.0.0, ==1.0.*`, so 1.1 is not a candidate."""
+        self.assertTrue(deps.satisfies("~=1.0.0", "1.0"))
+        self.assertTrue(deps.satisfies("~=1.0.0", "1.0.5"))
+        self.assertFalse(deps.satisfies("~=1.0.0", "1.1.0"))
+        # One segment fewer leaves the minor free, as PEP 440 says it does.
+        self.assertTrue(deps.satisfies("~=1.0", "1.9.0"))
+
+    def test_an_excluding_wildcard_is_compared_not_rejected(self) -> None:
+        """`!=1.0.*` is a PEP 440 specifier, not an unsupported clause."""
+        self.assertFalse(deps.satisfies("!=1.0.*", "1.0.5"))
+        self.assertTrue(deps.satisfies("!=1.0.*", "1.1.0"))
+        self.assertTrue(deps.satisfies("!=1.0.*", "2.0.0"))
+        self.assertTrue(deps.satisfies(">=1.0,!=1.0.*", "1.1.0"))
+
     def test_a_post_release_follows_its_final_release(self) -> None:
         """1.0.6.post1 satisfies a range that admits 1.0.6, and sorts after it."""
         self.assertTrue(deps.satisfies("~=1.0.6", "1.0.6.post1"))
@@ -478,6 +502,16 @@ class SpecifierTest(unittest.TestCase):
             }
             drift = deps.direct_drift(adapter, pins)
         self.assertEqual(drift, [("pkg-a", ">=2.0.0", "1.9.0")])
+
+    def test_drift_catches_a_pin_outside_a_wildcard_series(self) -> None:
+        """The guard still fails a pin a `==X.Y.*` clause forbids."""
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a==1.0.*\n")
+            pins = {
+                "pkg-a": deps.Resolved(version="1.9.0"),
+            }
+            drift = deps.direct_drift(adapter, pins)
+        self.assertEqual(drift, [("pkg-a", "==1.0.*", "1.9.0")])
 
 
 class ExplicitSelectionTest(unittest.TestCase):

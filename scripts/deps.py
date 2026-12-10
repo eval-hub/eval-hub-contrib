@@ -101,6 +101,10 @@ def version_key(version: str) -> tuple[tuple[int, ...], int, str]:
     `1.0+rhaiv.1`, which is the label the midstream release tags produce. A version
     this cannot read is an error rather than a silent pass, so a lock the check
     does not understand is reported instead of accepted.
+
+    Trailing zeros are dropped because PEP 440 equality ignores them, so this key
+    is for ordering and for an exact clause only. A clause that keeps the release
+    segment structure needs `release_key` instead.
     """
     match = VERSION_RE.match(version.strip())
     if not match:
@@ -121,6 +125,26 @@ def version_key(version: str) -> tuple[tuple[int, ...], int, str]:
     return release, rank, suffix
 
 
+def release_key(version: str) -> tuple[int, ...]:
+    """The release segments exactly as written, trailing zeros kept.
+
+    ``version_key`` drops trailing zeros because `1.2` and `1.2.0` are the same
+    release, but a clause that keeps the segment structure has to compare the
+    segments the specifier wrote: ``==1.0.*`` is the 1.0 series, not every 1.x, and
+    ``~=1.0.0`` fixes the minor at 0. Trimming first would widen both.
+    """
+    match = VERSION_RE.match(version.strip())
+    if not match:
+        raise ValueError(f"cannot compare version {version!r}")
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def covers_prefix(wanted: str, version: str) -> bool:
+    """Whether ``version`` sits under the ``X.Y.*`` prefix ``wanted`` names."""
+    prefix = release_key(wanted[:-2])
+    return release_key(version)[: len(prefix)] == prefix
+
+
 def satisfies(specifier: str, version: str) -> bool:
     """Whether ``version`` meets a declaration specifier such as ``~=1.0.6``."""
     for clause in specifier.split(","):
@@ -135,12 +159,16 @@ def satisfies(specifier: str, version: str) -> bool:
             ok = version.strip() == wanted
         elif operator == "==":
             if wanted.endswith(".*"):
-                prefix = version_key(wanted[:-2])[0]
-                ok = version_key(version)[0][: len(prefix)] == prefix
+                ok = covers_prefix(wanted, version)
             else:
                 ok = version_key(version) == version_key(wanted)
         elif operator == "!=":
-            ok = version_key(version) != version_key(wanted)
+            # PEP 440 allows the wildcard here too: `!=1.0.*` excludes that series
+            # rather than being an unsupported clause.
+            if wanted.endswith(".*"):
+                ok = not covers_prefix(wanted, version)
+            else:
+                ok = version_key(version) != version_key(wanted)
         elif operator == ">=":
             ok = version_key(version) >= version_key(wanted)
         elif operator == "<=":
@@ -150,8 +178,8 @@ def satisfies(specifier: str, version: str) -> bool:
         elif operator == "<":
             ok = version_key(version) < version_key(wanted)
         else:  # ~= : the last segment of the wanted release is free to move
-            fixed = version_key(wanted)[0][:-1] or version_key(wanted)[0]
-            ok = version_key(version) >= version_key(wanted) and version_key(version)[0][: len(fixed)] == fixed
+            fixed = release_key(wanted)[:-1] or release_key(wanted)
+            ok = version_key(version) >= version_key(wanted) and release_key(version)[: len(fixed)] == fixed
         if not ok:
             return False
     return True
