@@ -164,21 +164,21 @@ pending until the product pipeline runs it.
 ## Converting another adapter
 
 1. Add `adapters/<name>/aipcc.yaml` with the channel, Python version, platforms
-   and base image (`adapters/clear/aipcc.yaml` is the template). The base image is
-   checked: it must be named in the adapter's `Containerfile` and its family must
-   be the channel.
-2. Run `make deps ADAPTERS=<name>`. If the channel cannot serve the declaration,
+   and base image (`adapters/clear/aipcc.yaml` is the template).
+2. Switch the `Containerfile` to install from `$(REQUIREMENTS)` instead of
+   `requirements.txt`, with `ARG BASE_IMAGE` / `ARG REQUIREMENTS` and the
+   build-toolchain switch if the PyPI resolution needs one. Name the AIPCC base
+   image in the file: the generator requires the manifest's `base_image` to be
+   named here, so this comes before step 3.
+3. Run `make deps ADAPTERS=<name>`. If the channel cannot serve the declaration,
    either follow the two outcomes above, or record the pin as `blocked_by` and
    convert the PyPI tier only; the channel lock and the RHOAI image follow when the
    channel catches up. Recording the state is better than a half-written pair of
    locks: `lock` and `verify` then agree that the adapter is converted but the
    channel is behind, and `verify` fails as soon as it is not.
-3. Switch the `Containerfile` to install from `$(REQUIREMENTS)` instead of
-   `requirements.txt`, with `ARG BASE_IMAGE` / `ARG REQUIREMENTS` and the
-   build-toolchain switch if the PyPI resolution needs one.
 4. Run `make deps-verify` and the adapter's tests; build the community image once
    to confirm the lock installs.
-5. Commit the three files together. CI (`verify-deps.yml`) keeps them honest from
+5. Commit the four files together. CI (`verify-deps.yml`) keeps them honest from
    then on.
 
 Converting an adapter does not change what it ships: the lock is the resolution
