@@ -15,12 +15,3 @@ platforms: [x86_64, aarch64, ppc64le, s390x]
 # Base image tag. The productised build pins tag@digest through Renovate; the
 # digest is added when the Konflux component is created.
 base_image: quay.io/aipcc/base-images/cpu-torch2.13-el9.8
-
-# The channel publishes lm_eval 0.4.12-2, not the 0.4.13 this adapter pins (its
-# benchmark table and task fixes are generated from that release), so there is no
-# requirements.aipcc.lock yet. The PyPI lock is generated and verified as usual;
-# this records why the channel lock is missing. `make deps-verify` resolves the
-# channel on every run and fails the moment it succeeds, so the key cannot
-# outlive its cause. Remove it and run `make deps ADAPTERS=lm-eval` once AIPCC
-# onboards the release.
-blocked_by: lm-eval==0.4.13

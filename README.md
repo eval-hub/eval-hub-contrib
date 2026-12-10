@@ -349,7 +349,9 @@ make deps-report
 
 Converted adapters (`adapters/<name>/aipcc.yaml`) install from generated locks, so the
 community image and the RHOAI image are two resolutions of one declaration instead of two
-hand-maintained dependency sets. See [docs/dependencies.md](docs/dependencies.md).
+hand-maintained dependency sets. `clear` and `lm-eval` are converted; both install from a
+PyPI lock and a channel lock, and lm-eval pins the harness release the channel serves so the
+two tiers run the same version. See [docs/dependencies.md](docs/dependencies.md).
 
 ## Publishing a Versioned Framework Image
 

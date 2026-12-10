@@ -9,9 +9,9 @@
 #   RHOAI      BASE_IMAGE=quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest>
 #              REQUIREMENTS=requirements.aipcc.lock
 #
-# The RHOAI tier cannot be built yet: the channel does not publish the pinned
-# lm_eval 0.4.13, so there is no requirements.aipcc.lock. aipcc.yaml records that
-# as blocked_by, and this comment changes with it when the lock lands.
+# Both locks resolve lm_eval 0.4.12, the newest harness the channel publishes, so
+# the two tiers run the same release. The channel lock carries hashes for all four
+# architectures in aipcc.yaml and is installed with --require-hashes.
 #
 # The AIPCC base image ships the single-index pip.conf for the channel named in
 # aipcc.yaml; each lock also carries its own --index-url, so no extra index is
@@ -26,10 +26,11 @@ USER 0
 
 WORKDIR /app
 
-# The PyPI resolution of the harness is all wheels, so this build installs no
-# toolchain. Both files travel with the build context: requirements.txt is the
-# declaration the lock's banner hashes, and the lock is the closure.
-COPY requirements.txt requirements.lock ./
+# Both locks travel with the build context so the image can be verified against
+# either tier without a second Dockerfile; requirements.txt travels with them
+# because it is the declaration the lock's banner hashes. The PyPI resolution of
+# the harness is all wheels, so this build installs no toolchain.
+COPY requirements.txt requirements.lock requirements.aipcc.lock ./
 # --no-deps: the lock is already the complete closure, so the resolver must not
 # pick anything else. A lock that carries hashes (the channel lock) is installed
 # with --require-hashes, so a non-hermetic build verifies them too instead of

@@ -5,7 +5,7 @@
 #   index        https://pypi.org/simple
 #   python       3.12
 #   platforms    x86_64
-#   declaration  requirements.txt (pins sha256 d1ca73509894c56d)
+#   declaration  requirements.txt (pins sha256 560f9be70f65bbbf)
 #   generator    uv pip compile requirements.txt --python-version 3.12 --python-platform x86_64-manylinux_2_34
 #
 
@@ -107,7 +107,7 @@ eval-hub-sdk==1.0.7
 evaluate==0.4.6
     # via
     #   lm-eval
-filelock==4.4.1
+filelock==4.4.2
     # via
     #   datasets
     #   huggingface-hub
@@ -193,7 +193,7 @@ latex2sympy2-extended==1.11.0
 lazy-importer==0.1.0
     # via
     #   importlib-metadata
-lm-eval==0.4.13
+lm-eval==0.4.12
     # via
     #   -r adapters/lm-eval/requirements.txt
 lxml==6.2.1

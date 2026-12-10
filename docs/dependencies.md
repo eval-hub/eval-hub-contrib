@@ -169,8 +169,10 @@ pending until the product pipeline runs it.
    be the channel.
 2. Run `make deps ADAPTERS=<name>`. If the channel cannot serve the declaration,
    either follow the two outcomes above, or record the pin as `blocked_by` and
-   convert the PyPI tier only (`adapters/lm-eval/aipcc.yaml` is the example); the
-   channel lock and the RHOAI image follow when the channel catches up.
+   convert the PyPI tier only; the channel lock and the RHOAI image follow when the
+   channel catches up. Recording the state is better than a half-written pair of
+   locks: `lock` and `verify` then agree that the adapter is converted but the
+   channel is behind, and `verify` fails as soon as it is not.
 3. Switch the `Containerfile` to install from `$(REQUIREMENTS)` instead of
    `requirements.txt`, with `ARG BASE_IMAGE` / `ARG REQUIREMENTS` and the
    build-toolchain switch if the PyPI resolution needs one.

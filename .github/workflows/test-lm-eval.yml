@@ -20,6 +20,7 @@ jobs:
   # The environment is still the one the image ships: both jobs install the
   # generated lock, so a version the lock pins is the version the tests run
   # against. See docs/dependencies.md.
+  test:
     runs-on: ubuntu-latest
     permissions:
       contents: read

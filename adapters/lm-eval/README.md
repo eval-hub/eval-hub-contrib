@@ -13,7 +13,7 @@ python -m pytest tests/ -m "not local"
 ```
 
 The Containerfile and registry CI job apply the same fixes to the Harness used
-by the `lm_eval` CLI. They are scoped to version 0.4.13 and exact source hashes;
+by the `lm_eval` CLI. They are scoped to the pinned version and exact source hashes;
 a dependency change fails explicitly until the fixes are reviewed or removed.
 Remove the compatibility patches when the consumed upstream release includes
 the corresponding behavior. No runtime package files are rewritten.
@@ -30,27 +30,26 @@ From repo root: `podman build -f adapters/lm-eval/Containerfile -t quay.io/evalh
 ### Dependency locks
 
 The image installs from a generated lock rather than resolving `requirements.txt`
-at build time, so one Containerfile is meant to build both tiers:
+at build time, so one Containerfile builds both tiers:
 
 | Tier | `BASE_IMAGE` | `REQUIREMENTS` |
 |------|--------------|----------------|
 | community (PyPI) | `ubi9/python-312:latest` (default) | `requirements.lock` (default) |
 | RHOAI (AIPCC channel) | `quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest>` | `requirements.aipcc.lock` |
 
-The RHOAI tier **cannot be built yet**. The adapter pins `lm_eval==0.4.13` — its
-benchmark table and reviewed task fixes are generated from that release — and the
-AIPCC channel publishes 0.4.12-2 only. `aipcc.yaml` records that as
-`blocked_by: lm-eval==0.4.13`, so `requirements.aipcc.lock` does not exist and the
-second tier starts working when AIPCC onboards the release. `make deps-verify`
-resolves the channel on every run and fails the moment the pin becomes available,
-so the note cannot outlive its cause: remove the key, run
-`make deps ADAPTERS=lm-eval`, and add the lock to the `Containerfile` `COPY` line.
+Both locks resolve `lm_eval==0.4.12`: that is the newest harness the AIPCC channel
+publishes, and the community image installs the same release so the two tiers
+behave the same. A newer upstream release needs three things together — the pin,
+the benchmark table (`python scripts/generate_benchmarks.py`) and the reviewed
+task fixes in `scripts/apply_harness_fixes.py`, which refuses an unreviewed
+version or source — and it can only reach the RHOAI image once AIPCC serves it.
 
-The community lock is the PyPI resolution. After changing `requirements.txt`, run
-`make deps ADAPTERS=lm-eval` from the repo root and commit the lock; the benchmark
-table and the task fixes are tied to the pinned Harness version, so a change there
-is a reviewed change, not a regeneration. See
-[`docs/dependencies.md`](../../docs/dependencies.md) for what the locks guarantee.
+After changing `requirements.txt`, run `make deps ADAPTERS=lm-eval` from the repo
+root and commit both locks. `make deps-verify` fails if a lock no longer matches
+the declaration or the generator's output, and `make deps-report` prints the
+PyPI/channel difference (the channel is a curated rebuild, so its transitives can
+sit lower than PyPI's). See [`docs/dependencies.md`](../../docs/dependencies.md)
+for what the locks guarantee.
 
 ## Task compatibility fixes
 
@@ -79,7 +78,7 @@ settings are outside this change.
 
 ## Unsupported SCROLLS Qasper benchmark
 
-`scrolls_qasper` is not offered by this adapter. The pinned lm-eval 0.4.13 task
+`scrolls_qasper` is not offered by this adapter. The pinned lm-eval 0.4.12 task
 imports `transformers.data.metrics`, which is unavailable in Transformers
 5.22.2. Requests using `scrolls_qasper` or `lm-eval/scrolls_qasper` fail before
 model execution with this dependency-compatibility reason.
