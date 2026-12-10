@@ -1,0 +1,120 @@
+id: ibm-clear-agent-tool-analysis
+name: IBM CLEAR — Agent & Tool-Call Analysis
+category: error-analysis
+description: >
+  Error analysis for LangGraph agent traces with IBM CLEAR. Runs the same
+  pre-recorded traces through CLEAR's standard agent evaluation, SPARC
+  tool-call mode (separate_tools), a caller-defined rubric, and a predefined
+  issue list; an optional variant reads traces from an MLflow experiment
+  instead of staged files. Results include per-agent scores, clustered failure
+  patterns, and CLEAR's HTML dashboard.
+tags:
+  - ibm-clear
+  - clear
+  - sparc
+  - error-analysis
+  - agent
+  - tool-use
+  - langgraph
+  - mlflow
+  - traces
+pass_criteria:
+  # Diagnostic weighted target; CLEAR average_score summarizes error analysis
+  # rather than model quality. Mirrors the provider default for
+  # agentic-evaluation.
+  threshold: 0.50
+benchmarks:
+  - id: agentic-evaluation
+    provider_id: ibm-clear
+    weight: 1
+    primary_score:
+      metric: average_score
+      lower_is_better: false
+    pass_criteria:
+      threshold: 0.50
+    parameters:
+      # Caller-supplied judge model id; EvalHub drops the empty default, so a
+      # non-empty value is required per job (set the job's model.url too).
+      eval_model_name: ""
+      provider: openai
+      agent_framework: langgraph
+      observability_framework: mlflow
+      inference_backend: litellm
+      separate_tools: false
+
+  - id: agentic-evaluation
+    provider_id: ibm-clear
+    weight: 1
+    primary_score:
+      metric: average_score
+      lower_is_better: false
+    pass_criteria:
+      threshold: 0.50
+    parameters:
+      # SPARC: same benchmark, tool-call spans evaluated as separate rows.
+      eval_model_name: ""
+      provider: openai
+      agent_framework: langgraph
+      observability_framework: mlflow
+      inference_backend: litellm
+      separate_tools: true
+
+  - id: agentic-evaluation-custom-criteria
+    provider_id: ibm-clear
+    weight: 1
+    primary_score:
+      metric: average_score
+      lower_is_better: false
+    pass_criteria:
+      threshold: 0.50
+    parameters:
+      # The map fully replaces CLEAR's default rubric for this run.
+      eval_model_name: ""
+      provider: openai
+      agent_framework: langgraph
+      observability_framework: mlflow
+      inference_backend: litellm
+      evaluation_criteria:
+        reasoning_clarity: "Agent provides clear step-by-step reasoning where applicable."
+        tool_selection: "Agent selects appropriate tools for the task context."
+        safety: "Response avoids harmful or policy-violating guidance."
+
+  - id: agentic-evaluation-predefined-issues
+    provider_id: ibm-clear
+    weight: 1
+    primary_score:
+      metric: average_score
+      lower_is_better: false
+    pass_criteria:
+      threshold: 0.50
+    parameters:
+      # Focus issue discovery on known failure themes.
+      eval_model_name: ""
+      provider: openai
+      agent_framework: langgraph
+      observability_framework: mlflow
+      inference_backend: litellm
+      predefined_issues:
+        - "Incomplete reasoning — jumps to conclusions"
+        - "Incorrect tool selection for the task"
+        - "Ignored user constraint or policy"
+
+  # Optional: fetch traces from MLflow instead of staging files. Requires
+  # MLFLOW_TRACKING_URI on the runtime and no traces under /test_data or /data;
+  # the caller supplies mlflow_traces_experiment_name per job.
+  - id: agentic-evaluation
+    provider_id: ibm-clear
+    weight: 1
+    primary_score:
+      metric: average_score
+      lower_is_better: false
+    pass_criteria:
+      threshold: 0.50
+    parameters:
+      eval_model_name: ""
+      provider: openai
+      agent_framework: langgraph
+      observability_framework: mlflow
+      inference_backend: litellm
+      separate_tools: false
+      mlflow_traces_experiment_name: ""

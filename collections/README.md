@@ -12,6 +12,7 @@ This directory contains pre-defined evaluation collections that group related be
 |----|------|----------|------------|---------------|
 | [`korean-comprehensive-eval`](korean-comprehensive-eval.yaml) | Korean Comprehensive Evaluation | `language-korean` | `kmmlu_direct_law`, `kobest_wic`, `arc_easy` | 0.50 |
 | [`kmmlu-fewshot-comparison`](kmmlu-fewshot-comparison.yaml) | KMMLU Law — Few-Shot Comparison | `language-korean` | `kmmlu_direct_law` (5-shot) | 0.45 |
+| [`ibm-clear-agent-tool-analysis`](ibm-clear-agent-tool-analysis.yaml) | IBM CLEAR — Agent & Tool-Call Analysis | `error-analysis` | `agentic-evaluation` (standard, SPARC, MLflow input), `agentic-evaluation-custom-criteria`, `agentic-evaluation-predefined-issues` | 0.50 |
 
 ## Contributing
 
