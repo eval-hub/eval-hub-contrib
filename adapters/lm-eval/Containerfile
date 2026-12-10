@@ -24,7 +24,7 @@ ARG REQUIREMENTS=requirements.lock
 
 USER 0
 
-WORKDIR /app
+WORKDIR /opt/app-root/src
 
 # Every lock travels with the build context so the image can be verified against
 # either tier without a second Dockerfile; requirements.txt travels with them
@@ -56,8 +56,6 @@ COPY main.py _tasks.py _benchmarks.py _execution.py _results.py ./
 RUN mkdir -p /tmp/.cache/huggingface && \
     chown -R 1001:0 /tmp/.cache && \
     chmod -R g+rwX /tmp/.cache && \
-    chown -R 1001:0 /app && \
-    chmod -R g+rwX /app && \
     chown -R 1001:0 /opt/app-root && \
     chmod -R g+rwX /opt/app-root
 
