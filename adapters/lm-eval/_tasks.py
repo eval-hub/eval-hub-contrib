@@ -43,7 +43,7 @@ COMPOSITE_SUITES: dict[str, list[str]] = {
         "ifeval",
         "triviaqa",
         "nq_open",
-        # Registered as "hendrycks_math500" in lm-eval 0.4.13 ("math_500" is the
+        # Registered as "hendrycks_math500" in lm-eval 0.4.12 ("math_500" is the
         # benchmark ID, not a task name).
         "hendrycks_math500",
     ],
@@ -87,7 +87,7 @@ UNSUPPORTED_BENCHMARKS.update(
     )
 )
 UNSUPPORTED_BENCHMARKS["scrolls_qasper"] = (
-    "the pinned lm-eval 0.4.13 task imports transformers.data.metrics, which "
+    "the pinned lm-eval 0.4.12 task imports transformers.data.metrics, which "
     "Transformers 5.22.2 does not provide; this benchmark cannot run with the "
     "adapter's pinned dependencies. Choose a supported benchmark"
 )
@@ -252,7 +252,7 @@ def resolve_chat_template_mode(
     """Return ``(tokenizer_backend, tokenized_requests)`` for the model args.
 
     On a chat endpoint the server renders the template, so strings are sent as
-    before. On a completions endpoint lm_eval 0.4.13 only renders the Hugging
+    before. On a completions endpoint lm_eval 0.4.12 only renders the Hugging
     Face template when ``tokenizer_backend=huggingface`` and
     ``tokenized_requests=True``; otherwise it hands the endpoint the chat
     history serialised as JSON. That is not a usable prompt, so reject it here

@@ -1,0 +1,17 @@
+# AIPCC build identity for the lm-eval adapter.
+#
+# Read by scripts/deps.py (see docs/dependencies.md). Deliberately flat key/value
+# pairs so the generator needs no YAML library; see docs/dependencies.md before
+# adding keys.
+#
+# The channel is the AIPCC CPU channel the RHOAI build of this adapter resolves
+# against. It is also the identity of the base image: the image publishes the
+# matching single-index pip.conf, so nothing in the build needs an extra index.
+# The adapter serves an OpenAI-compatible endpoint and needs no torch itself; the
+# channel is shared with CLEAR because that is the curated index AIPCC publishes.
+channel: cpu-torch2.13-el9.8
+python: "3.12"
+platforms: [x86_64, aarch64, ppc64le, s390x]
+# Base image tag. The productised build pins tag@digest through Renovate; the
+# digest is added when the Konflux component is created.
+base_image: quay.io/aipcc/base-images/cpu-torch2.13-el9.8

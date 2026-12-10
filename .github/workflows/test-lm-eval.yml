@@ -16,7 +16,10 @@ on:
   workflow_dispatch:
 
 jobs:
-  # ── Integration tests (fully mocked — no lm_eval install required) ──────────
+  # ── Integration tests (the framework calls are mocked) ──────────────────────
+  # The environment is still the one the image ships: both jobs install the
+  # generated lock, so a version the lock pins is the version the tests run
+  # against. See docs/dependencies.md.
   test:
     runs-on: ubuntu-latest
     permissions:
@@ -36,9 +39,7 @@ jobs:
 
       - name: Install test dependencies
         working-directory: adapters/lm-eval
-        run: |
-          SDK_DEP=$(grep 'eval-hub-sdk' requirements.txt)
-          uv pip install --system "$SDK_DEP" -r requirements-test.txt
+        run: uv pip install --system -r requirements.lock -r requirements-test.txt
 
       - name: Run Ruff
         working-directory: adapters/lm-eval
@@ -55,8 +56,8 @@ jobs:
   # ── Registry and manifest checks against the real, pinned lm_eval ───────────
   # The generated benchmark table (_benchmarks.py), the composite suites and the
   # chat-template tests all read lm_eval's own task configs and tokenizer path, so
-  # they need the full requirements.txt. LMEVAL_REQUIRED turns a missing install
-  # into a failure instead of a skip, so this check cannot go green by skipping.
+  # they need the full lock. LMEVAL_REQUIRED turns a missing install into a
+  # failure instead of a skip, so this check cannot go green by skipping.
   registry:
     runs-on: ubuntu-latest
     permissions:
@@ -78,7 +79,7 @@ jobs:
 
       - name: Install adapter and test dependencies
         working-directory: adapters/lm-eval
-        run: uv pip install --system -r requirements.txt -r requirements-test.txt
+        run: uv pip install --system -r requirements.lock -r requirements-test.txt
 
       - name: Benchmark table is current
         working-directory: adapters/lm-eval

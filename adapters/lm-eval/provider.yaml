@@ -537,7 +537,7 @@ benchmarks:
   # Same IDs as the server's ``lm_evaluation_harness`` provider (bare lm-eval
   # task names), so existing collections and job specs can target this adapter
   # by changing only provider_id. Union of the RHOAI 3.5 live provider and server
-  # main; generated from lm-eval 0.4.13 task configs; see _benchmarks.py for how
+  # main; generated from lm-eval 0.4.12 task configs; see _benchmarks.py for how
   # each ID is routed.
   #
   # Deliberately not offered: pile_arxiv, pile_freelaw, pile_hackernews,
@@ -4639,7 +4639,7 @@ benchmarks:
 
       Tests comprehension beyond simple retrieval with 4-choice multiple-choice format.
 
-      Requires an lm-eval build that registers longbenchv2 (not in 0.4.13); lm-eval reports an unknown task
+      Requires an lm-eval build that registers longbenchv2 (not in 0.4.12); lm-eval reports an unknown task
       otherwise.'
     category: long_context
     domains:
@@ -4663,7 +4663,7 @@ benchmarks:
       lower_is_better: false
     pass_criteria:
       threshold: 0.3
-  # lm-eval 0.4.13 registers JSONSchemaBench only as the _easy/_medium/_hard splits; the bare
+  # lm-eval 0.4.12 registers JSONSchemaBench only as the _easy/_medium/_hard splits; the bare
   # "jsonschema_bench" is a tag over them with no results row of its own, so it is not a
   # benchmark here. Older provider catalogs listed that bare ID; the server catalog now
   # uses the split names, which this manifest matches.
@@ -5353,7 +5353,7 @@ benchmarks:
 
       https://github.com/EleutherAI/lm-evaluation-harness/pull/3754
 
-      Requires an lm-eval build that registers mrcr (not in 0.4.13); lm-eval reports an unknown task otherwise.'
+      Requires an lm-eval build that registers mrcr (not in 0.4.12); lm-eval reports an unknown task otherwise.'
     category: long_context
     metrics:
     - auc
@@ -5393,7 +5393,7 @@ benchmarks:
 
       return multiple pieces of information. Primary metric: AUC across length buckets.
 
-      Requires an lm-eval build that registers mrcr_2needle (not in 0.4.13); lm-eval reports an unknown
+      Requires an lm-eval build that registers mrcr_2needle (not in 0.4.12); lm-eval reports an unknown
       task otherwise.'
     category: long_context
     metrics:
@@ -5433,7 +5433,7 @@ benchmarks:
 
       information from a long document. Primary metric: AUC across length buckets.
 
-      Requires an lm-eval build that registers mrcr_4needle (not in 0.4.13); lm-eval reports an unknown
+      Requires an lm-eval build that registers mrcr_4needle (not in 0.4.12); lm-eval reports an unknown
       task otherwise.'
     category: long_context
     metrics:
@@ -5473,7 +5473,7 @@ benchmarks:
 
       from a long document. Primary metric: AUC across length buckets.
 
-      Requires an lm-eval build that registers mrcr_8needle (not in 0.4.13); lm-eval reports an unknown
+      Requires an lm-eval build that registers mrcr_8needle (not in 0.4.12); lm-eval reports an unknown
       task otherwise.'
     category: long_context
     metrics:

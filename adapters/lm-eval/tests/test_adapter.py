@@ -1484,7 +1484,7 @@ def _offline_chat_tokenizer(path: Path) -> str:
 def test_pinned_lmeval_renders_the_template_only_with_tokenized_requests(
     tmp_path, lmeval
 ):
-    """lm_eval 0.4.13 on local-completions: JSON string vs a rendered template.
+    """lm_eval 0.4.12 on local-completions: JSON string vs a rendered template.
 
     Documents why the adapter must send tokenized_requests=True here, and checks
     the model args it builds select the rendering path.

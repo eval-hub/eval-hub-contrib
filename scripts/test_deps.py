@@ -8,6 +8,8 @@ suite is cheap enough to run on every pull request.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -49,12 +51,18 @@ class ParseManifestTest(unittest.TestCase):
                 "channel: cpu-torch9-el9  # trailing comment\n"
                 'python: "3.13"\n'
                 "platforms: [x86_64, aarch64]\n"
+                'quoted_platforms: ["x86_64", \'s390x\']\n'
+                "blocked_by: lm-eval==0.4.13\n"
                 "\n"
             )
             manifest = deps.parse_manifest(path)
         self.assertEqual(manifest["channel"], "cpu-torch9-el9")
         self.assertEqual(manifest["python"], "3.13")
         self.assertEqual(manifest["platforms"], ["x86_64", "aarch64"])
+        # A quoted item is an architecture, not the literal '"x86_64"': the value
+        # would otherwise reach uv as '"x86_64"-manylinux_2_34'.
+        self.assertEqual(manifest["quoted_platforms"], ["x86_64", "s390x"])
+        self.assertEqual(manifest["blocked_by"], "lm-eval==0.4.13")
 
 
 class ParseDirectTest(unittest.TestCase):
@@ -377,15 +385,18 @@ class UvEnvironmentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
             with mock.patch.dict(os.environ, environment, clear=False):
-                with mock.patch.object(deps.subprocess, "run", fake_run):
-                    deps.uv_compile(
-                        adapter,
-                        deps.PYPI_INDEX,
-                        "x86_64",
-                        Path(tmp) / "out.txt",
-                        hashes=False,
-                        no_build=False,
-                    )
+                # uv discovery is separate from the resolution: without this a host
+                # with no uv exits before the mocked subprocess.run is reached.
+                with mock.patch.object(deps, "uv", return_value="uv"):
+                    with mock.patch.object(deps.subprocess, "run", fake_run):
+                        deps.uv_compile(
+                            adapter,
+                            deps.PYPI_INDEX,
+                            "x86_64",
+                            Path(tmp) / "out.txt",
+                            hashes=False,
+                            no_build=False,
+                        )
         return seen
 
     def test_inherited_index_settings_do_not_reach_uv(self) -> None:
@@ -417,6 +428,315 @@ class PlatformTest(unittest.TestCase):
 
     def test_explicit_triple_is_kept(self) -> None:
         self.assertEqual(deps.uv_platform("x86_64-manylinux_2_28"), "x86_64-manylinux_2_28")
+
+
+class SpecifierTest(unittest.TestCase):
+    """A committed direct pin has to be a version the declaration allows."""
+
+    def test_exact_compatible_and_ordered_specifiers(self) -> None:
+        self.assertTrue(deps.satisfies("==0.4.13", "0.4.13"))
+        self.assertFalse(deps.satisfies("==0.4.13", "0.4.12"))
+        self.assertTrue(deps.satisfies("~=1.0.6", "1.0.7"))
+        self.assertFalse(deps.satisfies("~=1.0.6", "1.1.0"))
+        self.assertTrue(deps.satisfies(">=2.0.0,<3", "2.3.3"))
+        self.assertFalse(deps.satisfies(">=2.0.0,<3", "3.0.0"))
+        self.assertTrue(deps.satisfies("==1.2.*", "1.2.9"))
+        self.assertFalse(deps.satisfies("==1.2.*", "1.3.0"))
+
+    def test_unknown_specifier_is_an_error_not_a_pass(self) -> None:
+        with self.assertRaises(ValueError):
+            deps.satisfies("^1.2", "1.2.0")
+
+    def test_a_wildcard_keeps_the_segments_it_names(self) -> None:
+        """`==1.0.*` is the 1.0 series: a trimmed prefix would widen it to every 1.x."""
+        self.assertTrue(deps.satisfies("==1.0.*", "1.0"))
+        self.assertTrue(deps.satisfies("==1.0.*", "1.0.5"))
+        self.assertFalse(deps.satisfies("==1.0.*", "1.1.0"))
+        self.assertFalse(deps.satisfies("==1.0.*", "1.9.9"))
+        # A wildcard on the major alone still covers the whole major.
+        self.assertTrue(deps.satisfies("==1.*", "1.9.9"))
+
+    def test_a_compatible_release_ending_in_zero_fixes_its_minor(self) -> None:
+        """`~=1.0.0` is `>=1.0.0, ==1.0.*`, so 1.1 is not a candidate."""
+        self.assertTrue(deps.satisfies("~=1.0.0", "1.0"))
+        self.assertTrue(deps.satisfies("~=1.0.0", "1.0.5"))
+        self.assertFalse(deps.satisfies("~=1.0.0", "1.1.0"))
+        # One segment fewer leaves the minor free, as PEP 440 says it does.
+        self.assertTrue(deps.satisfies("~=1.0", "1.9.0"))
+
+    def test_an_excluding_wildcard_is_compared_not_rejected(self) -> None:
+        """`!=1.0.*` is a PEP 440 specifier, not an unsupported clause."""
+        self.assertFalse(deps.satisfies("!=1.0.*", "1.0.5"))
+        self.assertTrue(deps.satisfies("!=1.0.*", "1.1.0"))
+        self.assertTrue(deps.satisfies("!=1.0.*", "2.0.0"))
+        self.assertTrue(deps.satisfies(">=1.0,!=1.0.*", "1.1.0"))
+
+    def test_a_post_release_follows_its_final_release(self) -> None:
+        """1.0.6.post1 satisfies a range that admits 1.0.6, and sorts after it."""
+        self.assertTrue(deps.satisfies("~=1.0.6", "1.0.6.post1"))
+        self.assertTrue(deps.satisfies(">=1.0.6,<1.0.7", "1.0.6.post1"))
+        self.assertGreater(deps.version_key("1.0.6.post1"), deps.version_key("1.0.6"))
+
+    def test_a_post_release_is_not_the_final_release(self) -> None:
+        """An exact pin still means that release, not its post-release."""
+        self.assertFalse(deps.satisfies("==1.0.6", "1.0.6.post1"))
+        self.assertTrue(deps.satisfies("==1.0.6.post1", "1.0.6.post1"))
+
+    def test_a_pre_release_still_precedes_its_final_release(self) -> None:
+        self.assertLess(deps.version_key("1.0rc1"), deps.version_key("1.0"))
+        self.assertFalse(deps.satisfies(">=1.0", "1.0rc1"))
+
+    def test_a_local_build_label_does_not_move_the_public_version(self) -> None:
+        """`==0.4.12` matches the midstream's `0.4.12+rhaiv.1` build."""
+        self.assertTrue(deps.satisfies("==0.4.12", "0.4.12+rhaiv.1"))
+        self.assertTrue(deps.satisfies(">=0.4.11,<0.4.13", "0.4.12+rhaiv.1"))
+        self.assertFalse(deps.satisfies("!=0.4.12", "0.4.12+rhaiv.1"))
+        self.assertEqual(deps.version_key("0.4.12+rhaiv.1"), deps.version_key("0.4.12"))
+
+    def test_drift_names_the_pin_the_declaration_forbids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=2.0.0\nsdk[adapter]~=1.0.6\n")
+            pins = {
+                "pkg-a": deps.Resolved(version="1.9.0"),
+                "sdk": deps.Resolved(version="1.0.7"),
+            }
+            drift = deps.direct_drift(adapter, pins)
+        self.assertEqual(drift, [("pkg-a", ">=2.0.0", "1.9.0")])
+
+    def test_drift_catches_a_pin_outside_a_wildcard_series(self) -> None:
+        """The guard still fails a pin a `==X.Y.*` clause forbids."""
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a==1.0.*\n")
+            pins = {
+                "pkg-a": deps.Resolved(version="1.9.0"),
+            }
+            drift = deps.direct_drift(adapter, pins)
+        self.assertEqual(drift, [("pkg-a", "==1.0.*", "1.9.0")])
+
+
+class ExplicitSelectionTest(unittest.TestCase):
+    """Naming an unconverted adapter must not overwrite its hand-built lock."""
+
+    def test_lock_refuses_an_adapter_without_a_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", manifest={}, has_manifest=False)
+            (Path(tmp) / deps.PYPI_LOCK).write_text("pkg-a==0.1  # hand-built\n")
+            with mock.patch("sys.stderr") as stderr:
+                status = deps.cmd_lock([adapter])
+            message = "".join(call.args[0] for call in stderr.write.call_args_list)
+            committed = (Path(tmp) / deps.PYPI_LOCK).read_text()
+        self.assertEqual(status, 2)
+        self.assertIn("not converted", message)
+        self.assertEqual(committed, "pkg-a==0.1  # hand-built\n")
+
+
+class ManifestImageTest(unittest.TestCase):
+    """The manifest's base image is authoritative, so it is checked."""
+
+    MANIFEST = {
+        "channel": "cpu-test",
+        "platforms": ["x86_64"],
+        "base_image": "quay.io/aipcc/base-images/cpu-test",
+    }
+
+    def verify(self, containerfile: str, manifest: dict | None = None) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(
+                Path(tmp), "pkg-a>=1.0\n", manifest=manifest or self.MANIFEST, has_manifest=True
+            )
+            (Path(tmp) / "Containerfile").write_text(containerfile)
+            (Path(tmp) / deps.PYPI_LOCK).write_text("pkg-a==1.0\n")
+            (Path(tmp) / deps.CHANNEL_LOCK).write_text("pkg-a==1.0\n")
+            with mock.patch("sys.stderr") as stderr:
+                status = deps.cmd_verify([adapter])
+            return status, "".join(call.args[0] for call in stderr.write.call_args_list)
+
+    def problems(self, manifest: dict, containerfile: str) -> list[str]:
+        """The manifest checks on their own, so no resolver is involved."""
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", manifest=manifest, has_manifest=True)
+            (Path(tmp) / "Containerfile").write_text(containerfile)
+            return deps.manifest_problems(adapter)
+
+    def test_a_containerfile_that_does_not_name_the_image_is_a_config_error(self) -> None:
+        status, message = self.verify("FROM registry.access.redhat.com/ubi9/python-312:latest\n")
+        self.assertEqual(status, 1)
+        self.assertIn("is not named in the Containerfile", message)
+
+    def test_a_base_image_on_another_channel_is_a_config_error(self) -> None:
+        other = dict(self.MANIFEST, base_image="quay.io/aipcc/base-images/cpu-other")
+        status, message = self.verify(
+            "# quay.io/aipcc/base-images/cpu-other:<tag>@sha256:<digest>\n", manifest=other
+        )
+        self.assertEqual(status, 1)
+        self.assertIn("does not match channel", message)
+
+    def test_a_tagged_base_image_is_accepted(self) -> None:
+        """The manifest is where the tag lives, so a tagged value is the normal one."""
+        manifest = dict(self.MANIFEST, base_image="quay.io/aipcc/base-images/cpu-test:1.2.3")
+        problems = self.problems(manifest, "# quay.io/aipcc/base-images/cpu-test:<tag>\n")
+        self.assertEqual(problems, [])
+
+    def test_a_digest_pinned_base_image_is_accepted(self) -> None:
+        """Renovate pins `tag@digest`; neither the tag nor the digest is a mismatch."""
+        manifest = dict(
+            self.MANIFEST,
+            base_image="quay.io/aipcc/base-images/cpu-test:1.2.3@sha256:0123456789abcdef",
+        )
+        problems = self.problems(manifest, "# quay.io/aipcc/base-images/cpu-test:<tag>@sha256:<digest>\n")
+        self.assertEqual(problems, [])
+
+    def test_a_pin_does_not_hide_a_base_image_on_another_channel(self) -> None:
+        """The repository is what has to match, so stripping the tag must not weaken it."""
+        manifest = dict(
+            self.MANIFEST,
+            base_image="quay.io/aipcc/base-images/cpu-other:1.2.3@sha256:0123456789abcdef",
+        )
+        problems = self.problems(manifest, "FROM quay.io/aipcc/base-images/cpu-other@sha256:0123456789abcdef\n")
+        self.assertEqual(problems, ["base_image quay.io/aipcc/base-images/cpu-other:1.2.3@sha256:0123456789abcdef does not match channel cpu-test"])
+
+
+class ChannelCauseTest(unittest.TestCase):
+    """The blocker text has to name what the channel does not publish."""
+
+    VERSION = (
+        "error: No solution found when resolving dependencies\n"
+        "  cause: Because there is no version of thing[api]==0.4.13 and you require "
+        "thing[api]==0.4.13, we can conclude that your requirements are unsatisfiable.\n"
+    )
+    # uv distinguishes a version it cannot serve from a name it has never heard of.
+    ABSENT = (
+        "error: No solution found when resolving dependencies\n"
+        "  cause: Because elsewhere was not found in the package registry and you "
+        "require elsewhere==1.0, we can conclude that your requirements are "
+        "unsatisfiable.\n"
+    )
+
+    def test_a_missing_version_is_named(self) -> None:
+        cause = deps.channel_cause(self.VERSION)
+        self.assertIn("the channel does not publish: thing[api]", cause)
+
+    def test_a_distribution_absent_from_the_channel_is_named(self) -> None:
+        cause = deps.channel_cause(self.ABSENT)
+        self.assertIn("the channel does not publish: elsewhere", cause)
+
+
+class BlockedChannelTest(unittest.TestCase):
+    """A pin the channel does not publish yet is recorded, not silently skipped."""
+
+    MANIFEST = {
+        "channel": "cpu-test",
+        "platforms": ["x86_64"],
+        "blocked_by": "lm-eval==0.4.13",
+    }
+    CAUSE = (
+        "cause: Because there is no version of lm-eval[api]==0.4.13 and you require "
+        "lm-eval[api]==0.4.13, we can conclude that your requirements are unsatisfiable.\n"
+        "  (the channel does not publish: lm-eval[api])"
+    )
+
+    def adapter(self, tmp: Path) -> deps.Adapter:
+        adapter = make_adapter(tmp, "lm-eval[api]==0.4.13\n", manifest=self.MANIFEST, has_manifest=True)
+        dists = {"lm-eval": deps.Resolved(version="0.4.13", platforms={"x86_64"})}
+        (tmp / deps.PYPI_LOCK).write_text(deps.render(adapter, "pypi", dists, deps.PYPI_INDEX, ["x86_64"]))
+        return adapter
+
+    @staticmethod
+    def resolve_blocked(adapter, flavour, workdir, *, seed=None):
+        if flavour == "channel":
+            raise deps.Blocker(BlockedChannelTest.CAUSE)
+        return {"lm-eval": deps.Resolved(version="0.4.13", platforms={"x86_64"})}, deps.PYPI_INDEX, ["x86_64"]
+
+    def test_a_recorded_blocker_does_not_require_a_channel_lock(self) -> None:
+        self.assertNotIn(deps.CHANNEL_LOCK, deps.wanted(
+            deps.Adapter(name="probe", path=Path("/nonexistent"), manifest=self.MANIFEST)
+        ))
+
+    def test_verify_passes_while_the_channel_still_cannot_serve_the_pin(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = self.adapter(Path(tmp))
+            with mock.patch.object(deps, "resolve", self.resolve_blocked):
+                status = deps.cmd_verify([adapter])
+        self.assertEqual(status, 0)
+
+    def test_verify_fails_once_the_channel_serves_the_pin(self) -> None:
+        """The note cannot outlive its cause: the moment it resolves, the key is stale."""
+        def resolve(adapter, flavour, workdir, *, seed=None):
+            return {"lm-eval": deps.Resolved(version="0.4.13", platforms={"x86_64"})}, deps.PYPI_INDEX, ["x86_64"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = self.adapter(Path(tmp))
+            with mock.patch.object(deps, "resolve", resolve):
+                with mock.patch("sys.stderr") as stderr:
+                    status = deps.cmd_verify([adapter])
+                message = "".join(call.args[0] for call in stderr.write.call_args_list)
+        self.assertEqual(status, 1)
+        self.assertIn("remove the key", message)
+
+    def test_a_committed_channel_lock_under_a_recorded_blocker_is_a_config_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = self.adapter(Path(tmp))
+            (Path(tmp) / deps.CHANNEL_LOCK).write_text("lm-eval==0.4.13\n")
+            with mock.patch("sys.stderr") as stderr:
+                status = deps.cmd_verify([adapter])
+            message = "".join(call.args[0] for call in stderr.write.call_args_list)
+        self.assertEqual(status, 1)
+        self.assertIn("remove the key or the lock", message)
+
+    def test_a_blocker_naming_an_absent_distribution_is_accepted(self) -> None:
+        """uv says "was not found in the package registry", not "no version of"."""
+        manifest = {"channel": "cpu-test", "platforms": ["x86_64"], "blocked_by": "elsewhere==1.0"}
+        cause = deps.channel_cause(
+            "error: No solution found when resolving dependencies\n"
+            "  cause: Because elsewhere was not found in the package registry and you "
+            "require elsewhere==1.0, we can conclude that your requirements are "
+            "unsatisfiable.\n"
+        )
+
+        def resolve(adapter, flavour, workdir, *, seed=None):
+            if flavour == "channel":
+                raise deps.Blocker(cause)
+            return {"elsewhere": deps.Resolved(version="1.0", platforms={"x86_64"})}, deps.PYPI_INDEX, ["x86_64"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "elsewhere==1.0\n", manifest=manifest, has_manifest=True)
+            dists = {"elsewhere": deps.Resolved(version="1.0", platforms={"x86_64"})}
+            (Path(tmp) / deps.PYPI_LOCK).write_text(
+                deps.render(adapter, "pypi", dists, deps.PYPI_INDEX, ["x86_64"])
+            )
+            with mock.patch.object(deps, "resolve", resolve):
+                status = deps.cmd_verify([adapter])
+        self.assertEqual(status, 0)
+
+    def test_verify_fails_when_the_gap_is_a_different_distribution(self) -> None:
+        def resolve(adapter, flavour, workdir, *, seed=None):
+            if flavour == "channel":
+                raise deps.Blocker(
+                    "cause: no version of something-else\n"
+                    "  (the channel does not publish: something-else)"
+                )
+            return {"lm-eval": deps.Resolved(version="0.4.13", platforms={"x86_64"})}, deps.PYPI_INDEX, ["x86_64"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = self.adapter(Path(tmp))
+            with mock.patch.object(deps, "resolve", resolve):
+                with mock.patch("sys.stderr"):
+                    status = deps.cmd_verify([adapter])
+        self.assertEqual(status, 1)
+
+
+class ReportTest(unittest.TestCase):
+    """The CI artefact has to say why an adapter is missing, not omit it."""
+
+    def test_a_manifest_without_a_channel_is_reported_not_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", manifest={}, has_manifest=True)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                status = deps.cmd_report([adapter])
+        self.assertEqual(status, 2)
+        self.assertIn("Configuration error", output.getvalue())
+        self.assertIn("has no `channel`", output.getvalue())
 
 
 if __name__ == "__main__":

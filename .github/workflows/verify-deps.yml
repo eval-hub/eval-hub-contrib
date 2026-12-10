@@ -1,10 +1,11 @@
 name: Verify adapter dependency locks
 
-# Regenerates every converted adapter's locks and fails when the committed file
-# is not what the generator writes — a hand-edited lock, or a declaration change
-# without a regeneration. It also resolves each declaration against its AIPCC
-# channel, so a pin the channel cannot serve fails here rather than in a release
-# build. See docs/dependencies.md.
+# Re-resolves every converted adapter's declaration and fails when the committed
+# file is not what the generator writes, or when a committed direct pin is a
+# version the declaration does not allow. It also resolves each declaration
+# against its AIPCC channel, so a pin the channel cannot serve fails here rather
+# than in a release build, and so a recorded blocked_by fails the moment the
+# channel starts serving it. See docs/dependencies.md.
 
 on:
   push:
@@ -14,6 +15,7 @@ on:
       - 'adapters/**/*.lock'
       - 'adapters/**/aipcc.yaml'
       - 'scripts/deps.py'
+      - 'scripts/test_deps.py'
       - 'Makefile'
       - '.github/workflows/verify-deps.yml'
   pull_request:
@@ -23,6 +25,7 @@ on:
       - 'adapters/**/*.lock'
       - 'adapters/**/aipcc.yaml'
       - 'scripts/deps.py'
+      - 'scripts/test_deps.py'
       - 'Makefile'
       - '.github/workflows/verify-deps.yml'
   workflow_dispatch:
@@ -39,6 +42,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

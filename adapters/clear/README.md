@@ -171,7 +171,7 @@ podman build -f Containerfile \
 
 `BASE_IMAGE` and `REQUIREMENTS` are a pair: the channel's wheels link against runtime libraries only the AIPCC base image ships (`numpy`/`scipy` need `libopenblasp.so.0`), so the channel lock installs on a plain UBI base but does not import.
 
-The two locks are resolutions of the same declaration: `requirements.lock` from PyPI, `requirements.aipcc.lock` from the channel named in `aipcc.yaml`, with hashes for all four architectures so it can feed a hermetic multi-arch build. After changing `requirements.txt`, run `make deps ADAPTERS=clear` from the repo root and commit both locks; `make deps-verify` fails if a lock is stale or hand-edited, and `make deps-report` prints the PyPI/channel difference. See [`docs/dependencies.md`](../../docs/dependencies.md).
+The two locks are resolutions of the same declaration: `requirements.lock` from PyPI, `requirements.aipcc.lock` from the channel named in `aipcc.yaml`, with hashes for all four architectures so it can feed a hermetic multi-arch build. After changing `requirements.txt`, run `make deps ADAPTERS=clear` from the repo root and commit both locks. `make deps-verify` fails if a lock no longer matches the declaration or the generator's output, and if a committed direct pin is a version the declaration does not allow; it resolves at the committed versions, so a new upstream release of a range does not report the lock stale. `make deps-report` prints the PyPI/channel difference. See [`docs/dependencies.md`](../../docs/dependencies.md).
 
 Bump the `clear-eval` version in `requirements.txt` (and regenerate the locks) when you adopt a newer IBM CLEAR release. Pin the container image tag in your eval-hub provider definition when you want immutable pulls.
 
