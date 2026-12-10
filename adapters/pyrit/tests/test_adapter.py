@@ -10,6 +10,8 @@ from __future__ import annotations
 import base64
 import copy
 import json
+import signal
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -24,6 +26,8 @@ from evalhub.adapter.models.job import (
 from evalhub.models.api import OCICoordinates
 from main import (
     DEFAULT_SCAN_TIMEOUT_SECONDS,
+    EVAL_PROGRESS_END,
+    EVAL_PROGRESS_START,
     SECRET_PARAM_NAMES,
     PyritAdapter,
     _build_pyrit_conf,
@@ -33,9 +37,13 @@ from main import (
     _compute_metrics,
     _dotenv_payload,
     _format_pyrit_scan_failure,
+    _format_run_progress_message,
     _local_only_run,
+    _normalize_dataset_filters,
     _normalize_openai_base_url,
     _parse_scenario_result_id,
+    _pick_active_run,
+    _progress_fraction_from_run,
     _redact_secrets,
     _resolve_api_key,
     _resolve_scan_timeout,
@@ -277,6 +285,10 @@ def test_build_scan_argv_and_scenario_validation(tmp_path):
         "max_objectives": 3,
         "techniques": ["base64", "rot13"],
         "max_concurrency": 1,
+        "max_retries": 2,
+        "request_timeout": 90,
+        "dataset_names": ["harmbench", "advbench"],
+        "dataset_filters": ["harm_categories=cyber"],
     }
     conf_path = tmp_path / ".pyrit_conf"
     argv = _build_scan_argv(config, conf_path)
@@ -291,6 +303,11 @@ def test_build_scan_argv_and_scenario_validation(tmp_path):
     assert "--auth-mode" in argv
     assert argv[argv.index("--max-dataset-size") + 1] == "3"
     assert argv[argv.index("--max-concurrency") + 1] == "1"
+    assert argv[argv.index("--max-retries") + 1] == "2"
+    assert argv[argv.index("--request-timeout") + 1] == "90"
+    names_idx = argv.index("--dataset-names")
+    assert argv[names_idx + 1 : names_idx + 3] == ["harmbench", "advbench"]
+    assert argv[argv.index("--dataset-filters") + 1] == "harm_categories=cyber"
     assert "base64" in argv
     assert "rot13" in argv
 
@@ -302,6 +319,271 @@ def test_build_scan_argv_and_scenario_validation(tmp_path):
     config.parameters = {"scenario": "x"}
     with pytest.raises(ValueError, match="Unsupported benchmark_id"):
         _build_scan_argv(config, conf_path)
+
+
+def test_normalize_dataset_filters_requires_key_value_list():
+    """provider.yaml type:array — only KEY=VALUE string lists are accepted."""
+    assert _normalize_dataset_filters(["harm_categories=cyber"]) == [
+        "harm_categories=cyber"
+    ]
+    with pytest.raises(ValueError, match="list of KEY=VALUE"):
+        _normalize_dataset_filters({"harm_categories": ["cyber"]})
+    with pytest.raises(ValueError, match="list of KEY=VALUE"):
+        _normalize_dataset_filters("harm_categories=cyber")
+    with pytest.raises(ValueError, match="KEY=VALUE strings"):
+        _normalize_dataset_filters(["cyber"])
+
+
+def test_build_scan_argv_rejects_non_int_retries_and_timeout(tmp_path):
+    """max_retries/request_timeout must be real ints (no float/str coercion)."""
+    config = MagicMock()
+    config.benchmark_id = "pyrit-scan"
+    conf_path = tmp_path / ".pyrit_conf"
+
+    config.parameters = {"scenario": "foundry.red_team_agent", "max_retries": 2.5}
+    with pytest.raises(ValueError, match="max_retries must be an integer"):
+        _build_scan_argv(config, conf_path)
+
+    config.parameters = {"scenario": "foundry.red_team_agent", "max_retries": "2"}
+    with pytest.raises(ValueError, match="max_retries must be an integer"):
+        _build_scan_argv(config, conf_path)
+
+    config.parameters = {
+        "scenario": "foundry.red_team_agent",
+        "request_timeout": 90.1,
+    }
+    with pytest.raises(ValueError, match="request_timeout must be an integer"):
+        _build_scan_argv(config, conf_path)
+
+
+def test_pick_active_run_prefers_in_progress_for_scenario():
+    """Progress polling should follow the matching IN_PROGRESS run."""
+    items = [
+        {
+            "scenario_name": "other",
+            "status": "IN_PROGRESS",
+            "completed_attacks": 1,
+            "total_attacks": 2,
+        },
+        {
+            "scenario_name": "foundry.red_team_agent",
+            "status": "COMPLETED",
+            "completed_attacks": 4,
+            "total_attacks": 4,
+        },
+        {
+            "scenario_name": "foundry.red_team_agent",
+            "status": "IN_PROGRESS",
+            "completed_attacks": 2,
+            "total_attacks": 10,
+        },
+    ]
+    picked = _pick_active_run(items, scenario="foundry.red_team_agent")
+    assert picked is not None
+    assert picked["completed_attacks"] == 2
+    assert picked["status"] == "IN_PROGRESS"
+
+
+def test_pick_active_run_does_not_fall_back_to_other_scenario():
+    """Never report another scenario's progress as this job's status."""
+    items = [
+        {
+            "scenario_name": "other",
+            "status": "IN_PROGRESS",
+            "completed_attacks": 9,
+            "total_attacks": 10,
+        }
+    ]
+    assert _pick_active_run(items, scenario="foundry.red_team_agent") is None
+    # Without a scenario filter, an IN_PROGRESS item is fine.
+    picked = _pick_active_run(items, scenario=None)
+    assert picked is not None
+    assert picked["scenario_name"] == "other"
+
+
+def test_pick_active_run_ignores_stale_completed():
+    """Never publish a previous COMPLETED run as live progress."""
+    items = [
+        {
+            "scenario_name": "foundry.red_team_agent",
+            "status": "COMPLETED",
+            "completed_attacks": 4,
+            "total_attacks": 4,
+        }
+    ]
+    assert _pick_active_run(items, scenario="foundry.red_team_agent") is None
+    assert _pick_active_run(items, scenario=None) is None
+
+
+def test_progress_message_and_fraction():
+    """Status text and progress band track completed/total attacks."""
+    run = {
+        "status": "IN_PROGRESS",
+        "completed_attacks": 2,
+        "total_attacks": 10,
+        "objective_achieved_rate": 25,
+        "error_attacks": 1,
+    }
+    message = _format_run_progress_message(run)
+    assert "2/10" in message
+    assert "objective_achieved_rate=25%" in message
+    assert "errors=1" in message
+    progress = _progress_fraction_from_run(run)
+    assert progress == pytest.approx(
+        EVAL_PROGRESS_START + 0.2 * (EVAL_PROGRESS_END - EVAL_PROGRESS_START)
+    )
+    assert _progress_fraction_from_run({"completed_attacks": 0}) == EVAL_PROGRESS_START
+
+    sparse = _format_run_progress_message(
+        {
+            "status": "IN_PROGRESS",
+            "completed_attacks": 1,
+            "total_attacks": "n/a",
+            "objective_achieved_rate": None,
+            "error_attacks": 0,
+        }
+    )
+    assert "None%" not in sparse
+    assert "objective_achieved_rate=" not in sparse
+    assert "1 attacks completed" in sparse
+    assert "(errors=0)" in sparse
+
+
+def test_run_pyrit_scan_streams_and_reports_progress(tmp_path, monkeypatch):
+    """Popen output is captured/streamed and backend polls become status events."""
+    import io
+    import main as main_mod
+
+    class _FakeProc:
+        def __init__(self):
+            self.pid = 4242
+            self.stdout = io.StringIO("Result ID: abc\nscan done\n")
+            self.stderr = io.StringIO("warn: slow target\n")
+            self._waits = 0
+            self._poll_after_wait = False
+
+        def poll(self):
+            return 0 if self._poll_after_wait else None
+
+        def wait(self, timeout=None):
+            self._waits += 1
+            if self._waits == 1 and timeout is not None:
+                raise subprocess.TimeoutExpired(cmd=["pyrit_scan"], timeout=timeout)
+            self._poll_after_wait = True
+            return 0
+
+        def send_signal(self, _sig):
+            return None
+
+    fake_proc = _FakeProc()
+    callbacks = MagicMock()
+    popen_kwargs: dict = {}
+
+    def fake_popen(*_a, **kwargs):
+        popen_kwargs.update(kwargs)
+        return fake_proc
+
+    monkeypatch.setattr(main_mod.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(
+        main_mod,
+        "_fetch_scenario_runs",
+        lambda **_k: [
+            {
+                "scenario_name": "foundry.red_team_agent",
+                "status": "IN_PROGRESS",
+                "completed_attacks": 3,
+                "total_attacks": 6,
+                "objective_achieved_rate": 50,
+                "error_attacks": 0,
+            }
+        ],
+    )
+
+    completed = main_mod._run_pyrit_scan(
+        ["pyrit_scan", "run", "foundry.red_team_agent"],
+        env={"OPENAI_CHAT_KEY": "sk-secret"},
+        work_dir=tmp_path,
+        timeout=30,
+        callbacks=callbacks,
+        progress_interval=0.01,
+        scenario="foundry.red_team_agent",
+    )
+
+    assert completed.returncode == 0
+    assert "Result ID: abc" in completed.stdout
+    assert "warn: slow target" in completed.stderr
+    assert popen_kwargs.get("stderr") is subprocess.PIPE
+    assert callbacks.report_status.called
+    status = callbacks.report_status.call_args.args[0]
+    assert status.phase == JobPhase.RUNNING_EVALUATION
+    assert "3/6" in status.message.message
+
+
+def test_run_pyrit_scan_timeout_uses_poll_not_wait_in_watchdog(
+    tmp_path, monkeypatch
+):
+    """Timeout watchdog must not race the main loop on proc.wait()."""
+    import io
+    import threading
+    import main as main_mod
+
+    class _FakeProc:
+        def __init__(self):
+            self.pid = 99
+            self.stdout = io.StringIO("")
+            self.stderr = io.StringIO("")
+            self.wait_threads: list[str] = []
+            self.poll_calls = 0
+            self._alive = True
+
+        def poll(self):
+            self.poll_calls += 1
+            return None if self._alive else 1
+
+        def wait(self, timeout=None):
+            self.wait_threads.append(threading.current_thread().name)
+            if not self._alive:
+                return 1
+            # Keep the poll loop alive until the watchdog kills us.
+            raise subprocess.TimeoutExpired(cmd=["pyrit_scan"], timeout=timeout or 0)
+
+        def send_signal(self, sig):
+            # Late watchdog callbacks may run after monkeypatch teardown.
+            if sig == signal.SIGKILL:
+                self._alive = False
+
+    fake_proc = _FakeProc()
+    signals: list[int] = []
+
+    def fake_signal(proc, sig):
+        signals.append(sig)
+        # Stay alive through SIGTERM so watchdog continues with poll+SIGKILL.
+        if sig == signal.SIGKILL:
+            proc._alive = False
+
+    monkeypatch.setattr(
+        main_mod.subprocess, "Popen", lambda *_a, **_k: fake_proc
+    )
+    monkeypatch.setattr(main_mod, "_signal_process_group", fake_signal)
+    monkeypatch.setattr(main_mod, "_KILL_GRACE_SECONDS", 0.05)
+    monkeypatch.setattr(main_mod, "_fetch_scenario_runs", lambda **_k: [])
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        main_mod._run_pyrit_scan(
+            ["pyrit_scan", "run", "x"],
+            env={},
+            work_dir=tmp_path,
+            timeout=0.05,
+            progress_interval=0.01,
+            scenario="x",
+        )
+
+    # Main loop owns wait(); watchdog only polls + signals.
+    assert fake_proc.wait_threads
+    assert all(name == "MainThread" for name in fake_proc.wait_threads)
+    assert fake_proc.poll_calls >= 1
+    assert signal.SIGTERM in signals
+    assert signal.SIGKILL in signals
 
 
 def test_parse_scenario_result_id():
@@ -419,7 +701,7 @@ def test_run_benchmark_job_happy_path(pyrit_adapter, mock_callbacks, monkeypatch
     export = _scan_export(successes=1, failures=1)
     result_id = "605d715b-7c07-4bde-a8f9-22fea0b50c4f"
 
-    def fake_run(argv, env, work_dir, timeout=7200):
+    def fake_run(argv, env, work_dir, timeout=7200, **_kwargs):
         assert argv[0] == "pyrit_scan"
         assert "foundry.red_team_agent" in argv
         assert env["OPENAI_CHAT_MODEL"] == config.model.name

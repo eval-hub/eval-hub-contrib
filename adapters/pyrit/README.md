@@ -27,7 +27,8 @@ as soon as probes error (auth failures, transient 5xx, etc.). The adapter
 then fails at the CLI step **before** results fetch, so the
 "exclude error/undetermined" path only applies when `pyrit_scan` exits 0
 with such rows still present in the export. One failed probe can fail the
-whole job.
+whole job unless you set `parameters.max_retries` (`--max-retries`) so PyRIT
+resumes through transient endpoint errors.
 
 ## How a job runs
 
@@ -42,10 +43,16 @@ whole job.
 Required job parameter: `parameters.scenario` (e.g. `foundry.red_team_agent`,
 `airt.leakage`, `garak.encoding`). Optional: `max_objectives` (→
 `--max-dataset-size`), `max_concurrency` (→ `--max-concurrency`; use `1`
-on constrained Kind/Podman clusters), `techniques` (optional list for
-`pyrit_scan --techniques`; for `foundry.red_team_agent` use enum values
-such as `easy` / `base64` / `rot13` / `jailbreak` — not `baseline`),
-`scan_timeout`, attacker/scorer provider overrides.
+on constrained Kind/Podman clusters), `max_retries` (→ `--max-retries`;
+recommended `>= 1` for flaky endpoints), `request_timeout` (→
+`--request-timeout`), `dataset_names` / `dataset_filters`, `techniques`
+(optional list for `pyrit_scan --techniques`; for `foundry.red_team_agent`
+use enum values such as `easy` / `base64` / `rot13` / `jailbreak` — not
+`baseline`), `scan_timeout`, attacker/scorer provider overrides.
+
+While a scan runs, the adapter streams `pyrit_scan` stdout to the job log
+and periodically polls the local backend (`GET /api/scenarios/runs`) to
+publish EvalHub progress (`completed/total` attacks).
 
 Scoring needs a real OpenAI-compatible chat endpoint (e.g. EnMaaS). Thin
 inference simulators that do not return judge-parseable JSON will fail
