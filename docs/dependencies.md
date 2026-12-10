@@ -107,14 +107,21 @@ Two outcomes, in the order to consider them:
    the community image ships too, so it is a deliberate decision: if the moved
    version changes behaviour, the adapter's own tests say so.
 
-There is no third option that records the split and moves on. The channel lock is
-one resolution of the shared declaration, generated with hashes and installed with
-`--no-deps`, so a version the channel does not publish cannot appear in it: the
-generator fails before writing anything, and a note in the repository cannot
-change that. A distribution that is **entirely absent** from the channel is the
-same blocker in a larger form — a single-index hermetic build cannot install what
-the channel does not publish. `make deps-verify` reports either case as `[GAP]`
-and exits non-zero.
+There is no third way to *resolve* the pin. The channel lock is one resolution of
+the shared declaration, generated with hashes and installed with `--no-deps`, so a
+version the channel does not publish cannot appear in it: `make deps` writes no
+channel lock, and a note in the repository cannot change that. A distribution that
+is **entirely absent** from the channel is the same blocker in a larger form — a
+single-index hermetic build cannot install what the channel does not publish.
+Without a recorded blocker, `make deps-verify` reports either case as `[GAP]` and
+exits non-zero.
+
+What can be recorded is the blocker, not the split: `aipcc.yaml` with
+`blocked_by: <name>==<version>` (see above) makes the adapter converted as far as
+the channel allows. `make deps` then writes the PyPI lock only and prints
+`[blocked]`, and `make deps-verify` exits zero for as long as that pin is the one
+the channel cannot serve. It fails the moment the channel starts serving it, so
+the note cannot outlive its cause.
 
 ## Building the two tiers
 
