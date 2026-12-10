@@ -7,10 +7,16 @@ else is derived from that declaration and a named index:
   requirements.lock          PyPI resolution  (community image, tests)
   requirements.aipcc.lock    AIPCC channel    (RHOAI image, Hermeto prefetch)
 
-The channel lock is generated from the same declaration, so its direct pins are
-identical by construction; only resolved transitives may move, and the moves are
-printed by ``report``.  See docs/dependencies.md for the conventions and for what
-to do when the channel cannot serve a pin.
+The channel lock is generated from the same declaration, so an exact ``==`` pin is
+identical in both by construction; a range is resolved by each index on its own,
+so a direct pin may move and only resolved transitives may otherwise differ.  The
+moves are printed by ``report``.  See docs/dependencies.md for the conventions and
+for what to do when the channel cannot serve a pin.
+
+An adapter whose channel does not publish one of its pins yet records that in
+``aipcc.yaml`` as ``blocked_by``: the PyPI lock is generated and verified, the
+channel lock is not written, and verification fails as soon as the channel starts
+serving the pin so the blocker cannot outlive its cause.
 
 Usage (usually through make):
 
@@ -18,8 +24,8 @@ Usage (usually through make):
   python3 scripts/deps.py verify [ADAPTER ...]   # fail if a lock is not current
   python3 scripts/deps.py report [ADAPTER ...]   # print the PyPI/channel diff
 
-Exit codes: 0 ok, 1 stale or malformed lock, 2 the channel cannot resolve the
-declaration (a blocker, not a defect in the lock).
+Exit codes: 0 ok, 1 stale or malformed lock, 2 a configuration error or a channel
+that cannot resolve the declaration (a blocker, not a defect in the lock).
 """
 
 from __future__ import annotations
@@ -68,11 +74,76 @@ DECLARATION = "requirements.txt"
 # `pkg==1.2.3` at the start of a line, optionally followed by a hash block.
 BLOCK_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;]+)")
 DIRECT_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$")
+EXTRAS_RE = re.compile(r"^\[[^\]]*\]")
+VERSION_RE = re.compile(r"^v?(\d+(?:\.\d+)*)([a-zA-Z0-9.+!_-]*)$")
+SPEC_RE = re.compile(r"^(===|==|!=|~=|>=|<=|>|<)\s*(\S+)$")
+#: Prefix of the sentence ``channel_cause`` builds when the channel lacks a name.
+BLOCKED_MARKER = "the channel does not publish: "
 
 
 def uv_platform(arch: str) -> str:
     """Map a manifest architecture name to a uv ``--python-platform`` value."""
     return arch if "-" in arch else f"{arch}-{MANYLINUX}"
+
+
+def normalise(name: str) -> str:
+    """A distribution name in the form the locks and the parser use."""
+    return EXTRAS_RE.sub("", name.strip()).lower().replace("_", "-")
+
+
+def version_key(version: str) -> tuple[tuple[int, ...], bool, str]:
+    """A comparable key for the versions these declarations and indexes use.
+
+    Full PEP 440 is out of scope for a generator that must stay importable with no
+    third-party packages; release segments plus a suffix cover what the locks
+    carry. A version this cannot read is an error rather than a silent pass, so a
+    lock the check does not understand is reported instead of accepted.
+    """
+    match = VERSION_RE.match(version.strip())
+    if not match:
+        raise ValueError(f"cannot compare version {version!r}")
+    release = tuple(int(part) for part in match.group(1).split("."))
+    while len(release) > 1 and release[-1] == 0:
+        release = release[:-1]
+    suffix = match.group(2).lower()
+    # A pre-release (1.0rc1) sorts before the release it precedes (1.0).
+    return release, suffix == "", suffix
+
+
+def satisfies(specifier: str, version: str) -> bool:
+    """Whether ``version`` meets a declaration specifier such as ``~=1.0.6``."""
+    for clause in specifier.split(","):
+        clause = clause.strip()
+        if not clause:
+            continue
+        match = SPEC_RE.match(clause)
+        if not match:
+            raise ValueError(f"unsupported specifier {clause!r}")
+        operator, wanted = match.groups()
+        if operator == "===":
+            ok = version.strip() == wanted
+        elif operator == "==":
+            if wanted.endswith(".*"):
+                prefix = version_key(wanted[:-2])[0]
+                ok = version_key(version)[0][: len(prefix)] == prefix
+            else:
+                ok = version_key(version) == version_key(wanted)
+        elif operator == "!=":
+            ok = version_key(version) != version_key(wanted)
+        elif operator == ">=":
+            ok = version_key(version) >= version_key(wanted)
+        elif operator == "<=":
+            ok = version_key(version) <= version_key(wanted)
+        elif operator == ">":
+            ok = version_key(version) > version_key(wanted)
+        elif operator == "<":
+            ok = version_key(version) < version_key(wanted)
+        else:  # ~= : the last segment of the wanted release is free to move
+            fixed = version_key(wanted)[0][:-1] or version_key(wanted)[0]
+            ok = version_key(version) >= version_key(wanted) and version_key(version)[0][: len(fixed)] == fixed
+        if not ok:
+            return False
+    return True
 
 
 class Blocker(Exception):
@@ -108,6 +179,15 @@ class Adapter:
         return self.manifest.get("channel")
 
     @property
+    def blocked_by(self) -> str | None:
+        """A pin the channel does not publish yet, recorded instead of a lock."""
+        return self.manifest.get("blocked_by")
+
+    @property
+    def base_image(self) -> str | None:
+        return self.manifest.get("base_image")
+
+    @property
     def platforms(self) -> list[str]:
         return self.manifest.get("platforms") or ["x86_64-manylinux_2_34"]
 
@@ -137,7 +217,7 @@ def parse_manifest(path: Path) -> dict:
         key, value = line.split(":", 1)
         key, value = key.strip(), value.strip()
         if value.startswith("[") and value.endswith("]"):
-            manifest[key] = [item.strip() for item in value[1:-1].split(",") if item.strip()]
+            manifest[key] = [item.strip().strip("'\"") for item in value[1:-1].split(",") if item.strip()]
         else:
             manifest[key] = value.strip("'\"")
     return manifest
@@ -462,7 +542,9 @@ def selected(explicit: list[str]) -> list[Adapter]:
     """Adapters to act on: explicit names, or every adapter that opted in.
 
     ``aipcc.yaml`` is the opt-in marker, so adding a lock for one adapter never
-    rewrites another adapter's hand-maintained files.
+    rewrites another adapter's hand-maintained files. A name given explicitly is
+    returned as-is; the commands refuse it when it never opted in, because its
+    committed lock is not something this generator can reproduce.
     """
     if explicit:
         return [load(name) for name in explicit]
@@ -472,10 +554,130 @@ def selected(explicit: list[str]) -> list[Adapter]:
 
 def wanted(adapter: Adapter) -> list[str]:
     files = []
-    if adapter.channel:
+    if adapter.channel and not adapter.blocked_by:
         files.append(CHANNEL_LOCK)
     files.append(PYPI_LOCK)
     return files
+
+
+# --------------------------------------------------------------------------- #
+# checks
+# --------------------------------------------------------------------------- #
+def direct_spec(adapter: Adapter, name: str) -> str:
+    """The declaration's specifier for one direct dependency, extras removed."""
+    return EXTRAS_RE.sub("", adapter.direct.get(name, "")).strip()
+
+
+def direct_drift(adapter: Adapter, pins: dict[str, Resolved]) -> list[tuple[str, str, str]]:
+    """Direct pins whose committed version the declaration no longer allows.
+
+    Verification resolves at the committed versions on purpose, so a new upstream
+    release does not report a current lock as stale — but that also means uv keeps
+    a version the declaration does not allow. Checking the committed direct pins
+    against the declaration itself is what reports a hand-edited pin.
+    """
+    drift = []
+    for name in adapter.direct:
+        dist = pins.get(name)
+        specifier = direct_spec(adapter, name)
+        if dist is None or not specifier:
+            continue
+        try:
+            allowed = satisfies(specifier, dist.version)
+        except ValueError as error:
+            raise SystemExit(f"deps: {adapter.name}: {name}: {error}") from None
+        if not allowed:
+            drift.append((name, specifier, dist.version))
+    return drift
+
+
+def manifest_problems(adapter: Adapter) -> list[str]:
+    """The manifest's own claims, checked against what the adapter ships.
+
+    ``base_image`` is the operator-facing identity of the AIPCC base; the
+    Containerfile names the same image by hand, so the check is that the two
+    still agree. The image family is the channel, so a manifest naming a base
+    built on another channel is a configuration error too.
+    """
+    problems = []
+    if adapter.blocked_by and adapter.has_lock(CHANNEL_LOCK):
+        problems.append(
+            f"{MANIFEST} records blocked_by {adapter.blocked_by} but {CHANNEL_LOCK} is "
+            "committed; remove the key or the lock"
+        )
+    image = adapter.base_image
+    if not image:
+        return problems
+    if adapter.channel and not image.rstrip("/").endswith("/" + adapter.channel):
+        problems.append(f"base_image {image} does not match channel {adapter.channel}")
+    containerfile = adapter.path / "Containerfile"
+    text = containerfile.read_text(encoding="utf-8") if containerfile.is_file() else ""
+    if image not in text:
+        problems.append(f"base_image {image} is not named in the Containerfile")
+    return problems
+
+
+def configuration_problems(adapter: Adapter) -> list[str]:
+    """Why the generator must not touch this adapter, if it must not."""
+    problems = []
+    if not adapter.has_manifest:
+        problems.append(
+            f"no {MANIFEST}: the adapter is not converted, so its lock files are "
+            f"hand-maintained (its {DECLARATION} is not the whole story)"
+        )
+    elif not adapter.channel:
+        problems.append(f"{MANIFEST} has no channel")
+    problems.extend(manifest_problems(adapter))
+    return problems
+
+
+def missing_distributions(blocker: str) -> set[str]:
+    """The distributions a channel blocker reports as unpublished."""
+    if BLOCKED_MARKER not in blocker:
+        return set()
+    listed = blocker.split(BLOCKED_MARKER, 1)[1].splitlines()[0].split(")", 1)[0]
+    return {normalise(re.sub(r"\[[^\]]*\]", "", part)) for part in listed.split(",") if part.strip()}
+
+
+def blocked_distributions(adapter: Adapter) -> set[str]:
+    """The distributions a recorded ``blocked_by`` names."""
+    names = set()
+    for part in re.split(r"[,\s]+", adapter.blocked_by or ""):
+        name = re.split(r"[=<>!~]", part.strip(), maxsplit=1)[0]
+        if name:
+            names.add(normalise(name))
+    return names
+
+
+def channel_state(adapter: Adapter, workdir: Path) -> tuple[bool, str]:
+    """Whether the channel still cannot serve the declaration, and the cause."""
+    try:
+        resolve(adapter, "channel", workdir)
+    except Blocker as blocker:
+        return True, str(blocker)
+    return False, ""
+
+
+def blocked_check(adapter: Adapter, workdir: Path) -> bool:
+    """True when the recorded blocker still holds; prints the reason either way."""
+    still_blocked, cause = channel_state(adapter, workdir)
+    if not still_blocked:
+        print(
+            f"[CONFIG] {adapter.name}: {MANIFEST} records blocked_by {adapter.blocked_by}, "
+            f"but the channel now resolves it; remove the key and write {CHANNEL_LOCK}",
+            file=sys.stderr,
+        )
+        return False
+    if not blocked_distributions(adapter) <= missing_distributions(cause):
+        print(
+            f"[gap]  {adapter.name}: the channel cannot resolve, and not for the recorded "
+            f"{adapter.blocked_by}:\n  {cause}",
+            file=sys.stderr,
+        )
+        return False
+    print(f"[blocked] {adapter.name}: the channel does not publish {adapter.blocked_by}; "
+          f"no {CHANNEL_LOCK} until it does")
+    return True
 
 
 # --------------------------------------------------------------------------- #
@@ -486,23 +688,36 @@ def cmd_lock(adapters: list[Adapter]) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         workdir = Path(tmp)
         for adapter in adapters:
-            if adapter.has_manifest and not adapter.channel:
-                # aipcc.yaml claims the adapter is converted, so a missing channel
-                # is a misconfiguration; writing only its PyPI lock would hide it.
-                print(f"[CONFIG] {adapter.name}: {MANIFEST} has no channel", file=sys.stderr)
+            problems = configuration_problems(adapter)
+            if problems:
+                # An adapter named explicitly but never converted must not have its
+                # hand-maintained lock replaced by a plain requirements.txt
+                # resolution: that would silently drop its overrides and targets.
+                for problem in problems:
+                    print(f"[CONFIG] {adapter.name}: {problem}", file=sys.stderr)
                 status = 2
                 continue
-            for flavour, filename in (("pypi", PYPI_LOCK), ("channel", CHANNEL_LOCK)):
-                if filename not in wanted(adapter):
-                    continue
-                try:
-                    dists, index, platforms = resolve(adapter, flavour, workdir)
-                except Blocker as blocker:
-                    print(f"[gap] {adapter.name}: {flavour} cannot resolve\n  {blocker}", file=sys.stderr)
+            try:
+                dists, index, platforms = resolve(adapter, "pypi", workdir)
+            except Blocker as blocker:
+                print(f"[gap]  {adapter.name}: pypi cannot resolve\n  {blocker}", file=sys.stderr)
+                status = 2
+                continue
+            write_lock(adapter.path / PYPI_LOCK, render(adapter, "pypi", dists, index, platforms))
+            print(f"[ok]  {adapter.name}: wrote {PYPI_LOCK} ({len(dists)} packages)")
+
+            if CHANNEL_LOCK not in wanted(adapter):
+                if not blocked_check(adapter, workdir):
                     status = 2
-                    continue
-                write_lock(adapter.path / filename, render(adapter, flavour, dists, index, platforms))
-                print(f"[ok]  {adapter.name}: wrote {filename} ({len(dists)} packages)")
+                continue
+            try:
+                dists, index, platforms = resolve(adapter, "channel", workdir)
+            except Blocker as blocker:
+                print(f"[gap]  {adapter.name}: channel cannot resolve\n  {blocker}", file=sys.stderr)
+                status = 2
+                continue
+            write_lock(adapter.path / CHANNEL_LOCK, render(adapter, "channel", dists, index, platforms))
+            print(f"[ok]  {adapter.name}: wrote {CHANNEL_LOCK} ({len(dists)} packages)")
     return status
 
 
@@ -520,18 +735,32 @@ def cmd_verify(adapters: list[Adapter]) -> int:
                 print(f"[CONFIG] {adapter.name}: {MANIFEST} has no channel", file=sys.stderr)
                 stale += 1
                 continue
-            if not any(adapter.has_lock(f) for f in wanted(adapter)):
-                print(f"[MISSING] {adapter.name}: no locks committed (run `make deps ADAPTERS={adapter.name}`)")
+            problems = manifest_problems(adapter)
+            if problems:
+                for problem in problems:
+                    print(f"[CONFIG] {adapter.name}: {problem}", file=sys.stderr)
                 stale += 1
                 continue
             for flavour, filename in (("pypi", PYPI_LOCK), ("channel", CHANNEL_LOCK)):
                 if filename not in wanted(adapter):
                     continue
                 committed = adapter.path / filename
+                if not committed.is_file():
+                    print(f"[MISSING] {adapter.name}: {filename} is not committed"
+                          f" (run `make deps ADAPTERS={adapter.name}`)")
+                    stale += 1
+                    continue
+                drift = direct_drift(adapter, parse_pins(committed))
+                if drift:
+                    for name, specifier, version in drift:
+                        print(f"[DRIFT] {adapter.name}: {filename} pins {name}=={version}, "
+                              f"which {DECLARATION} does not allow ({specifier})", file=sys.stderr)
+                    stale += 1
+                    continue
                 # A lock is stale when the declaration no longer resolves to it, not
                 # when the index has published something newer since. Resolve at the
                 # committed versions; moving them is `make deps`, which is explicit.
-                seed = parse_pins(committed) if committed.is_file() else None
+                seed = parse_pins(committed)
                 try:
                     dists, index, platforms = resolve(adapter, flavour, workdir, seed=seed)
                 except Blocker as blocker:
@@ -539,15 +768,14 @@ def cmd_verify(adapters: list[Adapter]) -> int:
                     stale += 1
                     continue
                 expected = render(adapter, flavour, dists, index, platforms)
-                if not committed.is_file():
-                    print(f"[MISSING] {adapter.name}: {filename} is not committed (run `make deps`)")
-                    stale += 1
-                elif not lock_matches(committed, expected):
+                if not lock_matches(committed, expected):
                     print(f"[STALE] {adapter.name}: {filename} differs from the generator output"
                           f" (run `make deps ADAPTERS={adapter.name}`)")
                     stale += 1
                 else:
                     print(f"[ok]  {adapter.name}: {filename} is current ({len(dists)} packages)")
+            if CHANNEL_LOCK not in wanted(adapter) and not blocked_check(adapter, workdir):
+                stale += 1
     return 1 if stale else 0
 
 
@@ -556,7 +784,19 @@ def cmd_report(adapters: list[Adapter]) -> int:
     print("Generated by `make deps-report`. Not committed: it describes the current inputs.\n")
     blocked = 0
     for adapter in adapters:
+        if not adapter.has_manifest:
+            blocked += 1
+            print(f"## {adapter.name}\n")
+            print(f"**Not converted.** No `{MANIFEST}`, so its {DECLARATION} is not the whole")
+            print(f"dependency set and there is no channel resolution to report.\n")
+            continue
         if not adapter.channel:
+            # lock and verify fail this adapter as [CONFIG]; saying nothing here made
+            # the CI report look complete while an adapter was never resolved.
+            blocked += 1
+            print(f"## {adapter.name}\n")
+            print(f"**Configuration error.** `{MANIFEST}` has no `channel`, so neither lock")
+            print(f"can be checked.\n")
             continue
         with tempfile.TemporaryDirectory() as tmp:
             workdir = Path(tmp)
@@ -564,18 +804,30 @@ def cmd_report(adapters: list[Adapter]) -> int:
                 pypi, pypi_index, _ = resolve(adapter, "pypi", workdir)
                 channel, channel_index, channel_platforms = resolve(adapter, "channel", workdir)
             except Blocker as blocker:
-                blocked += 1
                 print(f"## {adapter.name}\n")
-                print(f"**Blocked.** The channel cannot serve this declaration:\n")
-                print(f"```\n{blocker}\n```\n")
-                print("Either onboard the missing distribution into AIPCC, or move the declaration")
-                print("to a version the channel publishes.\n")
+                cause = str(blocker)
+                recorded = adapter.blocked_by and blocked_distributions(adapter) <= missing_distributions(cause)
+                if recorded:
+                    print(f"**Blocked (recorded).** `{MANIFEST}` records `blocked_by: {adapter.blocked_by}`,")
+                    print("so there is no channel lock yet. The channel still cannot serve it:\n")
+                else:
+                    blocked += 1
+                    print(f"**Blocked.** The channel cannot serve this declaration:\n")
+                print(f"```\n{cause}\n```\n")
+                if recorded:
+                    print("Nothing to do until AIPCC publishes it; `make deps-verify` fails as soon as")
+                    print("it does, so the note cannot outlive its cause.\n")
+                else:
+                    print("Either onboard the missing distribution into AIPCC, or move the declaration")
+                    print("to a version the channel publishes.\n")
                 continue
 
         print(f"## {adapter.name}\n")
         print(f"| | |")
         print(f"|---|---|")
         print(f"| declaration | `{DECLARATION}`, {len(adapter.direct)} direct pins |")
+        if adapter.base_image:
+            print(f"| base image | `{adapter.base_image}` |")
         print(f"| PyPI | {len(pypi)} packages from `{pypi_index}` |")
         print(f"| channel | {len(channel)} packages from `{channel_index}` |")
         print(f"| channel platforms | {', '.join(channel_platforms)} |")
@@ -586,7 +838,7 @@ def cmd_report(adapters: list[Adapter]) -> int:
             for name in adapter.direct
             if name in pypi and name in channel and pypi[name].version != channel[name].version
         ]
-        print("**Direct pins** — identical by construction unless listed here:\n")
+        print("**Direct pins** — one declaration resolved by each index; a moved range is listed here:\n")
         if direct_moves:
             print("| direct pin | PyPI | channel |")
             print("|---|---|---|")

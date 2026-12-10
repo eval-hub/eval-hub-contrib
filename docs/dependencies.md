@@ -19,7 +19,17 @@ two drift apart.
 | `requirements.aipcc.lock` | `make deps` | channel resolution, hashes across every architecture — RHOAI image and Hermeto prefetch |
 
 An adapter is **converted** once it has `aipcc.yaml`; that file is the opt-in
-marker, so converting one adapter never rewrites another's files.
+marker, so converting one adapter never rewrites another's files. Naming an
+adapter that was never converted on the command line is refused rather than
+generated: its hand-maintained lock (which may use overrides the declaration does
+not carry) is not something this generator can reproduce.
+
+An adapter whose pin the channel does not publish yet is converted **as far as the
+channel allows**: `aipcc.yaml` carries `blocked_by: <name>==<version>`, the PyPI
+lock is written and verified, and no channel lock exists. Verification resolves
+the channel on every run and fails as soon as it starts serving the pin, so the
+recorded blocker cannot outlive its cause. The report prints it as *Blocked
+(recorded)* instead of an unexplained omission.
 
 ## Commands
 
@@ -31,9 +41,20 @@ make deps-report               # print the PyPI/channel diff for the converted a
 ```
 
 `make deps-verify` regenerates into a temporary directory and compares bytes. It
-fails on a hand-edited lock (in either direction) and on a declaration changed
-without regenerating. Editing a comment in `requirements.txt` does not invalidate
-a lock: the banner records a hash of the *pins*, not of the file.
+fails on a declaration changed without regenerating, on a lock whose bytes differ
+from the generator output (including line endings), and on a committed **direct**
+pin that is not a version the declaration allows — so a hand-edited direct pin is
+reported even though the resolution itself would keep it. Editing a comment in
+`requirements.txt` does not invalidate a lock: the banner records a hash of the
+*pins*, not of the file.
+
+What verification does **not** do is ask what the index publishes today: it
+resolves at the committed versions, so the day a range like `pandas>=2.0.0` has a
+new upstream release the lock is still current. Moving a version is `make deps`,
+which is an explicit decision to take the newest resolution. A hand-edited
+*transitive* pin that is still resolvable is therefore not reported as stale — the
+direct-pin check is what covers hand edits, and `make deps` is what brings
+transitives up to date.
 
 `make deps-report` writes nothing. It prints the direct-pin check and the list of
 resolved transitives that differ between the two indexes — the diff a reviewer
@@ -56,6 +77,14 @@ supply a pin the channel build would not find.
   newest PyPI release is a legitimate outcome.
 - **Resolved transitives may differ**, because the channel's ceiling is not
   PyPI's. That is expected, is reported, and needs no approval.
+- **The community lock is an x86_64 resolution.** The PyPI tier resolves one
+  platform, so a community image built for another architecture installs a set
+  that was never resolved for it; pip cannot repair that because the lock is
+  installed with `--no-deps`. The channel lock does not have this limitation — it
+  is resolved for every architecture in `aipcc.yaml`. Resolving the community
+  lock per architecture is a known gap: the two indexes do not always agree
+  (`agent-lifecycle-toolkit` and `aiofiles` resolve differently on ppc64le), so
+  turning it on needs a per-platform lock rather than the current single file.
 - **The channel lock carries hashes for every architecture in `aipcc.yaml`**, so
   one file feeds a multi-arch Hermeto prefetch. If two architectures resolve
   different versions of the same distribution, the generator fails rather than
@@ -113,6 +142,12 @@ lock is already the complete closure, so the resolver is not allowed to add
 anything. Each lock carries its own `--index-url`; under a hermetic build
 `--no-index` overrides it with the prefetched wheels.
 
+The `Containerfile` installs with `--no-deps`, and adds `--require-hashes` when
+the selected lock carries hashes (the channel lock does; the community lock does
+not). That keeps a non-hermetic RHOAI build verifying the wheels it installs
+instead of trusting the index, while the community tier keeps installing from an
+unhashed PyPI resolution.
+
 `BASE_IMAGE` and `REQUIREMENTS` are a pair, not independent knobs. The channel's
 wheels link against runtime libraries that only the AIPCC base image ships — with
 CLEAR, `numpy`/`scipy` need `libopenblasp.so.0` — so installing
@@ -129,9 +164,13 @@ pending until the product pipeline runs it.
 ## Converting another adapter
 
 1. Add `adapters/<name>/aipcc.yaml` with the channel, Python version, platforms
-   and base image (`adapters/clear/aipcc.yaml` is the template).
+   and base image (`adapters/clear/aipcc.yaml` is the template). The base image is
+   checked: it must be named in the adapter's `Containerfile` and its family must
+   be the channel.
 2. Run `make deps ADAPTERS=<name>`. If the channel cannot serve the declaration,
-   follow the two outcomes above before going further.
+   either follow the two outcomes above, or record the pin as `blocked_by` and
+   convert the PyPI tier only (`adapters/lm-eval/aipcc.yaml` is the example); the
+   channel lock and the RHOAI image follow when the channel catches up.
 3. Switch the `Containerfile` to install from `$(REQUIREMENTS)` instead of
    `requirements.txt`, with `ARG BASE_IMAGE` / `ARG REQUIREMENTS` and the
    build-toolchain switch if the PyPI resolution needs one.
