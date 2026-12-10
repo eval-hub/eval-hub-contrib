@@ -29,7 +29,9 @@ channel allows**: `aipcc.yaml` carries `blocked_by: <name>==<version>`, the PyPI
 lock is written and verified, and no channel lock exists. Verification resolves
 the channel on every run and fails as soon as it starts serving the pin, so the
 recorded blocker cannot outlive its cause. The report prints it as *Blocked
-(recorded)* instead of an unexplained omission.
+(recorded)* instead of an unexplained omission. The community image still builds:
+the `Containerfile` copies the lock files that exist, so only the RHOAI tier waits
+for the channel lock.
 
 ## Commands
 
