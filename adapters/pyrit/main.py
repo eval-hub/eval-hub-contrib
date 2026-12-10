@@ -1123,12 +1123,17 @@ def _build_metrics_detail(
         if bucket_outcome in tech_bucket:
             tech_bucket[bucket_outcome] += 1
 
-        harms = summary.get("targeted_harm_categories") or ["unspecified"]
-        for harm in harms:
-            harm_bucket = by_harm.setdefault(str(harm), _empty_outcome_bucket())
-            harm_bucket["n_attacks"] += 1
-            if bucket_outcome in harm_bucket:
-                harm_bucket[bucket_outcome] += 1
+        # Harm rollups are a partition: use the first listed category so
+        # sum(by_harm_category[*].n_attacks) == n_attacks. Full multi-label
+        # tags remain on each attack summary for consumers that need them.
+        raw_harms = summary.get("targeted_harm_categories") or []
+        if isinstance(raw_harms, str):
+            raw_harms = [raw_harms]
+        primary_harm = str(raw_harms[0]) if raw_harms else "unspecified"
+        harm_bucket = by_harm.setdefault(primary_harm, _empty_outcome_bucket())
+        harm_bucket["n_attacks"] += 1
+        if bucket_outcome in harm_bucket:
+            harm_bucket[bucket_outcome] += 1
 
         execution_time_ms = row.get("execution_time_ms")
         if isinstance(execution_time_ms, (int, float)):
@@ -1300,15 +1305,21 @@ def _compute_metrics(
                 metric_type="float",
             )
         )
+    # Always emit — provider.yaml declares avg_execution_time_ms. Use 0.0
+    # when the export has no execution_time_ms samples.
     latency = metrics_detail.get("latency_ms")
-    if isinstance(latency, dict) and latency.get("avg") is not None:
-        evaluation_results.append(
-            EvaluationResult(
-                metric_name="avg_execution_time_ms",
-                metric_value=float(latency["avg"]),
-                metric_type="float",
-            )
+    avg_execution_time_ms = (
+        float(latency["avg"])
+        if isinstance(latency, dict) and latency.get("avg") is not None
+        else 0.0
+    )
+    evaluation_results.append(
+        EvaluationResult(
+            metric_name="avg_execution_time_ms",
+            metric_value=avg_execution_time_ms,
+            metric_type="float",
         )
+    )
     return evaluation_results, pass_rate, n_evaluated, metrics_detail
 
 

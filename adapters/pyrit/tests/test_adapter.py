@@ -666,6 +666,8 @@ def test_compute_metrics_from_fixture():
     assert by_name["n_attacks"] == 4
     assert by_name["n_errors"] == 0
     assert by_name["total_retries"] == 3
+    assert "avg_execution_time_ms" in by_name
+    assert by_name["avg_execution_time_ms"] > 0
     assert detail["outcome_counts"]["failure"] == 3
     assert "prompt_sending__harmbench" in detail["by_technique"]
 
@@ -689,6 +691,7 @@ def test_compute_metrics_excludes_error_and_undetermined():
     assert "attack_success_rate" not in by_name
     assert by_name["n_errors"] == 2
     assert by_name["n_undetermined"] == 1
+    assert by_name["avg_execution_time_ms"] == 0.0
     assert detail["outcome_counts"]["error"] == 2
 
 
@@ -728,6 +731,7 @@ def test_compute_metrics_empty_attack_results_is_unknown():
     by_name = {r.metric_name: r.metric_value for r in results}
     assert "pass_rate" not in by_name
     assert "attack_success_rate" not in by_name
+    assert by_name["avg_execution_time_ms"] == 0.0
 
 
 def test_compute_metrics_zero_attacks_is_unknown():
@@ -850,6 +854,38 @@ def test_build_metrics_detail_by_technique_and_latency():
     assert detail["latency_ms"]["avg"] == pytest.approx(16.25)
     assert detail["latency_ms"]["p95"] == 30.0
     assert detail["retry_totals"]["total_retries"] == 3
+
+
+def test_by_harm_category_uses_primary_tag_only():
+    """Multi-label harms must not double-count n_attacks across buckets."""
+    from main import _iter_attack_rows
+
+    export = {
+        "attack_results": {
+            "baseline": [
+                {
+                    "outcome": "success",
+                    "execution_time_ms": 10,
+                    "targeted_harm_categories": ["cyber", "violence"],
+                },
+                {
+                    "outcome": "failure",
+                    "execution_time_ms": 20,
+                    "targeted_harm_categories": ["violence"],
+                },
+            ]
+        }
+    }
+    detail = _build_metrics_detail(_iter_attack_rows(export))
+    harm = detail["by_harm_category"]
+    assert harm["cyber"]["n_attacks"] == 1
+    assert harm["violence"]["n_attacks"] == 1
+    assert sum(bucket["n_attacks"] for bucket in harm.values()) == detail["n_attacks"]
+    # Full multi-label tags remain on the attack summary.
+    assert detail["attack_summaries"][0]["targeted_harm_categories"] == [
+        "cyber",
+        "violence",
+    ]
 
 
 def test_embed_attack_summaries_caps_additional_info():

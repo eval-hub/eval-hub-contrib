@@ -24,9 +24,12 @@ summary rates are never used (they cannot distinguish errors from resists).
 
 Beyond the primary score, the adapter also reports:
 - top-level metrics: `n_attacks`, `n_errors`, `n_undetermined`,
-  `total_retries`, `avg_execution_time_ms`
+  `total_retries`, `avg_execution_time_ms` (always present; `0.0` when
+  the export has no `execution_time_ms` samples)
 - `additional_info` rollups: `outcome_counts`, `by_technique`,
-  `by_harm_category`, `latency_ms`, `retry_totals`, `error_types`
+  `by_harm_category` (partition on the first listed harm category so
+  bucket `n_attacks` sums to the job total; full multi-label tags stay
+  on `attack_summaries`), `latency_ms`, `retry_totals`, `error_types`
 - compact per-attack `attack_summaries` (technique, outcome, latency,
   retries, error detail, scorer verdict/rationale, harm categories, token
   usage when present). Full NDJSON is also written as
