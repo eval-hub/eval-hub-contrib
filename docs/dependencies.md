@@ -169,7 +169,9 @@ pending until the product pipeline runs it.
    `requirements.txt`, with `ARG BASE_IMAGE` / `ARG REQUIREMENTS` and the
    build-toolchain switch if the PyPI resolution needs one. Name the AIPCC base
    image in the file: the generator requires the manifest's `base_image` to be
-   named here, so this comes before step 3.
+   named here, so this comes before step 3. Both sides are compared by repository,
+   so `base_image` may carry the tag and the `tag@sha256:<digest>` pin the
+   productised build uses.
 3. Run `make deps ADAPTERS=<name>`. If the channel cannot serve the declaration,
    either follow the two outcomes above, or record the pin as `blocked_by` and
    convert the PyPI tier only; the channel lock and the RHOAI image follow when the

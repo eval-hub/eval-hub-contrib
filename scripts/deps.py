@@ -639,6 +639,21 @@ def direct_drift(adapter: Adapter, pins: dict[str, Resolved]) -> list[tuple[str,
     return drift
 
 
+def image_repository(image: str) -> str:
+    """An image reference without its tag and digest.
+
+    ``quay.io/aipcc/base-images/cpu-torch2.13-el9.8:1.2.3@sha256:ab`` names the
+    same image family as the bare path; the tag and the digest are the
+    productised build's business. Only the last path segment can carry a tag, so
+    a registry port survives the strip.
+    """
+    reference = image.strip().split("@", 1)[0].rstrip("/")
+    head, _, tail = reference.rpartition("/")
+    if ":" in tail:
+        tail = tail.split(":", 1)[0]
+    return f"{head}/{tail}" if head else tail
+
+
 def manifest_problems(adapter: Adapter) -> list[str]:
     """The manifest's own claims, checked against what the adapter ships.
 
@@ -646,6 +661,10 @@ def manifest_problems(adapter: Adapter) -> list[str]:
     Containerfile names the same image by hand, so the check is that the two
     still agree. The image family is the channel, so a manifest naming a base
     built on another channel is a configuration error too.
+
+    Both checks compare the repository, because the manifest is where the tag and
+    the ``tag@sha256:<digest>`` pin live (see ``aipcc.yaml``): a pinned value is
+    the expected shape, not a mismatch.
     """
     problems = []
     if adapter.blocked_by and adapter.has_lock(CHANNEL_LOCK):
@@ -656,11 +675,12 @@ def manifest_problems(adapter: Adapter) -> list[str]:
     image = adapter.base_image
     if not image:
         return problems
-    if adapter.channel and not image.rstrip("/").endswith("/" + adapter.channel):
+    repository = image_repository(image)
+    if adapter.channel and not repository.endswith("/" + adapter.channel):
         problems.append(f"base_image {image} does not match channel {adapter.channel}")
     containerfile = adapter.path / "Containerfile"
     text = containerfile.read_text(encoding="utf-8") if containerfile.is_file() else ""
-    if image not in text:
+    if repository not in text:
         problems.append(f"base_image {image} is not named in the Containerfile")
     return problems
 

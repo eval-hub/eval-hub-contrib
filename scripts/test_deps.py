@@ -551,6 +551,13 @@ class ManifestImageTest(unittest.TestCase):
                 status = deps.cmd_verify([adapter])
             return status, "".join(call.args[0] for call in stderr.write.call_args_list)
 
+    def problems(self, manifest: dict, containerfile: str) -> list[str]:
+        """The manifest checks on their own, so no resolver is involved."""
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n", manifest=manifest, has_manifest=True)
+            (Path(tmp) / "Containerfile").write_text(containerfile)
+            return deps.manifest_problems(adapter)
+
     def test_a_containerfile_that_does_not_name_the_image_is_a_config_error(self) -> None:
         status, message = self.verify("FROM registry.access.redhat.com/ubi9/python-312:latest\n")
         self.assertEqual(status, 1)
@@ -563,6 +570,30 @@ class ManifestImageTest(unittest.TestCase):
         )
         self.assertEqual(status, 1)
         self.assertIn("does not match channel", message)
+
+    def test_a_tagged_base_image_is_accepted(self) -> None:
+        """The manifest is where the tag lives, so a tagged value is the normal one."""
+        manifest = dict(self.MANIFEST, base_image="quay.io/aipcc/base-images/cpu-test:1.2.3")
+        problems = self.problems(manifest, "# quay.io/aipcc/base-images/cpu-test:<tag>\n")
+        self.assertEqual(problems, [])
+
+    def test_a_digest_pinned_base_image_is_accepted(self) -> None:
+        """Renovate pins `tag@digest`; neither the tag nor the digest is a mismatch."""
+        manifest = dict(
+            self.MANIFEST,
+            base_image="quay.io/aipcc/base-images/cpu-test:1.2.3@sha256:0123456789abcdef",
+        )
+        problems = self.problems(manifest, "# quay.io/aipcc/base-images/cpu-test:<tag>@sha256:<digest>\n")
+        self.assertEqual(problems, [])
+
+    def test_a_pin_does_not_hide_a_base_image_on_another_channel(self) -> None:
+        """The repository is what has to match, so stripping the tag must not weaken it."""
+        manifest = dict(
+            self.MANIFEST,
+            base_image="quay.io/aipcc/base-images/cpu-other:1.2.3@sha256:0123456789abcdef",
+        )
+        problems = self.problems(manifest, "FROM quay.io/aipcc/base-images/cpu-other@sha256:0123456789abcdef\n")
+        self.assertEqual(problems, ["base_image quay.io/aipcc/base-images/cpu-other:1.2.3@sha256:0123456789abcdef does not match channel cpu-test"])
 
 
 class ChannelCauseTest(unittest.TestCase):
