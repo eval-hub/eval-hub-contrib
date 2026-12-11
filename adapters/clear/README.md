@@ -202,7 +202,11 @@ Configure **`MLFLOW_TRACKING_URI`** (and any other MLflow env) on the runtime. O
 
 **Fetching traces from MLflow:** Set **`parameters.mlflow_traces_experiment_name`** to the MLflow experiment containing your agent traces. The adapter uses the `eval-hub-sdk` MLflow client to fetch and convert traces into the format CLEAR expects. Optionally limit with **`parameters.mlflow_traces_max_results`**.
 
+**Trace-store requirement:** the adapter searches traces through the 2.x API and then re-fetches each one through the MLflow 3.x trace API (`GET /api/3.0/mlflow/traces/get`) to obtain full span data. Traces must therefore be present in the MLflow 3.x trace store—that is, ingested through the v3/OTLP path. Traces created only through the classic `MlflowClient.start_trace` / `start_span` client API can appear in the 2.x trace search but fail the re-fetch with `[INTERNAL_ERROR] Trace data not stored in tracking store` (HTTP 500). Standard tracing integrations such as `mlflow.langchain.autolog()` with LangGraph use the OTLP path and work as expected.
+
 **Workspace override (OpenShift AI):** When the EvalHub sidecar sets `MLFLOW_WORKSPACE` to the tenant namespace but traces live in a different workspace, set **`parameters.mlflow_workspace`** to override it. The adapter will bypass the sidecar proxy and talk directly to the MLflow service. Optionally set **`parameters.mlflow_route_url`** to specify the MLflow route explicitly.
+
+**OTLP endpoint (workspaces enabled):** MLflow 3.x v3 REST calls need the workspace header in addition to the bearer token; the adapter forwards `MLFLOW_WORKSPACE` (override with `parameters.mlflow_workspace`). On workspaces-enabled deployments (for example, RHOAI MLflow 3.15), the OTLP endpoint is served at the server root (`/v1/traces`), not under the REST app prefix—a 404 there does not mean OTLP is disabled.
 
 ## SPARC (Tool-Call Analysis)
 
