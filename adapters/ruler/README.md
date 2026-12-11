@@ -248,6 +248,43 @@ HTTP status when available. API failures are never recorded as empty answers or
 included in the score. A successful response containing an empty or incorrect
 answer is still scored normally and remains in the sample count.
 
+## Prompt format
+
+Each sample is sent as a single user message: the generated `input` followed by
+the task's `answer_prefix` (for example ` Answer:` or `The special magic ... are`),
+exactly as the official RULER `scripts/pred/call_api.py` joins them. The data
+generators store the answer cue in a separate field, and earlier versions of this
+adapter did not send it, so scores from those versions are **not comparable** with
+scores from this version or with published RULER numbers.
+
+With a chat-completions endpoint the cue ends the user turn; it is not the start
+of the assistant turn. The `input` saved in `samples.jsonl` is the full prompt
+that was sent, including the cue.
+
+## Empty and truncated completions
+
+RULER caps generation at small token budgets (30–128 tokens by default). A
+reasoning model can spend the whole budget in its reasoning field and return
+`content=None`; the sample is then scored as a miss and the job still completes.
+To make this visible, the adapter counts two conditions for every task and context
+length:
+
+| Count | Meaning |
+|---|---|
+| `empty_completions` | The response had no answer text (`content` was `None` or blank). |
+| `truncated_completions` | The response stopped at the token limit (`finish_reason == "length"`), with or without text. |
+
+The two overlap when a truncated response is empty. Both counts appear in the
+metadata of each `<task>.ctx_<length>.score` and `<task>.overall` result, as
+job-level `empty_completions` and `truncated_completions` in `evaluation_metadata`,
+and per sample as `empty_completion` and `finish_reason` in `samples.jsonl`. A
+warning is logged whenever either count is non-zero.
+
+Counting does not change scores or fail the job: empty answers stay in the sample
+count and score as misses. If a model scores 0.0 and `empty_completions` equals the
+sample count, the score reflects the token budget, not the model's ability. Raise
+`tokens_to_generate` or use the model's non-thinking mode for reasoning models.
+
 ## EvalCard prompting metadata
 
 The official CWE and variable-tracking prompts include one worked example by
@@ -267,9 +304,12 @@ The result directory includes `samples.jsonl` alongside `summary.csv` and
 the result artifact before temporary predictions are deleted.
 
 Each JSONL row contains `job_id`, `benchmark_id`, `model_name`, `task_id`,
-`context_length`, the original sample `index`, `input` (full prompt), `outputs`
+`context_length`, the original sample `index`, `input` (full prompt as sent,
+including the answer cue), `outputs`
 (expected answers, including expected variable names for variable tracking), and
-`pred` (model answer). It also includes `metric_name`, `scorer`, `score` (0–1),
+`pred` (model answer), plus `finish_reason` (the endpoint's reason for stopping,
+or `null` if it did not report one) and `empty_completion` (`true` when `pred`
+has no text). It also includes `metric_name`, `scorer`, `score` (0–1),
 and `reference_matches` (one case-insensitive substring-match flag per expected
 answer, in the same order as `outputs`). Indices can repeat across tasks/context
 lengths; use `(task_id, context_length, index)` to identify a sample.
