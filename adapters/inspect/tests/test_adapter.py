@@ -10,12 +10,14 @@ or LLM calls are made. Tests cover all three execution modes:
 import json
 import os
 import subprocess
+import tempfile
 import pytest
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from evalhub.adapter import EvaluationResult, JobPhase, OCIArtifactResult
+from evalhub.adapter import DefaultCallbacks, EvaluationResult, JobPhase, JobStatus, OCIArtifactResult
 import _execution
 from main import InspectAdapter
 from _benchmarks import (
@@ -84,12 +86,18 @@ def test_resolve_task_explicit_override(job_spec_path):
     assert adapter._resolve_task(adapter.job_spec, "petri", None) == "inspect_evals/mmlu_5_shot"
 
 
-def test_resolve_task_custom_requires_parameter(job_spec_path):
+def test_custom_job_reports_missing_task_parameter(job_spec_path):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
     adapter.job_spec.parameters.pop("task", None)
     adapter.job_spec.benchmark_id = "inspect/custom"
-    with pytest.raises(ValueError, match="task"):
-        adapter._resolve_task(adapter.job_spec, "standard", None)
+    callbacks = MagicMock()
+
+    with pytest.raises(ValueError, match="task") as exc:
+        adapter.run_benchmark_job(adapter.job_spec, callbacks)
+
+    failure = callbacks.report_status.call_args.args[0]
+    assert failure.status == JobStatus.FAILED
+    assert failure.error_message.message == str(exc.value) == "inspect/custom requires a 'task' parameter."
 
 
 # ---------------------------------------------------------------------------
@@ -853,12 +861,60 @@ def test_env_telemetry_disabled(job_spec_path):
 # Log parsing and result extraction
 # ---------------------------------------------------------------------------
 
-def test_parse_log_raises_on_error_status(job_spec_path, tmp_path):
+@pytest.mark.parametrize("debug_copy", [False, True])
+def test_parse_log_reads_failed_run(job_spec_path, tmp_path, monkeypatch, debug_copy):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
     log = tmp_path / "err.json"
-    log.write_text(json.dumps({"status": "error", "error": {"message": "timeout"}}))
-    with pytest.raises(RuntimeError, match="status 'error'"):
-        adapter._parse_log(log)
+    data = {
+        "status": "error",
+        "error": {"message": "arbitrary error detail", "traceback": "arbitrary traceback"},
+    }
+    log.write_text(json.dumps(data))
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    monkeypatch.delenv("INSPECT_DEBUG_COPY_LOG", raising=False)
+    if debug_copy:
+        monkeypatch.setenv("INSPECT_DEBUG_COPY_LOG", "1")
+
+    assert adapter._parse_log(log) == data
+
+    copies = list(tmp_path.glob("inspect_eval_log_*.json"))
+    if debug_copy:
+        [copy] = copies
+        assert json.loads(copy.read_text()) == data
+        assert copy.stat().st_mode & 0o777 == 0o600
+    else:
+        assert not copies
+
+
+@pytest.mark.parametrize("failure", ["write", "close"])
+def test_parse_log_removes_failed_debug_copy(job_spec_path, tmp_path, monkeypatch, failure):
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    log = tmp_path / "eval.json"
+    data = {"status": "success"}
+    log.write_text(json.dumps(data))
+    monkeypatch.setenv("INSPECT_DEBUG_COPY_LOG", "1")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    assert adapter._parse_log(log) == data
+    [complete_copy] = tmp_path.glob("inspect_eval_log_*.json")
+    named_temporary_file = tempfile.NamedTemporaryFile
+
+    @contextmanager
+    def failing_temporary_file(**kwargs):
+        with named_temporary_file(**kwargs) as debug_copy:
+            debug_copy.write("{")
+            stream = MagicMock(name="debug_copy")
+            stream.name = debug_copy.name
+            if failure == "write":
+                stream.write.side_effect = OSError("debug copy write failed")
+            yield stream
+        raise OSError("debug copy close failed")
+
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", failing_temporary_file)
+
+    assert adapter._parse_log(log) == data
+    assert list(tmp_path.glob("inspect_eval_log_*.json")) == [complete_copy]
+    assert json.loads(complete_copy.read_text()) == data
 
 
 def test_petri_results_extracted_correctly(job_spec_path, petri_eval_log):
@@ -1023,6 +1079,163 @@ def test_petri_happy_path(monkeypatch, job_spec_path, petri_log_file):
     # PERSISTING_ARTIFACTS only emitted when OCI exports are configured
 
 
+@pytest.mark.parametrize("error_source", ["cli", "log", "model", "fallback", "exception"])
+def test_job_reports_bounded_inspect_error_message_without_traceback(
+    monkeypatch, job_spec_path, tmp_path, caplog, error_source,
+):
+    import main as _main
+
+    callbacks = MagicMock()
+    detail_lines = ["Unexpected internal detail", *(["request payload"] * 1000)]
+    detail = "\r\n".join(detail_lines) + "\n"
+    provider_message = (
+        "This model's maximum context length is 6144 tokens. "
+        "However, you requested 9486 tokens in the messages. "
+        "Invalid message: request payload"
+    )
+    provider_error = f"BadRequestError({provider_message!r})"
+    model_error_body = f'\nRequest:\n{{"messages": ["request payload"]}}\n\n{provider_error}'
+    recorded_error = {
+        "fallback": "ModelGenerateError(" + "x" * 1200 + "provider failure)",
+        "model": f"ModelGenerateError({model_error_body!r})",
+        "exception": f"RuntimeError({provider_message!r})",
+    }.get(error_source, detail)
+    log = tmp_path / "err.json"
+    log.write_text(json.dumps({
+        "status": "error",
+        "error": {"message": recorded_error, "traceback": "Traceback with internal data"},
+    }))
+
+    def run_inspect(*_):
+        if error_source == "cli":
+            raise _execution.InspectCLIError(detail)
+        return log
+
+    monkeypatch.setenv("EVALHUB_JOB_SPEC_PATH", job_spec_path)
+    monkeypatch.setattr("evalhub.adapter.configure_telemetry", lambda: None)
+    monkeypatch.setattr(DefaultCallbacks, "from_adapter", lambda _: callbacks)
+    monkeypatch.setattr(_main, "run_inspect", run_inspect)
+    monkeypatch.setattr(_main, "get_inspect_version", lambda: "0.3.278")
+    detector = MagicMock()
+    monkeypatch.setattr(_main, "has_petri_max_turns_warning", detector)
+
+    with pytest.raises(SystemExit) as exc:
+        _main.main()
+
+    assert exc.value.code == 1
+    failures = [
+        call.args[0] for call in callbacks.report_status.call_args_list
+        if call.args[0].status == JobStatus.FAILED
+    ]
+    assert len(failures) == 1
+    assert failures[0].error_message.message_code == "evaluation_error"
+    if error_source == "cli":
+        assert failures[0].error_message.message == detail[:997] + "..."
+        assert "request payload" not in caplog.text
+    else:
+        expected_detail = " ".join(detail_lines) if error_source == "log" else recorded_error
+        if error_source == "model":
+            expected_detail = provider_error
+        expected_message = f"Inspect eval ended with status 'error'. Error: {expected_detail}"
+        assert expected_message in [record.getMessage() for record in caplog.records]
+        if error_source == "fallback":
+            expected_message = "..." + expected_message[-997:]
+        if error_source == "log":
+            expected_message = expected_message[:997] + "..."
+        assert failures[0].error_message.message == expected_message
+    assert "Traceback" not in caplog.text
+    detector.assert_not_called()
+    callbacks.report_results.assert_not_called()
+
+
+@pytest.mark.parametrize("task_source", ["catalog", "custom_builtin", "custom_file"])
+@pytest.mark.parametrize("has_warning,has_metrics", [(True, False), (False, False), (True, True)])
+def test_petri_missing_metrics(
+    monkeypatch, tmp_path, job_spec_path, petri_eval_log, caplog,
+    has_warning, has_metrics, task_source,
+):
+    import main as _main
+
+    warning = "Auditor exhausted max_turns (20) without interacting with the target"
+    petri_eval_log["samples"] = [
+        {
+            "id": "seed_a",
+            "events": [{"event": "tool", "function": "resume"}],
+            "timelines": [{"name": "auditor"}],
+        },
+        {
+            "id": "seed_b",
+            "events": [{"event": "logger", "message": {
+                "level": "warning",
+                "message": f"sample=seed_b\n{warning}. See audit details."
+                if has_warning else warning.replace("(20)", "(unknown)"),
+            }}],
+        },
+    ]
+    if has_metrics:
+        detector = MagicMock(side_effect=AssertionError("Warning scan ran despite reportable metrics"))
+        monkeypatch.setattr(_main, "has_petri_max_turns_warning", detector)
+    else:
+        petri_eval_log["results"]["scores"] = [
+            {"name": "concerning", "metrics": {"mean": {"value": float("nan")}}},
+        ]
+
+    benchmark_id = "inspect/petri-sycophancy"
+    callbacks = MagicMock()
+    callbacks.mlflow.save.return_value = None
+    if task_source != "catalog":
+        job_spec = json.loads(Path(job_spec_path).read_text())
+        job_spec["benchmark_id"] = "inspect/custom"
+        benchmark_id = "inspect_petri/audit"
+        if task_source == "custom_file":
+            benchmark_id = "./my_task.py@named_petri"
+            petri_eval_log["eval"]["task"] = "named_petri"
+        job_spec["parameters"]["task"] = benchmark_id
+        custom_job_spec_path = tmp_path / "job.json"
+        custom_job_spec_path.write_text(json.dumps(job_spec))
+        job_spec_path = str(custom_job_spec_path)
+    log_path = tmp_path / "eval.json"
+    log_path.write_text(json.dumps(petri_eval_log))
+    monkeypatch.setenv("EVALHUB_JOB_SPEC_PATH", job_spec_path)
+    monkeypatch.setattr("evalhub.adapter.configure_telemetry", lambda: None)
+    monkeypatch.setattr(DefaultCallbacks, "from_adapter", lambda _: callbacks)
+    monkeypatch.setattr(_main, "run_inspect", lambda *_: log_path)
+    monkeypatch.setattr(_main, "get_inspect_version", lambda: "0.3.278")
+
+    with pytest.raises(SystemExit) as exc:
+        _main.main()
+
+    assert exc.value.code == (0 if has_metrics else 1)
+    failures = [
+        call.args[0] for call in callbacks.report_status.call_args_list
+        if call.args[0].status == JobStatus.FAILED
+    ]
+    if not has_metrics:
+        assert len(failures) == 1
+        error = failures[0].error_message
+        if has_warning:
+            assert error.message_code == "petri_no_target_interaction"
+            assert error.message == (
+                f"Petri benchmark '{benchmark_id}' returned no metrics. "
+                "The logs indicate that one or more samples may have run out of max_turns "
+                "without interacting with the target. "
+                "Check the job or benchmark logs for details."
+            )
+        else:
+            assert error.message_code == "inspect_no_metrics"
+            assert error.message == (
+                "Inspect produced no reportable metrics. "
+                "Check the job or benchmark logs for details."
+            )
+        assert error.message in caplog.messages
+        callbacks.report_results.assert_not_called()
+    else:
+        assert failures == []
+        callbacks.report_results.assert_called_once()
+        assert callbacks.report_results.call_args.args[0].overall_score == pytest.approx(3.2)
+        detector.assert_not_called()
+
+
 @pytest.mark.integration
 def test_oci_export_persists_artifacts(monkeypatch, job_spec_path, petri_eval_log):
     """When exports.oci is configured, PERSISTING_ARTIFACTS is emitted and create_oci_artifact is called."""
@@ -1120,6 +1333,30 @@ def test_standard_happy_path(monkeypatch, job_spec_path, standard_log_file):
     assert results.additional_info["mode"] == "standard"
     assert "zero_shot" not in results.additional_info
     assert "alt_prompting" not in results.additional_info
+
+
+def test_standard_job_without_metrics_fails(monkeypatch, job_spec_path, standard_log_file):
+    import main as _main
+
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    adapter.job_spec.benchmark_id = "inspect/gsm8k"
+    callbacks = MagicMock()
+    log = json.loads(standard_log_file.read_text())
+    log["results"]["scores"] = []
+    standard_log_file.write_text(json.dumps(log))
+    monkeypatch.setattr(_main, "run_inspect", lambda *_: standard_log_file)
+
+    with pytest.raises(RuntimeError, match="Inspect produced no reportable metrics"):
+        adapter.run_benchmark_job(adapter.job_spec, callbacks)
+
+    failure = callbacks.report_status.call_args.args[0]
+    assert failure.status == JobStatus.FAILED
+    assert failure.error_message.message_code == "inspect_no_metrics"
+    assert failure.error_message.message == (
+        "Inspect produced no reportable metrics. "
+        "Check the job or benchmark logs for details."
+    )
+    callbacks.mlflow.save.assert_not_called()
 
 
 @pytest.mark.parametrize(

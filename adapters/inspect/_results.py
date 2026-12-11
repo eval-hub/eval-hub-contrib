@@ -1,8 +1,12 @@
 """Log parsing and result extraction for the Inspect AI adapter."""
 
+import ast
+import json
 import logging
 import math
 import os
+import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -21,29 +25,84 @@ BENCHMARK_METRIC_NAME_MAP: dict[tuple[str, str], str] = {
 }
 
 
+class InspectEvalError(RuntimeError):
+    """A failed evaluation reported in an Inspect log."""
+
+
 def parse_log(log_file: Path) -> dict[str, Any]:
-    import json
+    """Read the Inspect JSON log for status, metrics, and interaction checks."""
     with open(log_file) as f:
         data = json.load(f)
 
-    status = data.get("status")
-    if status not in ("success", "cancelled"):
-        error_info = data.get("error", {}) or {}
-        raise RuntimeError(
-            f"inspect eval ended with status '{status}'. "
-            f"Error: {error_info.get('message', 'unknown')}"
-        )
-
     if os.environ.get("INSPECT_DEBUG_COPY_LOG"):
-        debug_copy = Path("/tmp") / f"inspect_eval_log_{log_file.stem}.json"
+        debug_path = None
         try:
-            debug_copy.write_text(json.dumps(data, indent=2))
-            debug_copy.chmod(0o600)
-            logger.info(f"Inspect log copy written to {debug_copy}")
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                prefix=f"inspect_eval_log_{log_file.stem}_",
+                suffix=".json",
+                delete=False,
+            ) as debug_copy:
+                debug_path = Path(debug_copy.name)
+                json.dump(data, debug_copy, indent=2)
         except OSError as exc:
-            logger.warning(f"Could not write debug log copy: {exc}")
+            logger.warning("Could not write debug log copy: %s", exc)
+            if debug_path is not None:
+                try:
+                    debug_path.unlink(missing_ok=True)
+                except OSError as cleanup_exc:
+                    logger.warning(
+                        "Could not remove incomplete debug log copy %s: %s",
+                        debug_path,
+                        cleanup_exc,
+                    )
+        else:
+            logger.info("Inspect log copy written to %s", debug_path)
 
     return data
+
+
+def raise_for_eval_error(eval_log: dict[str, Any]) -> None:
+    status = eval_log.get("status")
+    if status in ("success", "cancelled"):
+        return
+
+    message = "Inspect evaluation log indicates an unsuccessful run."
+    if status == "error":
+        message = "Inspect eval ended with status 'error'."
+    error = eval_log.get("error")
+    detail = error.get("message") if isinstance(error, dict) else None
+    if isinstance(detail, str) and detail:
+        # Inspect drops provider_message when serializing ModelGenerateError.
+        # Its string argument contains the request, a blank line, then repr(provider_error).
+        # Decode the outer string first so escaped newlines inside the request stay escaped.
+        if detail.startswith("ModelGenerateError(") and detail.endswith(")"):
+            try:
+                body = ast.literal_eval(detail[len("ModelGenerateError("):-1])
+            except (SyntaxError, ValueError):
+                body = None
+            if isinstance(body, str) and body.startswith("\nRequest:\n"):
+                _, separator, provider_error = body.rpartition("\n\n")
+                if separator and provider_error:
+                    detail = provider_error.replace(r"\n", " ")
+        message += " Error: " + " ".join(detail.splitlines())
+    raise InspectEvalError(message)
+
+
+_PETRI_MAX_TURNS_WARNING = re.compile(
+    r"Auditor exhausted max_turns \(\d+\) without interacting with the target"
+)
+
+
+def has_petri_max_turns_warning(eval_log: dict[str, Any]) -> bool:
+    """Look for Petri's max_turns warning in any sample's log messages."""
+    return any(
+        _PETRI_MAX_TURNS_WARNING.search((event.get("message") or {}).get("message") or "")
+        for sample in eval_log.get("samples") or []
+        for event in sample.get("events") or []
+        if event.get("event") == "logger"
+    )
 
 
 def extract_results(
