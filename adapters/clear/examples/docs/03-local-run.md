@@ -70,6 +70,8 @@ export MLFLOW_TRACKING_URI='https://your-mlflow-server.example/'
 # set parameters.mlflow_traces_experiment_name in job JSON
 ```
 
+> **MLflow trace-store requirement:** the fetch re-reads each trace through the MLflow 3.x trace API, so traces must be in the v3 trace store (OTLP-ingested). Traces created only through the classic `MlflowClient.start_trace` / `start_span` client API can be listed by the 2.x search but fail the re-fetch with HTTP 500 (`Trace data not stored in tracking store`). See [the adapter README](../../README.md#mlflow).
+
 Without **`MLFLOW_TRACKING_URI`** / experiment configuration, the adapter skips MLflow upload as documented in the adapter README.
 
 ## 5. Outputs
