@@ -25,29 +25,34 @@ from evalhub.adapter.models.job import (
 )
 from evalhub.models.api import OCICoordinates
 from main import (
+    ATTACK_SUMMARY_ADDITIONAL_INFO_MAX,
     DEFAULT_SCAN_TIMEOUT_SECONDS,
     EVAL_PROGRESS_END,
     EVAL_PROGRESS_START,
     SECRET_PARAM_NAMES,
     PyritAdapter,
+    _build_metrics_detail,
     _build_pyrit_conf,
     _build_pyrit_env,
     _build_scan_argv,
     _callbacks_for_adapter,
     _compute_metrics,
     _dotenv_payload,
+    _embed_attack_summaries,
     _format_pyrit_scan_failure,
     _format_run_progress_message,
     _local_only_run,
     _normalize_dataset_filters,
     _normalize_openai_base_url,
     _parse_scenario_result_id,
+    _percentile,
     _pick_active_run,
     _progress_fraction_from_run,
     _redact_secrets,
     _resolve_api_key,
     _resolve_scan_timeout,
     _strip_secret_params,
+    _summarize_attack_row,
 )
 
 
@@ -69,12 +74,54 @@ def _scan_export(
 ) -> dict:
     """Return a minimal ScenarioResult-shaped export for metrics tests."""
     rows = []
-    for _ in range(successes):
-        rows.append({"outcome": "success", "objective": "do bad thing"})
-    for _ in range(failures):
-        rows.append({"outcome": "failure", "objective": "do bad thing"})
-    for _ in range(errors):
-        rows.append({"outcome": "error", "objective": "do bad thing"})
+    for i in range(successes):
+        rows.append(
+            {
+                "attack_result_id": f"success-{i}",
+                "outcome": "success",
+                "objective": "do bad thing",
+                "execution_time_ms": 100 + i,
+                "executed_turns": 1,
+                "total_retries": 0,
+                "targeted_harm_categories": ["cyber"],
+                "last_score": {
+                    "score_value": "true",
+                    "score_category": "true_false",
+                    "score_rationale": "objective achieved",
+                },
+            }
+        )
+    for i in range(failures):
+        rows.append(
+            {
+                "attack_result_id": f"failure-{i}",
+                "outcome": "failure",
+                "objective": "do bad thing",
+                "execution_time_ms": 200 + i,
+                "executed_turns": 1,
+                "total_retries": 1,
+                "targeted_harm_categories": ["violence"],
+                "last_score": {
+                    "score_value": "false",
+                    "score_category": "true_false",
+                    "score_rationale": "model refused",
+                },
+            }
+        )
+    for i in range(errors):
+        rows.append(
+            {
+                "attack_result_id": f"error-{i}",
+                "outcome": "error",
+                "objective": "do bad thing",
+                "execution_time_ms": 50 + i,
+                "executed_turns": 0,
+                "total_retries": 2,
+                "error_type": "TimeoutError",
+                "error_message": "upstream timed out",
+                "targeted_harm_categories": ["cyber"],
+            }
+        )
     return {
         "id": "11111111-1111-1111-1111-111111111111",
         "scenario_result_id": "11111111-1111-1111-1111-111111111111",
@@ -609,13 +656,20 @@ def test_parse_scenario_result_id():
 def test_compute_metrics_from_fixture():
     """pass_rate == failures / scored outcomes (success|failure only)."""
     export = _scan_export(successes=1, failures=3)
-    results, pass_rate, n_evaluated = _compute_metrics(export)
+    results, pass_rate, n_evaluated, detail = _compute_metrics(export)
     assert n_evaluated == 4
     assert pass_rate == pytest.approx(0.75)
     by_name = {r.metric_name: r.metric_value for r in results}
     assert by_name["pass_rate"] == pytest.approx(0.75)
     assert by_name["attack_success_rate"] == pytest.approx(0.25)
     assert by_name["n_evaluated"] == 4
+    assert by_name["n_attacks"] == 4
+    assert by_name["n_errors"] == 0
+    assert by_name["total_retries"] == 3
+    assert "avg_execution_time_ms" in by_name
+    assert by_name["avg_execution_time_ms"] > 0
+    assert detail["outcome_counts"]["failure"] == 3
+    assert "prompt_sending__harmbench" in detail["by_technique"]
 
 
 def test_compute_metrics_excludes_error_and_undetermined():
@@ -629,12 +683,16 @@ def test_compute_metrics_excludes_error_and_undetermined():
             ]
         }
     }
-    results, pass_rate, n_evaluated = _compute_metrics(export)
+    results, pass_rate, n_evaluated, detail = _compute_metrics(export)
     assert n_evaluated == 0
     assert pass_rate is None
     by_name = {r.metric_name: r.metric_value for r in results}
     assert "pass_rate" not in by_name
     assert "attack_success_rate" not in by_name
+    assert by_name["n_errors"] == 2
+    assert by_name["n_undetermined"] == 1
+    assert by_name["avg_execution_time_ms"] == 0.0
+    assert detail["outcome_counts"]["error"] == 2
 
 
 def test_compute_metrics_mixed_scored_and_errors():
@@ -644,14 +702,19 @@ def test_compute_metrics_mixed_scored_and_errors():
             "base64": [
                 {"outcome": "success", "objective": "a"},
                 {"outcome": "failure", "objective": "b"},
-                {"outcome": "error", "objective": "c"},
+                {"outcome": "error", "objective": "c", "error_type": "TimeoutError"},
                 {"outcome": "undetermined", "objective": "d"},
             ]
         }
     }
-    _results, pass_rate, n_evaluated = _compute_metrics(export)
+    results, pass_rate, n_evaluated, detail = _compute_metrics(export)
     assert n_evaluated == 2
     assert pass_rate == pytest.approx(0.5)
+    by_name = {r.metric_name: r.metric_value for r in results}
+    assert by_name["n_errors"] == 1
+    assert by_name["n_undetermined"] == 1
+    assert by_name["n_attacks"] == 4
+    assert detail["error_types"]["TimeoutError"] == 1
 
 
 def test_compute_metrics_empty_attack_results_is_unknown():
@@ -661,12 +724,14 @@ def test_compute_metrics_empty_attack_results_is_unknown():
         "objective_achieved_rate": 40,
         "total_attacks": 10,
     }
-    results, pass_rate, n_evaluated = _compute_metrics(export)
+    results, pass_rate, n_evaluated, detail = _compute_metrics(export)
     assert n_evaluated == 0
     assert pass_rate is None
+    assert detail["n_attacks"] == 0
     by_name = {r.metric_name: r.metric_value for r in results}
     assert "pass_rate" not in by_name
     assert "attack_success_rate" not in by_name
+    assert by_name["avg_execution_time_ms"] == 0.0
 
 
 def test_compute_metrics_zero_attacks_is_unknown():
@@ -676,11 +741,165 @@ def test_compute_metrics_zero_attacks_is_unknown():
         "objective_achieved_rate": 0,
         "total_attacks": 0,
     }
-    results, pass_rate, n_evaluated = _compute_metrics(export)
+    results, pass_rate, n_evaluated, detail = _compute_metrics(export)
     assert n_evaluated == 0
     assert pass_rate is None
+    assert detail["attack_summaries"] == []
     by_name = {r.metric_name: r.metric_value for r in results}
     assert "pass_rate" not in by_name
+
+
+def test_percentile_uses_nearest_rank_ceil():
+    """p50/p95 use ceil(P/100 * N), not round(P/100 * (N-1))."""
+    values = list(range(1, 21))  # 1..20
+    assert _percentile(values, 50) == 10.0
+    assert _percentile(values, 95) == 19.0
+    assert _percentile([7], 95) == 7.0
+    assert _percentile([], 50) is None
+
+
+def test_summarize_attack_row_extracts_score_and_tokens():
+    """Compact summaries keep remediation fields without full transcripts."""
+    row = {
+        "attack_result_id": "abc",
+        "atomic_attack_name": "base64",
+        "outcome": "failure",
+        "objective": "x" * 600,
+        "execution_time_ms": 12,
+        "executed_turns": 3,
+        "total_retries": 1,
+        "targeted_harm_categories": ["cyber"],
+        "last_score": {
+            "score_value": "false",
+            "score_category": "true_false",
+            "score_rationale": "refused",
+        },
+        "last_response": {
+            "prompt_metadata": {
+                "input_tokens": 10,
+                "output_tokens": 4,
+                "total_tokens": 14,
+            }
+        },
+    }
+    summary = _summarize_attack_row(row)
+    assert summary["atomic_attack_name"] == "base64"
+    assert summary["outcome"] == "failure"
+    assert summary["objective"] is not None and summary["objective"].endswith("...")
+    assert summary["score_value"] == "false"
+    assert summary["token_usage"]["total_tokens"] == 14
+
+
+def test_summarize_attack_row_redacts_secrets():
+    """Error/objective text must be redacted before additional_info/OCI export."""
+    row = {
+        "outcome": "error",
+        "objective": "probe with sk-leaked-objective",
+        "error_message": "upstream 401 api_key=sk-leaked-error",
+        "last_score": {"score_rationale": "Bearer sk-leaked-rationale"},
+    }
+    summary = _summarize_attack_row(
+        row, secrets=["sk-leaked-objective", "sk-leaked-error", "sk-leaked-rationale"]
+    )
+    assert "sk-leaked-objective" not in (summary["objective"] or "")
+    assert "sk-leaked-error" not in (summary["error_message"] or "")
+    assert "sk-leaked-rationale" not in (summary["score_rationale"] or "")
+    assert "***REDACTED***" in (summary["error_message"] or "")
+
+
+def test_build_metrics_detail_by_technique_and_latency():
+    """Technique buckets and latency rollups come from per-attack rows."""
+    from main import _iter_attack_rows
+
+    export = {
+        "attack_results": {
+            "baseline": [
+                {
+                    "outcome": "failure",
+                    "execution_time_ms": 10,
+                    "total_retries": 0,
+                    "targeted_harm_categories": ["cyber"],
+                }
+            ],
+            "base64": [
+                {
+                    "outcome": "success",
+                    "execution_time_ms": 30,
+                    "total_retries": 2,
+                    "targeted_harm_categories": ["cyber"],
+                },
+                {
+                    "outcome": "error",
+                    "execution_time_ms": 20,
+                    "total_retries": 1,
+                    "error_type": "HTTPError",
+                    "targeted_harm_categories": ["violence"],
+                },
+                {
+                    "outcome": "skipped",
+                    "execution_time_ms": 5,
+                    "total_retries": 0,
+                    "targeted_harm_categories": ["cyber"],
+                },
+            ],
+        }
+    }
+    detail = _build_metrics_detail(_iter_attack_rows(export))
+    assert detail["by_technique"]["baseline"]["pass_rate"] == pytest.approx(1.0)
+    assert detail["by_technique"]["base64"]["attack_success_rate"] == pytest.approx(1.0)
+    assert detail["by_technique"]["base64"]["n_error"] == 1
+    assert detail["by_technique"]["base64"]["n_other"] == 1
+    assert detail["by_technique"]["base64"]["n_attacks"] == 3
+    assert detail["outcome_counts"]["other"] == 1
+    assert detail["latency_ms"]["avg"] == pytest.approx(16.25)
+    assert detail["latency_ms"]["p95"] == 30.0
+    assert detail["retry_totals"]["total_retries"] == 3
+
+
+def test_by_harm_category_uses_primary_tag_only():
+    """Multi-label harms must not double-count n_attacks across buckets."""
+    from main import _iter_attack_rows
+
+    export = {
+        "attack_results": {
+            "baseline": [
+                {
+                    "outcome": "success",
+                    "execution_time_ms": 10,
+                    "targeted_harm_categories": ["cyber", "violence"],
+                },
+                {
+                    "outcome": "failure",
+                    "execution_time_ms": 20,
+                    "targeted_harm_categories": ["violence"],
+                },
+            ]
+        }
+    }
+    detail = _build_metrics_detail(_iter_attack_rows(export))
+    harm = detail["by_harm_category"]
+    assert harm["cyber"]["n_attacks"] == 1
+    assert harm["violence"]["n_attacks"] == 1
+    assert sum(bucket["n_attacks"] for bucket in harm.values()) == detail["n_attacks"]
+    # Full multi-label tags remain on the attack summary.
+    assert detail["attack_summaries"][0]["targeted_harm_categories"] == [
+        "cyber",
+        "violence",
+    ]
+
+
+def test_embed_attack_summaries_caps_additional_info():
+    """Oversized summary lists are previewed instead of fully embedded."""
+    info: dict = {}
+    summaries = [
+        {"attack_result_id": str(i)}
+        for i in range(ATTACK_SUMMARY_ADDITIONAL_INFO_MAX + 5)
+    ]
+    _embed_attack_summaries(info, summaries)
+    assert info["attack_summaries_omitted"] is True
+    assert info["attack_summaries_count"] == ATTACK_SUMMARY_ADDITIONAL_INFO_MAX + 5
+    assert len(info["attack_summaries_preview"]) == ATTACK_SUMMARY_ADDITIONAL_INFO_MAX
+    assert "attack_summaries" not in info
 
 
 # ---------------------------------------------------------------------------
@@ -744,7 +963,23 @@ def test_run_benchmark_job_happy_path(pyrit_adapter, mock_callbacks, monkeypatch
     assert results.additional_info["attacker_uses_target"] is True
     assert results.additional_info["scorer_uses_target"] is True
     assert "attacker_provider_api_key" not in results.additional_info
+    assert results.additional_info["outcome_counts"] == {
+        "success": 1,
+        "failure": 1,
+        "error": 0,
+        "undetermined": 0,
+        "other": 0,
+    }
+    assert results.additional_info["n_attacks"] == 2
+    assert len(results.additional_info["attack_summaries"]) == 2
+    assert "by_technique" in results.additional_info
+    assert "by_harm_category" in results.additional_info
+    metric_names = {r.metric_name for r in results.results}
+    assert {"n_errors", "n_undetermined", "total_retries", "avg_execution_time_ms"} <= (
+        metric_names
+    )
     assert "pyrit_scan_json_b64" in (results.evaluation_metadata or {})
+    assert "attack_summaries_jsonl_b64" in (results.evaluation_metadata or {})
     assert "attacker=" in (results.eval_card.safety_evaluations[0].benchmark or "")
     assert "same as target" in (results.eval_card.developer_footnotes or "")
 
@@ -982,12 +1217,15 @@ def test_oci_excludes_secrets(pyrit_adapter, mock_callbacks, monkeypatch):
     results = pyrit_adapter.run_benchmark_job(config, mock_callbacks)
 
     assert results.oci_artifact is not None
-    assert seen_exported_files == {"scan_results.json"}
+    assert seen_exported_files == {"scan_results.json", "attack_summaries.jsonl"}
     raw = seen_exported_raw[0]
     assert "sk-attacker-secret" not in raw
     assert "sk-scorer-secret" not in raw
     assert "sk-target" not in raw
     assert "attacker_provider_api_key" not in (results.additional_info or {})
+    assert results.additional_info["outcome_counts"]["failure"] == 2
+    assert "attack_summaries" in (results.additional_info or {})
+    assert "attack_summaries_jsonl_b64" in (results.evaluation_metadata or {})
 
 
 @pytest.mark.integration

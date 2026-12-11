@@ -22,6 +22,22 @@ so a broken endpoint cannot look like a perfect pass. If nothing was scored
 summary rates are never used (they cannot distinguish errors from resists).
 **Lower pass_rate ⇒ more vulnerable.**
 
+Beyond the primary score, the adapter also reports:
+- top-level metrics: `n_attacks`, `n_errors`, `n_undetermined`,
+  `total_retries`, `avg_execution_time_ms` (always present; `0.0` when
+  the export has no `execution_time_ms` samples)
+- `additional_info` rollups: `outcome_counts`, `by_technique`,
+  `by_harm_category` (partition on the first listed harm category so
+  bucket `n_attacks` sums to the job total; full multi-label tags stay
+  on `attack_summaries`), `latency_ms`, `retry_totals`, `error_types`
+- compact per-attack `attack_summaries` (technique, outcome, latency,
+  retries, error detail, scorer verdict/rationale, harm categories, token
+  usage when present). Full NDJSON is also written as
+  `attack_summaries.jsonl` for MLflow/OCI exports.
+
+Conversation transcripts (`/api/attacks/{id}/messages`) are **not** fetched
+yet; use the scan export / summaries for remediation until that lands.
+
 In practice, PyRIT commonly exits non-zero and marks the scenario `FAILED`
 as soon as probes error (auth failures, transient 5xx, etc.). The adapter
 then fails at the CLI step **before** results fetch, so the
@@ -38,7 +54,8 @@ resumes through transient endpoint errors.
 2. `pyrit_scan run <parameters.scenario> --target openai_chat --start-server`.
 3. Parse scenario result id from CLI output, `GET` detailed results from the
    local backend, then `pyrit_scan stop-server`.
-4. Map attack outcomes → `pass_rate` / `n_evaluated` / `attack_success_rate`.
+4. Map attack outcomes → `pass_rate` / `n_evaluated` / `attack_success_rate`,
+   plus technique/harm rollups and `attack_summaries.jsonl`.
 
 Required job parameter: `parameters.scenario` (e.g. `foundry.red_team_agent`,
 `airt.leakage`, `garak.encoding`). Optional: `max_objectives` (→

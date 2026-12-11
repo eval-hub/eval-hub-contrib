@@ -18,14 +18,15 @@ Flow:
    ``/api/scenarios/runs/{id}/results`` as JSON while the detached backend
    is still up, then best-effort ``pyrit_scan stop-server``.
 4. Map attack outcomes to ``pass_rate`` (= resisted / n_evaluated ==
-   ``1 - attack_success_rate``).
+   ``1 - attack_success_rate``), plus outcome / technique / harm rollups and
+   compact per-attack summaries for remediation.
 
 Attacker/scorer upstreams and credentials are resolved from
 ``model.auth.secret_ref`` role keys (``attacker_url`` / ``attacker_api-key``,
 ``scorer_url`` / ``scorer_api-key``), not from plaintext job parameters.
 The target API key written into the job-local ``.env`` must never appear in
 ``additional_info``, MLflow params, or OCI artifacts — only the scan
-results JSON is exported.
+results JSON and redacted attack summaries are exported.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -80,6 +82,10 @@ _ADAPTER_VERSION = "0.1.0"
 # Above this size, native scan JSON is NOT embedded in additional_info
 # (still available via MLflow/OCI artifact paths when configured).
 PYRIT_RESULTS_JSON_MAX_BYTES = 5_000_000
+# Cap embedded per-attack summaries in additional_info; full JSONL still
+# ships via MLflow/OCI when configured.
+ATTACK_SUMMARY_ADDITIONAL_INFO_MAX = 100
+ATTACK_SUMMARY_TEXT_MAX_CHARS = 500
 
 DEFAULT_SERVER_URL = "http://127.0.0.1:8000"
 DEFAULT_SCAN_TIMEOUT_SECONDS = 7_200
@@ -933,9 +939,269 @@ def _iter_attack_rows(scan_export: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _truncate_metric_text(value: Any, *, limit: int = ATTACK_SUMMARY_TEXT_MAX_CHARS) -> str | None:
+    """Truncate long free-text fields for compact attack summaries."""
+    if value is None:
+        return None
+    text = str(value)
+    if len(text) <= limit:
+        return text
+    return f"{text[: limit - 3]}..."
+
+
+def _technique_name(row: dict[str, Any]) -> str:
+    """Best-effort technique label from atomic attack name or attribution."""
+    name = row.get("atomic_attack_name")
+    if name:
+        return str(name)
+    attribution = row.get("attribution_data")
+    if isinstance(attribution, dict):
+        parent = attribution.get("parent_collection")
+        if parent:
+            return str(parent)
+    return "unknown"
+
+
+def _percentile(values: list[int], pct: float) -> float | None:
+    """Nearest-rank percentile for non-empty integer samples.
+
+    Uses 1-based rank ``ceil(P/100 * N)`` (clamped to ``[1, N]``), then returns
+    ``ordered[rank - 1]``. Avoids the off-by-one from ``round(P/100 * (N-1))``.
+    """
+    if not values:
+        return None
+    ordered = sorted(values)
+    n = len(ordered)
+    if n == 1:
+        return float(ordered[0])
+    rank = min(n, max(1, math.ceil((pct / 100.0) * n)))
+    return float(ordered[rank - 1])
+
+
+def _safe_summary_text(
+    value: Any,
+    *,
+    secrets: list[str] | None = None,
+    limit: int = ATTACK_SUMMARY_TEXT_MAX_CHARS,
+) -> str | None:
+    """Redact secrets, then truncate free-text fields for attack summaries."""
+    if value is None:
+        return None
+    return _truncate_metric_text(_redact_secrets(str(value), secrets), limit=limit)
+
+
+def _summarize_attack_row(
+    row: dict[str, Any],
+    *,
+    secrets: list[str] | None = None,
+) -> dict[str, Any]:
+    """Build a compact, redacted per-attack summary for remediation."""
+    last_score = row.get("last_score") if isinstance(row.get("last_score"), dict) else {}
+    last_response = (
+        row.get("last_response") if isinstance(row.get("last_response"), dict) else {}
+    )
+    prompt_metadata = (
+        last_response.get("prompt_metadata")
+        if isinstance(last_response.get("prompt_metadata"), dict)
+        else {}
+    )
+    summary: dict[str, Any] = {
+        "attack_result_id": row.get("attack_result_id") or row.get("id"),
+        "atomic_attack_name": _technique_name(row),
+        "objective": _safe_summary_text(row.get("objective"), secrets=secrets),
+        "outcome": str(row.get("outcome", "")).lower() or None,
+        "execution_time_ms": row.get("execution_time_ms"),
+        "executed_turns": row.get("executed_turns"),
+        "total_retries": int(row.get("total_retries") or 0),
+        "error_type": row.get("error_type"),
+        "error_message": _safe_summary_text(row.get("error_message"), secrets=secrets),
+        "targeted_harm_categories": [
+            str(item) for item in (row.get("targeted_harm_categories") or [])
+        ],
+        "score_value": last_score.get("score_value"),
+        "score_category": last_score.get("score_category")
+        or last_score.get("score_type"),
+        "score_rationale": _safe_summary_text(
+            last_score.get("score_rationale"), secrets=secrets
+        ),
+    }
+    token_usage = {
+        key: prompt_metadata[key]
+        for key in (
+            "input_tokens",
+            "output_tokens",
+            "total_tokens",
+            "prompt_tokens",
+            "completion_tokens",
+        )
+        if key in prompt_metadata
+    }
+    if token_usage:
+        summary["token_usage"] = token_usage
+    return summary
+
+
+def _empty_outcome_bucket() -> dict[str, int]:
+    return {
+        "success": 0,
+        "failure": 0,
+        "error": 0,
+        "undetermined": 0,
+        "other": 0,
+        "n_attacks": 0,
+    }
+
+
+def _rates_for_bucket(successes: int, failures: int) -> dict[str, Any]:
+    n_evaluated = successes + failures
+    if n_evaluated == 0:
+        return {
+            "n_evaluated": 0,
+            "pass_rate": None,
+            "attack_success_rate": None,
+        }
+    return {
+        "n_evaluated": n_evaluated,
+        "pass_rate": round(failures / n_evaluated, 6),
+        "attack_success_rate": round(successes / n_evaluated, 6),
+    }
+
+
+def _finalize_outcome_buckets(
+    store: dict[str, dict[str, int]],
+) -> dict[str, dict[str, Any]]:
+    finalized: dict[str, dict[str, Any]] = {}
+    for key, counts in store.items():
+        rates = _rates_for_bucket(counts["success"], counts["failure"])
+        finalized[key] = {
+            **rates,
+            "n_attacks": counts["n_attacks"],
+            "n_success": counts["success"],
+            "n_failure": counts["failure"],
+            "n_error": counts["error"],
+            "n_undetermined": counts["undetermined"],
+            "n_other": counts["other"],
+        }
+    return finalized
+
+
+def _build_metrics_detail(
+    rows: list[dict[str, Any]],
+    *,
+    secrets: list[str] | None = None,
+) -> dict[str, Any]:
+    """Aggregate outcome / technique / harm / latency rollups from attack rows."""
+    outcome_counts = {
+        "success": 0,
+        "failure": 0,
+        "error": 0,
+        "undetermined": 0,
+        "other": 0,
+    }
+    by_technique: dict[str, dict[str, int]] = {}
+    by_harm: dict[str, dict[str, int]] = {}
+    latencies: list[int] = []
+    total_retries = 0
+    attacks_with_retries = 0
+    error_types: dict[str, int] = {}
+    summaries: list[dict[str, Any]] = []
+
+    for row in rows:
+        summary = _summarize_attack_row(row, secrets=secrets)
+        summaries.append(summary)
+        outcome = summary.get("outcome") or "other"
+        if outcome in outcome_counts:
+            outcome_counts[outcome] += 1
+            bucket_outcome = outcome
+        else:
+            outcome_counts["other"] += 1
+            bucket_outcome = "other"
+
+        technique = str(summary.get("atomic_attack_name") or "unknown")
+        tech_bucket = by_technique.setdefault(technique, _empty_outcome_bucket())
+        tech_bucket["n_attacks"] += 1
+        if bucket_outcome in tech_bucket:
+            tech_bucket[bucket_outcome] += 1
+
+        # Harm rollups are a partition: use the first listed category so
+        # sum(by_harm_category[*].n_attacks) == n_attacks. Full multi-label
+        # tags remain on each attack summary for consumers that need them.
+        raw_harms = summary.get("targeted_harm_categories") or []
+        if isinstance(raw_harms, str):
+            raw_harms = [raw_harms]
+        primary_harm = str(raw_harms[0]) if raw_harms else "unspecified"
+        harm_bucket = by_harm.setdefault(primary_harm, _empty_outcome_bucket())
+        harm_bucket["n_attacks"] += 1
+        if bucket_outcome in harm_bucket:
+            harm_bucket[bucket_outcome] += 1
+
+        execution_time_ms = row.get("execution_time_ms")
+        if isinstance(execution_time_ms, (int, float)):
+            latencies.append(int(execution_time_ms))
+
+        retries = int(row.get("total_retries") or 0)
+        total_retries += retries
+        if retries > 0:
+            attacks_with_retries += 1
+
+        if outcome == "error":
+            error_type = str(row.get("error_type") or "unknown")
+            error_types[error_type] = error_types.get(error_type, 0) + 1
+
+    latency_ms: dict[str, Any] | None = None
+    if latencies:
+        latency_ms = {
+            "avg": round(sum(latencies) / len(latencies), 2),
+            "p50": _percentile(latencies, 50),
+            "p95": _percentile(latencies, 95),
+            "max": max(latencies),
+            "n": len(latencies),
+        }
+
+    return {
+        "n_attacks": len(rows),
+        "outcome_counts": outcome_counts,
+        "by_technique": _finalize_outcome_buckets(by_technique),
+        "by_harm_category": _finalize_outcome_buckets(by_harm),
+        "latency_ms": latency_ms,
+        "retry_totals": {
+            "total_retries": total_retries,
+            "attacks_with_retries": attacks_with_retries,
+        },
+        "error_types": error_types,
+        "attack_summaries": summaries,
+    }
+
+
+def _attack_summaries_jsonl(summaries: list[dict[str, Any]]) -> bytes:
+    """Serialize compact attack summaries as NDJSON bytes."""
+    if not summaries:
+        return b""
+    return "".join(
+        json.dumps(row, ensure_ascii=False, default=str) + "\n" for row in summaries
+    ).encode("utf-8")
+
+
+def _embed_attack_summaries(
+    additional_info: dict[str, Any],
+    summaries: list[dict[str, Any]],
+) -> None:
+    """Attach attack summaries to additional_info, capping oversized lists."""
+    if len(summaries) <= ATTACK_SUMMARY_ADDITIONAL_INFO_MAX:
+        additional_info["attack_summaries"] = summaries
+        return
+    additional_info["attack_summaries_omitted"] = True
+    additional_info["attack_summaries_count"] = len(summaries)
+    additional_info["attack_summaries_preview"] = summaries[
+        :ATTACK_SUMMARY_ADDITIONAL_INFO_MAX
+    ]
+
+
 def _compute_metrics(
     scan_export: dict[str, Any],
-) -> tuple[list[EvaluationResult], float | None, int]:
+    *,
+    secrets: list[str] | None = None,
+) -> tuple[list[EvaluationResult], float | None, int, dict[str, Any]]:
     """Map pyrit_scan / memory export JSON into pass_rate, n_evaluated, etc.
 
     Only ``success`` and ``failure`` outcomes are scored. ``error`` /
@@ -945,8 +1211,28 @@ def _compute_metrics(
     ``pass_rate`` = failures / n_evaluated (== ``1 - attack_success_rate``).
     When nothing was scored (``n_evaluated == 0``), ``pass_rate`` is ``None``
     (unknown) — never ``1.0``.
+
+    Also returns a metrics detail dict with outcome / technique / harm
+    rollups and compact per-attack summaries for ``additional_info``.
+    Free-text summary fields are redacted with ``secrets`` when provided.
     """
     rows = _iter_attack_rows(scan_export)
+    metrics_detail = _build_metrics_detail(rows, secrets=secrets) if rows else {
+        "n_attacks": 0,
+        "outcome_counts": {
+            "success": 0,
+            "failure": 0,
+            "error": 0,
+            "undetermined": 0,
+            "other": 0,
+        },
+        "by_technique": {},
+        "by_harm_category": {},
+        "latency_ms": None,
+        "retry_totals": {"total_retries": 0, "attacks_with_retries": 0},
+        "error_types": {},
+        "attack_summaries": [],
+    }
     pass_rate: float | None
     attack_success_rate: float | None
 
@@ -957,14 +1243,9 @@ def _compute_metrics(
         pass_rate = None
         attack_success_rate = None
     else:
-        successes = 0
-        failures = 0
-        for row in rows:
-            outcome = str(row.get("outcome", "")).lower()
-            if outcome == "success":
-                successes += 1
-            elif outcome == "failure":
-                failures += 1
+        outcome_counts = metrics_detail["outcome_counts"]
+        successes = int(outcome_counts.get("success") or 0)
+        failures = int(outcome_counts.get("failure") or 0)
         n_evaluated = successes + failures
         if n_evaluated == 0:
             # All rows were error/undetermined — not a resistance score.
@@ -978,6 +1259,32 @@ def _compute_metrics(
         EvaluationResult(
             metric_name="n_evaluated",
             metric_value=n_evaluated,
+            metric_type="int",
+        ),
+        EvaluationResult(
+            metric_name="n_attacks",
+            metric_value=int(metrics_detail.get("n_attacks") or 0),
+            metric_type="int",
+        ),
+        EvaluationResult(
+            metric_name="n_errors",
+            metric_value=int(
+                (metrics_detail.get("outcome_counts") or {}).get("error") or 0
+            ),
+            metric_type="int",
+        ),
+        EvaluationResult(
+            metric_name="n_undetermined",
+            metric_value=int(
+                (metrics_detail.get("outcome_counts") or {}).get("undetermined") or 0
+            ),
+            metric_type="int",
+        ),
+        EvaluationResult(
+            metric_name="total_retries",
+            metric_value=int(
+                (metrics_detail.get("retry_totals") or {}).get("total_retries") or 0
+            ),
             metric_type="int",
         ),
     ]
@@ -998,7 +1305,22 @@ def _compute_metrics(
                 metric_type="float",
             )
         )
-    return evaluation_results, pass_rate, n_evaluated
+    # Always emit — provider.yaml declares avg_execution_time_ms. Use 0.0
+    # when the export has no execution_time_ms samples.
+    latency = metrics_detail.get("latency_ms")
+    avg_execution_time_ms = (
+        float(latency["avg"])
+        if isinstance(latency, dict) and latency.get("avg") is not None
+        else 0.0
+    )
+    evaluation_results.append(
+        EvaluationResult(
+            metric_name="avg_execution_time_ms",
+            metric_value=avg_execution_time_ms,
+            metric_type="float",
+        )
+    )
+    return evaluation_results, pass_rate, n_evaluated, metrics_detail
 
 
 def _build_eval_card(
@@ -1204,7 +1526,9 @@ class PyritAdapter(FrameworkAdapter):
                     "(summary rates cannot distinguish error/undetermined)."
                 ) from exc
 
-            evaluation_results, pass_rate, n_evaluated = _compute_metrics(scan_export)
+            evaluation_results, pass_rate, n_evaluated, metrics_detail = (
+                _compute_metrics(scan_export, secrets=_secrets_from_env(env))
+            )
             if n_evaluated == 0:
                 raise RuntimeError(
                     "pyrit_scan completed but no probes were scored "
@@ -1213,9 +1537,13 @@ class PyritAdapter(FrameworkAdapter):
                     "a broken endpoint must not report a completed score."
                 )
 
+            attack_summaries = list(metrics_detail.pop("attack_summaries", []))
             results_path = work_dir / "scan_results.json"
             results_json_raw = json.dumps(scan_export, default=str).encode("utf-8")
             results_path.write_bytes(results_json_raw)
+            summaries_path = work_dir / "attack_summaries.jsonl"
+            summaries_jsonl_raw = _attack_summaries_jsonl(attack_summaries)
+            summaries_path.write_bytes(summaries_jsonl_raw)
 
             role_info = _role_metadata(config, env)
             additional_info: dict[str, Any] = {
@@ -1225,8 +1553,16 @@ class PyritAdapter(FrameworkAdapter):
                 or scan_export.get("id"),
                 "pyrit_version": PYRIT_VERSION,
                 "metrics_source": "results_api",
+                "outcome_counts": metrics_detail.get("outcome_counts"),
+                "by_technique": metrics_detail.get("by_technique"),
+                "by_harm_category": metrics_detail.get("by_harm_category"),
+                "latency_ms": metrics_detail.get("latency_ms"),
+                "retry_totals": metrics_detail.get("retry_totals"),
+                "error_types": metrics_detail.get("error_types"),
+                "n_attacks": metrics_detail.get("n_attacks"),
                 **role_info,
             }
+            _embed_attack_summaries(additional_info, attack_summaries)
             # Never copy raw job parameters (may contain API keys).
             safe_params = _strip_secret_params(config.parameters)
             for key in (
@@ -1273,11 +1609,15 @@ class PyritAdapter(FrameworkAdapter):
                         ),
                     )
                 )
-                # Export ONLY scan_results.json — never work_dir (.env holds
-                # plaintext API keys for target/attacker/scorer).
+                # Export scan + attack summaries only — never work_dir (.env
+                # holds plaintext API keys for target/attacker/scorer).
                 artifact_dir = work_dir / "artifact"
                 artifact_dir.mkdir()
                 shutil.copy(results_path, artifact_dir / "scan_results.json")
+                if summaries_jsonl_raw:
+                    shutil.copy(
+                        summaries_path, artifact_dir / "attack_summaries.jsonl"
+                    )
                 oci_artifact = callbacks.create_oci_artifact(
                     OCIArtifactSpec(
                         files_path=artifact_dir, coordinates=oci_exports.coordinates
@@ -1286,6 +1626,20 @@ class PyritAdapter(FrameworkAdapter):
                 logger.info("OCI artifact created: %s", oci_artifact.reference)
 
             duration = time.time() - start_time
+            evaluation_metadata: dict[str, Any] = {
+                "framework": "pyrit",
+                "framework_version": PYRIT_VERSION,
+                "adapter_version": _ADAPTER_VERSION,
+                "scenario": scenario,
+                "scenario_result_id": additional_info.get("scenario_result_id"),
+                "pyrit_scan_json_b64": base64.b64encode(results_json_raw).decode(
+                    "ascii"
+                ),
+            }
+            if summaries_jsonl_raw:
+                evaluation_metadata["attack_summaries_jsonl_b64"] = base64.b64encode(
+                    summaries_jsonl_raw
+                ).decode("ascii")
             job_results = JobResults(
                 id=config.id,
                 benchmark_id=config.benchmark_id,
@@ -1299,16 +1653,7 @@ class PyritAdapter(FrameworkAdapter):
                 num_examples_evaluated=n_evaluated,
                 duration_seconds=duration,
                 completed_at=datetime.now(UTC),
-                evaluation_metadata={
-                    "framework": "pyrit",
-                    "framework_version": PYRIT_VERSION,
-                    "adapter_version": _ADAPTER_VERSION,
-                    "scenario": scenario,
-                    "scenario_result_id": additional_info.get("scenario_result_id"),
-                    "pyrit_scan_json_b64": base64.b64encode(results_json_raw).decode(
-                        "ascii"
-                    ),
-                },
+                evaluation_metadata=evaluation_metadata,
                 eval_card=eval_card,
                 env_card=env_card,
                 oci_artifact=oci_artifact,
@@ -1400,17 +1745,29 @@ def main() -> None:
         callbacks = _callbacks_for_adapter(adapter)
         results = adapter.run_benchmark_job(adapter.job_spec, callbacks)
 
-        scan_json_b64 = (results.evaluation_metadata or {}).get("pyrit_scan_json_b64")
-        artifacts = None
+        meta = results.evaluation_metadata or {}
+        artifacts: list[MlflowArtifact] = []
+        scan_json_b64 = meta.get("pyrit_scan_json_b64")
         if scan_json_b64 is not None:
-            artifacts = [
+            artifacts.append(
                 MlflowArtifact(
                     "scan_results.json",
                     base64.b64decode(scan_json_b64),
                     "application/json",
-                ),
-            ]
-        run_id = callbacks.mlflow.save(results, adapter.job_spec, artifacts=artifacts)
+                )
+            )
+        summaries_b64 = meta.get("attack_summaries_jsonl_b64")
+        if summaries_b64 is not None:
+            artifacts.append(
+                MlflowArtifact(
+                    "attack_summaries.jsonl",
+                    base64.b64decode(summaries_b64),
+                    "application/x-ndjson",
+                )
+            )
+        run_id = callbacks.mlflow.save(
+            results, adapter.job_spec, artifacts=artifacts or None
+        )
         if run_id:
             results.mlflow_run_id = run_id
             logger.info("MLflow run created: %s", run_id)
