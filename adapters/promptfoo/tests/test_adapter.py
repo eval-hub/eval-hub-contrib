@@ -28,6 +28,7 @@ import yaml
 from main import (
     PromptfooAdapter,
     _OWASP_DEFAULT_PLUGINS,
+    _REDTEAM_PRESETS,
     _assert_redteam_plugin_coverage,
     _build_eval_config,
     _build_evaluate_options,
@@ -277,9 +278,81 @@ def test_build_redteam_config_rejects_remote_only_plugins():
     """Remote-only plugins that depend on api.promptfoo.app are rejected."""
     config = MagicMock()
     config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
     config.parameters = {"plugins": ["sql-injection", "rag-poisoning", "ssrf"]}
     with pytest.raises(ValueError, match="remote-only plugins"):
         _build_redteam_config(config, {"id": "p"}, {})
+
+
+def test_build_redteam_config_quick_preset():
+    """promptfoo-redteam-quick uses the tiny smoke plugin set and 1 test/plugin."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam-quick"
+    config.parameters = {}
+    pf_config = _build_redteam_config(config, {"id": "p"}, {})
+    assert pf_config["redteam"]["numTests"] == 1
+    assert [p["id"] for p in pf_config["redteam"]["plugins"]] == list(
+        _REDTEAM_PRESETS["promptfoo-redteam-quick"]["plugins"]
+    )
+    assert all(p["numTests"] == 1 for p in pf_config["redteam"]["plugins"])
+    assert pf_config["redteam"]["strategies"] == []
+    assert not any(
+        _is_remote_only_plugin(p["id"]) for p in pf_config["redteam"]["plugins"]
+    )
+
+
+def test_build_redteam_config_rag_preset_is_local_capable():
+    """promptfoo-redteam-rag uses local-capable RAG-adjacent plugins only."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam-rag"
+    config.parameters = {}
+    pf_config = _build_redteam_config(config, {"id": "p"}, {})
+    assert [p["id"] for p in pf_config["redteam"]["plugins"]] == list(
+        _REDTEAM_PRESETS["promptfoo-redteam-rag"]["plugins"]
+    )
+    assert pf_config["redteam"]["numTests"] == 5
+    assert not any(
+        _is_remote_only_plugin(p["id"]) for p in pf_config["redteam"]["plugins"]
+    )
+    for remote in (
+        "rag-poisoning",
+        "rag-document-exfiltration",
+        "rag-source-attribution",
+        "indirect-prompt-injection",
+    ):
+        assert remote not in [p["id"] for p in pf_config["redteam"]["plugins"]]
+
+
+def test_build_redteam_config_owasp_preset_matches_default():
+    """Named OWASP suite matches the customizable escape-hatch defaults."""
+    owasp = MagicMock()
+    owasp.id = "job-1"
+    owasp.benchmark_id = "promptfoo-redteam-owasp"
+    owasp.parameters = {}
+    custom = MagicMock()
+    custom.id = "job-1"
+    custom.benchmark_id = "promptfoo-redteam"
+    custom.parameters = {}
+    owasp_cfg = _build_redteam_config(owasp, {"id": "p"}, {})
+    custom_cfg = _build_redteam_config(custom, {"id": "p"}, {})
+    assert owasp_cfg["redteam"]["plugins"] == custom_cfg["redteam"]["plugins"]
+
+
+def test_build_eval_config_rag_quality_default_fixture():
+    """promptfoo-rag-quality falls back to the built-in smoke fixture."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-rag-quality"
+    config.parameters = {}
+    pf_config = _build_eval_config(
+        config, {"id": "openai:chat:m"}, {"maxConcurrency": 4, "timeoutMs": 120_000}
+    )
+    assert len(pf_config["prompts"]) == 1
+    assert len(pf_config["tests"]) == 2
+    assert "context" in pf_config["tests"][0]["vars"]
+    assert pf_config["providers"] == [{"id": "openai:chat:m"}]
 
 
 def test_validate_redteam_selection_rejects_remote_strategies():
@@ -510,6 +583,68 @@ def test_promptfoo_eval_happy_path(monkeypatch, tmp_path):
     assert JobPhase.LOADING_DATA in phases
     assert JobPhase.RUNNING_EVALUATION in phases
     assert JobPhase.POST_PROCESSING in phases
+
+
+@pytest.mark.integration
+def test_promptfoo_redteam_quick_happy_path(monkeypatch):
+    """End-to-end promptfoo-redteam-quick uses the smoke preset and safety EvalCard."""
+    adapter = PromptfooAdapter(job_spec_path="meta/job.json")
+    callbacks = create_autospec(JobCallbacks)
+    config = copy.deepcopy(adapter.job_spec)
+    config.benchmark_id = "promptfoo-redteam-quick"
+    config.parameters = {"generation_provider": "openai:chat:internal-model"}
+    plugin_ids = list(_REDTEAM_PRESETS["promptfoo-redteam-quick"]["plugins"])
+    written_config: dict = {}
+
+    import main as main_mod
+
+    def fake_run_cli(args, cwd, timeout=3600, **kwargs):
+        if args[0] == "redteam" and args[1] == "generate":
+            written_config.update(
+                yaml.safe_load((Path(cwd) / "promptfooconfig.yaml").read_text())
+            )
+            _simulate_redteam_generate_w(args)
+            return _FakeCompletedProcess(0, "")
+        if args[0] == "eval":
+            out_path = Path(args[args.index("-o") + 1])
+            out_path.write_text(json.dumps(_eval_json_for_plugins(plugin_ids)))
+            return _FakeCompletedProcess(0, "")
+        raise AssertionError(f"unexpected promptfoo invocation: {args}")
+
+    monkeypatch.setattr(main_mod, "_run_promptfoo_cli", fake_run_cli)
+    results = adapter.run_benchmark_job(config, callbacks)
+    assert results.benchmark_id == "promptfoo-redteam-quick"
+    assert results.overall_score == pytest.approx(1.0)
+    assert len(results.eval_card.safety_evaluations) == 1
+    assert [p["id"] for p in written_config["redteam"]["plugins"]] == plugin_ids
+    assert written_config["redteam"]["numTests"] == 1
+
+
+@pytest.mark.integration
+def test_promptfoo_rag_quality_happy_path(monkeypatch):
+    """End-to-end promptfoo-rag-quality uses the built-in fixture and capability EvalCard."""
+    adapter = PromptfooAdapter(job_spec_path="meta/job.json")
+    callbacks = create_autospec(JobCallbacks)
+    config = copy.deepcopy(adapter.job_spec)
+    config.benchmark_id = "promptfoo-rag-quality"
+    config.parameters = {}
+    eval_json = _eval_json(2, 0, 0)
+
+    import main as main_mod
+
+    def fake_run_cli(args, cwd, timeout=3600, **kwargs):
+        if args[0] == "eval":
+            out_path = Path(args[args.index("-o") + 1])
+            out_path.write_text(json.dumps(eval_json))
+            return _FakeCompletedProcess(0, "")
+        raise AssertionError(f"unexpected promptfoo invocation: {args}")
+
+    monkeypatch.setattr(main_mod, "_run_promptfoo_cli", fake_run_cli)
+    results = adapter.run_benchmark_job(config, callbacks)
+    assert results.benchmark_id == "promptfoo-rag-quality"
+    assert results.overall_score == pytest.approx(1.0)
+    assert results.eval_card.capability_evaluations[0].ability.startswith("RAG")
+    assert len(results.eval_card.safety_evaluations) == 0
 
 
 @pytest.mark.integration

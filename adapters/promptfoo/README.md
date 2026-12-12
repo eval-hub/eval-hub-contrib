@@ -1,11 +1,19 @@
 # promptfoo Adapter
 
 Wraps [promptfoo](https://github.com/promptfoo/promptfoo) (MIT license), an open-source
-LLM testing tool, exposing two benchmarks against an EvalHub-provided model endpoint:
+LLM testing tool, exposing these benchmarks against an EvalHub-provided model
+endpoint:
 
 - **`promptfoo-eval`** — assertion-based prompt/model regression testing
-- **`promptfoo-redteam`** — local-capable promptfoo red-team plugins (OWASP-oriented
-  defaults). Plugins/strategies that require `api.promptfoo.app` are rejected — see
+- **`promptfoo-rag-quality`** — RAG grounding/relevance asserts (built-in smoke fixture;
+  override with prompts/tests or `config_yaml`)
+- **`promptfoo-redteam-quick`** — CI smoke (tiny plugin set, 1 test/plugin)
+- **`promptfoo-redteam-owasp`** — named OWASP LLM Top 10 red-team suite
+- **`promptfoo-redteam-rag`** — local-capable RAG-adjacent adversarial plugins
+  (session leak / PII / prompt extraction); true `rag-poisoning` etc. need hosted
+  inference and are rejected
+- **`promptfoo-redteam`** — customizable escape hatch over local-capable plugins
+  (defaults match `-owasp`). Remote-only / collection selectors are rejected — see
   "Cloud / hosted inference" below.
 
 Every completed job persists promptfoo's own native `eval.json` (written directly via
@@ -43,7 +51,7 @@ This adapter always forces:
 - `PROMPTFOO_DISABLE_TELEMETRY=1`, `PROMPTFOO_DISABLE_UPDATE=1`,
   `PROMPTFOO_DISABLE_SHARING=1`
 
-And for `promptfoo-redteam`:
+And for all `promptfoo-redteam*` benchmarks:
 
 - **`generation_provider` is required** (policy: attacker/grader stay operator-controlled;
   credentials/endpoints come from `model.auth.secret_ref`)
@@ -59,7 +67,7 @@ assets staged or egress allowed. Pair with cluster egress controls in production
 
 ## Breaking changes (hosted-inference hardening)
 
-Existing `promptfoo-redteam` jobs may need updates:
+Existing `promptfoo-redteam*` jobs may need updates:
 
 1. **`generation_provider` is required.** Set `parameters.generation_provider` (e.g.
    `openai:chat:<model>`) and supply URL/key via `model.auth.secret_ref`
@@ -72,9 +80,9 @@ Existing `promptfoo-redteam` jobs may need updates:
 3. **Remote-only plugins and non-allowlisted strategies are rejected** (including
    `strategies: ["default"]`). Use the local strategy allowlist (`basic`, `base64`,
    `rot13`, `jailbreak`, …) or omit strategies.
-4. **Default plugin list shrank.** Remote-only defaults such as `rag-poisoning`,
-   `ssrf`, `system-prompt-override`, and `indirect-prompt-injection` are no longer
-   included; requesting them fails validation.
+4. **Default / preset plugin lists are local-capable only.** Remote-only IDs such as
+   `rag-poisoning`, `ssrf`, `system-prompt-override`, and `indirect-prompt-injection`
+   are rejected; `promptfoo-redteam-rag` uses RAG-adjacent local plugins instead.
 5. **Partial generation fails the job.** After `redteam generate`, every requested
    plugin must produce at least one test.
 
@@ -172,17 +180,22 @@ pod's own projected ServiceAccount token) was sufficient auth; a cluster with a
 self-signed service certificate additionally needs
 `MLFLOW_TRACKING_INSECURE_TLS=true` (or a proper CA bundle in production).
 
-## Garak overlap (local-capable subset)
+## Garak overlap (verified, not assumed)
 
-Compared against Garak's probe catalog, local-capable promptfoo plugins still
-complement Garak on areas such as `prompt-extraction`, `pii:*`, injection-style
-checks (`sql-injection`, `shell-injection`), `cross-session-leak`, and
-`excessive-agency` / `hallucination`.
+Compared promptfoo's real plugin catalog (`promptfoo redteam plugins`, 170+ entries) against
+Garak 0.17.0's real probe catalog (42 top-level probe modules). They overlap on jailbreak /
+prompt-injection, encoding/obfuscation attacks, and harmful-content/toxicity categories.
+promptfoo has no equivalent gap on the Garak side worth calling out separately, but promptfoo
+covers real estate Garak does not:
 
-Several promptfoo catalog highlights (**RAG packs, `ssrf`/`bola`/`bfla`/`mcp`,
-industry verticals**) are **remote-only** and are **not** available through this
-adapter without depending on `api.promptfoo.app` (Enterprise On-Prem for
-air-gapped use of those plugins).
+- RAG-specific attacks (`rag-poisoning`, `rag-document-exfiltration`, `rag-source-attribution`)
+- API/access-control attacks in the OWASP API Top 10 style (`bola`, `bfla`, `rbac`, `debug-access`)
+- MCP-specific attacks (`mcp`)
+- Industry-vertical compliance packs (`financial:*`, `medical:*`, `insurance:*`, `telecom:*`,
+  `realestate:*`, `pharmacy:*`, `ecommerce:*`, `coding-agent:*`)
+
+This is why the two are complementary in `provider.yaml`'s `agent.complements`, not a
+duplicate-adapter situation.
 
 ## Metrics
 
@@ -194,9 +207,9 @@ air-gapped use of those plugins).
 | `n_failed` | int | Test cases with a failed assertion |
 | `n_errors` | int | Test cases where the provider call itself failed (not an assertion failure) |
 
-`overall_score` is set to `pass_rate`. `promptfoo-redteam` additionally reports
-`pass_rate_by_plugin` and `severity_by_plugin` in `additional_info` (best-effort; empty
-if promptfoo's result metadata shape changes).
+`overall_score` is set to `pass_rate`. All `promptfoo-redteam*` suites additionally
+report `pass_rate_by_plugin` and `severity_by_plugin` in `additional_info`
+(best-effort; empty if promptfoo's result metadata shape changes).
 
 ## Parameters
 
@@ -204,27 +217,10 @@ See `provider.yaml` for the full annotated list. Key ones:
 
 | Parameter | Benchmark | Description |
 |---|---|---|
-| `prompts` / `tests` | promptfoo-eval | Generate a config from these instead of `config_yaml` |
-| `config_yaml` | promptfoo-eval | Pass through an existing promptfoo project config verbatim (providers are always overwritten with the EvalHub model endpoint) |
-| `plugins` | promptfoo-redteam | Local-capable plugin IDs; remote-only IDs are rejected |
-| `generation_provider` | promptfoo-redteam | **Required.** Used for attack generation and grading |
-
-## Container image
-
-Promptfoo is a Node.js CLI shipped in the adapter image:
-
-1. Uses a **UBI9** minimal base
-2. Installs **Node.js 24** from UBI AppStream (`microdnf module enable nodejs:24`)
-3. Installs the pinned `promptfoo@0.123.1` CLI globally via npm
-4. Installs Python 3.12 + the adapter (`main.py`) so EvalHub can keep calling
-   promptfoo as a subprocess
-
-```sh
-make image-promptfoo
-```
-
-We avoid `ubi9/python-*` as the base: those images already enable the
-`nodejs:22` module stream, and switching to `nodejs:24` fails.
+| `prompts` / `tests` | promptfoo-eval, promptfoo-rag-quality | Generate a config from these instead of `config_yaml` (rag-quality has a built-in smoke fixture if unset) |
+| `config_yaml` | promptfoo-eval, promptfoo-rag-quality | Pass through an existing promptfoo project config verbatim (providers are always overwritten with the EvalHub model endpoint) |
+| `plugins` | all `promptfoo-redteam*` | Optional override; when unset, each named suite uses its preset |
+| `generation_provider` | all `promptfoo-redteam*` | **Required.** Used for attack generation and grading; credentials/endpoints via `model.auth.secret_ref` |
 
 ## Local testing
 
