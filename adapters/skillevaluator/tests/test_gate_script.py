@@ -152,7 +152,12 @@ def test_rubric_judge_rejection_fails_even_above_min_score(tmp_path):
     """The judge's verdict decides: rubric_passed=false fails even when meets_min_score is true."""
     job = _job(
         [("skill-rubric", "completed", None)],
-        [("skill-rubric", {"rubric_passed": False, "meets_min_score": True, "rubric_score": 0.8})],
+        [
+            (
+                "skill-rubric",
+                {"rubric_passed": False, "meets_min_score": True, "rubric_score": 0.8},
+            )
+        ],
     )
     run = _gate(tmp_path, job)
     assert run.returncode == 1

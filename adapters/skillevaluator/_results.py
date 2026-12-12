@@ -287,7 +287,10 @@ def map_findings(report: dict[str, Any]) -> Mapped:
 
 
 _REFERENCE_CAVEAT = re.compile(r"(\d+) reference\(s\) to files")
-_LLM_UNAVAILABLE = "llm_unavailable"
+# Judge failures recorded by the pinned CLI: unreachable/bad provider responses
+# (llm_unavailable) and well-formed HTTP replies whose content fails rubric
+# validation (llm_invalid_response). Neither is a statement about the skill.
+_JUDGE_FAILURE_CHECKS = frozenset({"llm_unavailable", "llm_invalid_response"})
 
 
 class JudgeUnavailableError(RuntimeError):
@@ -302,7 +305,7 @@ def _llm_unavailable_reason(report: dict[str, Any]) -> str | None:
         for finding in result.get("findings") or []:
             if (
                 isinstance(finding, dict)
-                and finding.get("check_name") == _LLM_UNAVAILABLE
+                and finding.get("check_name") in _JUDGE_FAILURE_CHECKS
             ):
                 return _clean(finding.get("message")) or "judge model unavailable"
     return None

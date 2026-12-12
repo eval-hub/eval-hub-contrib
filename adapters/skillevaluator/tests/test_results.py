@@ -250,6 +250,20 @@ def test_rubric_judge_unavailable_raises_not_scores(report):
         res.map_rubric(report("rubric-judge-unavailable"), min_score=70)
 
 
+def test_rubric_invalid_judge_reply_raises_not_scores(report):
+    """A judge reply that fails criteria validation is a judge failure too (llm_invalid_response)."""
+    data = report("rubric-judge-unavailable")
+    for result in data.get("results") or []:
+        for finding in result.get("findings") or []:
+            if (
+                isinstance(finding, dict)
+                and finding.get("check_name") == "llm_unavailable"
+            ):
+                finding["check_name"] = "llm_invalid_response"
+    with pytest.raises(res.JudgeUnavailableError):
+        res.map_rubric(data, min_score=70)
+
+
 def test_rubric_schema_drift_fails_loudly(report):
     """Unexpected rubric report shapes raise ReportSchemaError, never a guessed score."""
     data = report("rubric-pass")

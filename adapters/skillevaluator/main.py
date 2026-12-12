@@ -52,13 +52,13 @@ from evalhub.adapter import (
 )
 from evalhub.adapter.auth import resolve_model_credentials
 from evalhub.adapter.config import EvalHubMode
-from evalhub.adapter.settings import AdapterSettings
 from evalhub.adapter.models.cards import (
     CapabilityEvalEntry,
     EnvironmentCardMetadata,
     EvalCardMetadata,
     SafetyEvalEntry,
 )
+from evalhub.adapter.settings import AdapterSettings
 from evalhub.models import MetricSchema, ResultType
 
 import _results

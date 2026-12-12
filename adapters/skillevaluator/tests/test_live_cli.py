@@ -56,7 +56,9 @@ def _stage(monkeypatch, tmp_path, copy_from=None, bad=False):
     return skill
 
 
-def _run(adapter_for, mock_callbacks, benchmark, model=None, monkeypatch=None, **params):
+def _run(
+    adapter_for, mock_callbacks, benchmark, model=None, monkeypatch=None, **params
+):
     """Run one benchmark through the adapter with the real CLIs.
 
     When ``monkeypatch`` is given, the configured ``SKILL_EVAL_LLM_API_KEY`` is
@@ -175,8 +177,12 @@ def test_real_cli_rubric_passes_a_good_skill(
     """The real CLI scores the benign fixture skill through the configured judge."""
     _stage(monkeypatch, tmp_path, copy_from=FIXTURES / "skills" / "good-skill")
     results = _run(
-        adapter_for, mock_callbacks, "skill-rubric", model=_judge_model(),
-        monkeypatch=monkeypatch, min_score=50,
+        adapter_for,
+        mock_callbacks,
+        "skill-rubric",
+        model=_judge_model(),
+        monkeypatch=monkeypatch,
+        min_score=50,
     )
     m = {r.metric_name: r.metric_value for r in results.results}
     assert 0.0 < results.overall_score <= 1.0
