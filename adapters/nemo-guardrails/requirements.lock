@@ -1,0 +1,1076 @@
+# GENERATED FILE — do not edit. Change requirements.txt, then run `make deps`.
+#
+#   adapter      nemo-guardrails
+#   purpose      PyPI resolution — community image and tests
+#   index        https://pypi.org/simple
+#   python       3.12
+#   platforms    x86_64
+#   declaration  requirements.txt (pins sha256 6fcfa3ebd88fbb89)
+#   generator    uv pip compile requirements.txt --python-version 3.12 --python-platform x86_64-manylinux_2_34
+#
+
+--index-url https://pypi.org/simple
+
+aiofiles==25.1.0
+    # via
+    #   chainlit
+    #   nemoguardrails
+aiohappyeyeballs==2.7.1
+    # via
+    #   aiohttp
+aiohttp==3.14.5
+    # via
+    #   aiohttp-retry
+    #   nemoguardrails
+    #   traceloop-sdk
+aiohttp-retry==2.9.1
+    # via
+    #   nemoguardrails
+aiosignal==1.4.0
+    # via
+    #   aiohttp
+altair==6.4.0
+    # via
+    #   streamlit
+annotated-doc==0.0.7
+    # via
+    #   fastapi
+    #   typer
+annotated-types==0.8.0
+    # via
+    #   pydantic
+anyio==4.16.0
+    # via
+    #   asyncer
+    #   eval-hub-sdk
+    #   fastapi
+    #   httpx
+    #   httpx2
+    #   mcp
+    #   openai
+    #   sse-starlette
+    #   starlette
+    #   streamlit
+    #   watchfiles
+asyncer==0.0.20
+    # via
+    #   chainlit
+attrs==26.1.0
+    # via
+    #   aiohttp
+    #   jsonschema
+    #   referencing
+bidict==0.24.1
+    # via
+    #   python-socketio
+blis==1.3.4
+    # via
+    #   thinc
+catalogue==2.0.10
+    # via
+    #   spacy
+    #   srsly
+    #   thinc
+certifi==2026.11.20
+    # via
+    #   httpcore
+    #   httpx
+    #   requests
+cffi==2.1.1
+    # via
+    #   cryptography
+chainlit==2.12.0
+    # via
+    #   nemoguardrails
+charset-normalizer==3.5.3
+    # via
+    #   requests
+chevron==0.14.0
+    # via
+    #   literalai
+click==8.5.1
+    # via
+    #   chainlit
+    #   huggingface-hub
+    #   olot
+    #   presidio-analyzer
+    #   spacy
+    #   streamlit
+    #   uvicorn
+    #   weasel
+cloudpathlib==0.26.0
+    # via
+    #   weasel
+cloudpickle==3.1.3
+    # via
+    #   joblib
+colorama==0.4.6
+    # via
+    #   traceloop-sdk
+colorlog==6.12.0
+    # via
+    #   robust-downloader
+common-expression-language==0.10.0
+    # via
+    #   nemoguardrails
+confection==1.3.4
+    # via
+    #   spacy
+    #   thinc
+    #   weasel
+cryptography==50.0.2
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+    #   google-auth
+    #   presidio-anonymizer
+    #   pyjwt
+cuid2==2.3.0
+    # via
+    #   traceloop-sdk
+cymem==2.0.16
+    # via
+    #   preshed
+    #   spacy
+    #   thinc
+dataclasses-json==0.6.7
+    # via
+    #   chainlit
+    #   nemoguardrails
+datasets==5.2.0
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+deprecated==1.3.1
+    # via
+    #   traceloop-sdk
+dill==0.4.1
+    # via
+    #   datasets
+    #   multiprocess
+distro==1.9.0
+    # via
+    #   openai
+eval-hub-sdk==1.0.7
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+fast-langdetect==1.2.0
+    # via
+    #   nemoguardrails
+fastapi==0.168.0
+    # via
+    #   chainlit
+    #   nemoguardrails
+fastembed==0.9.1
+    # via
+    #   nemoguardrails
+fasttext-predict==0.9.2.4
+    # via
+    #   fast-langdetect
+filelock==4.5.1
+    # via
+    #   datasets
+    #   huggingface-hub
+    #   tldextract
+filetype==1.2.0
+    # via
+    #   chainlit
+flatbuffers==26.12.11
+    # via
+    #   onnxruntime
+frozenlist==1.8.0
+    # via
+    #   aiohttp
+    #   aiosignal
+fsspec==2026.9.0
+    # via
+    #   datasets
+    #   huggingface-hub
+google-api-core==2.46.1
+    # via
+    #   google-cloud-language
+google-auth==2.63.5
+    # via
+    #   google-api-core
+    #   google-cloud-language
+google-cloud-language==2.22.0
+    # via
+    #   nemoguardrails
+googleapis-common-protos==1.76.0
+    # via
+    #   google-api-core
+    #   grpcio-status
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-exporter-otlp-proto-http
+grpcio==1.86.0
+    # via
+    #   google-api-core
+    #   google-cloud-language
+    #   grpcio-status
+    #   opentelemetry-exporter-otlp-proto-grpc
+grpcio-status==1.86.0
+    # via
+    #   google-api-core
+h11==0.16.0
+    # via
+    #   httpcore
+    #   httpcore2
+    #   uvicorn
+    #   wsproto
+hf-xet==1.8.2
+    # via
+    #   huggingface-hub
+httpcore==1.0.9
+    # via
+    #   httpx
+httpcore2==2.18.1
+    # via
+    #   httpx2
+httpx==0.29.0
+    # via
+    #   chainlit
+    #   eval-hub-sdk
+    #   huggingface-hub
+    #   literalai
+    #   mcp
+    #   nemoguardrails
+    #   openai
+    #   traceloop-sdk
+httpx-sse==0.4.3
+    # via
+    #   mcp
+httpx2==2.18.1
+    # via
+    #   weasel
+huggingface-hub==1.33.0
+    # via
+    #   datasets
+    #   fastembed
+    #   tokenizers
+idna==3.22
+    # via
+    #   anyio
+    #   httpx
+    #   httpx2
+    #   requests
+    #   tldextract
+    #   yarl
+importlib-metadata==10.2.0
+    # via
+    #   eval-hub-sdk
+inflection==0.5.1
+    # via
+    #   opentelemetry-instrumentation-llamaindex
+itsdangerous==2.2.0
+    # via
+    #   streamlit
+jinja2==3.1.6
+    # via
+    #   altair
+    #   nemoguardrails
+    #   pydeck
+    #   spacy
+    #   traceloop-sdk
+jiter==0.19.0
+    # via
+    #   openai
+joblib==1.6.0
+    # via
+    #   scikit-learn
+jq==1.13.0
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+jsonschema==4.26.0
+    # via
+    #   altair
+    #   mcp
+    #   nemoguardrails
+    #   oras
+jsonschema-specifications==2025.9.1
+    # via
+    #   jsonschema
+lark==1.3.1
+    # via
+    #   nemoguardrails
+lazify==0.4.0
+    # via
+    #   chainlit
+lazy-importer==0.1.0
+    # via
+    #   importlib-metadata
+literalai==0.1.201
+    # via
+    #   chainlit
+loguru==0.7.3
+    # via
+    #   fastembed
+markdown-it-py==4.3.0
+    # via
+    #   rich
+markupsafe==3.0.4
+    # via
+    #   jinja2
+marshmallow==3.26.2
+    # via
+    #   dataclasses-json
+mcp==1.30.0
+    # via
+    #   chainlit
+mdurl==0.1.2
+    # via
+    #   markdown-it-py
+mmh3==5.3.2
+    # via
+    #   fastembed
+multidict==7.2.1
+    # via
+    #   aiohttp
+    #   yarl
+multiprocess==0.70.19
+    # via
+    #   datasets
+murmurhash==1.0.16
+    # via
+    #   preshed
+    #   spacy
+    #   thinc
+mypy-extensions==1.2.0
+    # via
+    #   typing-inspect
+narwhals==2.31.0
+    # via
+    #   altair
+    #   scikit-learn
+nemoguardrails==0.25.0
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+nest-asyncio==1.6.0
+    # via
+    #   chainlit
+numpy==2.4.6
+    # via
+    #   blis
+    #   datasets
+    #   fastembed
+    #   nemoguardrails
+    #   onnxruntime
+    #   pandas
+    #   presidio-analyzer
+    #   pydeck
+    #   scikit-learn
+    #   scipy
+    #   spacy
+    #   streamlit
+    #   thinc
+olot==1.2.2
+    # via
+    #   eval-hub-sdk
+onnxruntime==1.32.0
+    # via
+    #   fastembed
+    #   nemoguardrails
+openai==2.54.0
+    # via
+    #   nemoguardrails
+opentelemetry-api==1.46.1
+    # via
+    #   eval-hub-sdk
+    #   fastapi
+    #   google-api-core
+    #   nemoguardrails
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-exporter-prometheus
+    #   opentelemetry-instrumentation
+    #   opentelemetry-instrumentation-agno
+    #   opentelemetry-instrumentation-alephalpha
+    #   opentelemetry-instrumentation-anthropic
+    #   opentelemetry-instrumentation-bedrock
+    #   opentelemetry-instrumentation-chromadb
+    #   opentelemetry-instrumentation-cohere
+    #   opentelemetry-instrumentation-crewai
+    #   opentelemetry-instrumentation-google-generativeai
+    #   opentelemetry-instrumentation-groq
+    #   opentelemetry-instrumentation-haystack
+    #   opentelemetry-instrumentation-lancedb
+    #   opentelemetry-instrumentation-langchain
+    #   opentelemetry-instrumentation-litellm
+    #   opentelemetry-instrumentation-llamaindex
+    #   opentelemetry-instrumentation-logging
+    #   opentelemetry-instrumentation-marqo
+    #   opentelemetry-instrumentation-mcp
+    #   opentelemetry-instrumentation-milvus
+    #   opentelemetry-instrumentation-mistralai
+    #   opentelemetry-instrumentation-ollama
+    #   opentelemetry-instrumentation-openai
+    #   opentelemetry-instrumentation-openai-agents
+    #   opentelemetry-instrumentation-pinecone
+    #   opentelemetry-instrumentation-qdrant
+    #   opentelemetry-instrumentation-redis
+    #   opentelemetry-instrumentation-replicate
+    #   opentelemetry-instrumentation-requests
+    #   opentelemetry-instrumentation-sagemaker
+    #   opentelemetry-instrumentation-sqlalchemy
+    #   opentelemetry-instrumentation-threading
+    #   opentelemetry-instrumentation-together
+    #   opentelemetry-instrumentation-transformers
+    #   opentelemetry-instrumentation-urllib3
+    #   opentelemetry-instrumentation-vertexai
+    #   opentelemetry-instrumentation-voyageai
+    #   opentelemetry-instrumentation-watsonx
+    #   opentelemetry-instrumentation-weaviate
+    #   opentelemetry-instrumentation-writer
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+    #   traceloop-sdk
+opentelemetry-exporter-http-transport==0.67b1
+    # via
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-common==0.67b1
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-common==1.46.1
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-grpc==1.46.1
+    # via
+    #   eval-hub-sdk
+    #   traceloop-sdk
+opentelemetry-exporter-otlp-proto-http==1.46.1
+    # via
+    #   traceloop-sdk
+opentelemetry-exporter-prometheus==0.67b1
+    # via
+    #   nemoguardrails
+opentelemetry-instrumentation==0.67b1
+    # via
+    #   opentelemetry-instrumentation-agno
+    #   opentelemetry-instrumentation-alephalpha
+    #   opentelemetry-instrumentation-anthropic
+    #   opentelemetry-instrumentation-bedrock
+    #   opentelemetry-instrumentation-chromadb
+    #   opentelemetry-instrumentation-cohere
+    #   opentelemetry-instrumentation-crewai
+    #   opentelemetry-instrumentation-google-generativeai
+    #   opentelemetry-instrumentation-groq
+    #   opentelemetry-instrumentation-haystack
+    #   opentelemetry-instrumentation-lancedb
+    #   opentelemetry-instrumentation-langchain
+    #   opentelemetry-instrumentation-litellm
+    #   opentelemetry-instrumentation-llamaindex
+    #   opentelemetry-instrumentation-logging
+    #   opentelemetry-instrumentation-marqo
+    #   opentelemetry-instrumentation-mcp
+    #   opentelemetry-instrumentation-milvus
+    #   opentelemetry-instrumentation-mistralai
+    #   opentelemetry-instrumentation-ollama
+    #   opentelemetry-instrumentation-openai
+    #   opentelemetry-instrumentation-openai-agents
+    #   opentelemetry-instrumentation-pinecone
+    #   opentelemetry-instrumentation-qdrant
+    #   opentelemetry-instrumentation-redis
+    #   opentelemetry-instrumentation-replicate
+    #   opentelemetry-instrumentation-requests
+    #   opentelemetry-instrumentation-sagemaker
+    #   opentelemetry-instrumentation-sqlalchemy
+    #   opentelemetry-instrumentation-threading
+    #   opentelemetry-instrumentation-together
+    #   opentelemetry-instrumentation-transformers
+    #   opentelemetry-instrumentation-urllib3
+    #   opentelemetry-instrumentation-vertexai
+    #   opentelemetry-instrumentation-voyageai
+    #   opentelemetry-instrumentation-watsonx
+    #   opentelemetry-instrumentation-weaviate
+    #   opentelemetry-instrumentation-writer
+opentelemetry-instrumentation-agno==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-alephalpha==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-anthropic==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-bedrock==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-chromadb==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-cohere==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-crewai==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-google-generativeai==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-groq==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-haystack==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-lancedb==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-langchain==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-litellm==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-llamaindex==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-logging==0.67b1
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-marqo==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-mcp==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-milvus==0.60.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-mistralai==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-ollama==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-openai==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-openai-agents==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-pinecone==0.60.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-qdrant==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-redis==0.67b1
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-replicate==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-requests==0.67b1
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-sagemaker==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-sqlalchemy==0.67b1
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-threading==0.67b1
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-together==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-transformers==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-urllib3==0.67b1
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-vertexai==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-voyageai==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-watsonx==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-weaviate==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-instrumentation-writer==0.64.0
+    # via
+    #   traceloop-sdk
+opentelemetry-proto==1.46.1
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-sdk==1.46.1
+    # via
+    #   eval-hub-sdk
+    #   nemoguardrails
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-exporter-prometheus
+    #   opentelemetry-semantic-conventions-ai
+    #   traceloop-sdk
+opentelemetry-semantic-conventions==0.67b1
+    # via
+    #   opentelemetry-instrumentation
+    #   opentelemetry-instrumentation-agno
+    #   opentelemetry-instrumentation-alephalpha
+    #   opentelemetry-instrumentation-anthropic
+    #   opentelemetry-instrumentation-bedrock
+    #   opentelemetry-instrumentation-chromadb
+    #   opentelemetry-instrumentation-cohere
+    #   opentelemetry-instrumentation-crewai
+    #   opentelemetry-instrumentation-google-generativeai
+    #   opentelemetry-instrumentation-groq
+    #   opentelemetry-instrumentation-haystack
+    #   opentelemetry-instrumentation-lancedb
+    #   opentelemetry-instrumentation-langchain
+    #   opentelemetry-instrumentation-litellm
+    #   opentelemetry-instrumentation-llamaindex
+    #   opentelemetry-instrumentation-logging
+    #   opentelemetry-instrumentation-marqo
+    #   opentelemetry-instrumentation-mcp
+    #   opentelemetry-instrumentation-milvus
+    #   opentelemetry-instrumentation-mistralai
+    #   opentelemetry-instrumentation-ollama
+    #   opentelemetry-instrumentation-openai
+    #   opentelemetry-instrumentation-openai-agents
+    #   opentelemetry-instrumentation-pinecone
+    #   opentelemetry-instrumentation-qdrant
+    #   opentelemetry-instrumentation-redis
+    #   opentelemetry-instrumentation-replicate
+    #   opentelemetry-instrumentation-requests
+    #   opentelemetry-instrumentation-sagemaker
+    #   opentelemetry-instrumentation-sqlalchemy
+    #   opentelemetry-instrumentation-together
+    #   opentelemetry-instrumentation-transformers
+    #   opentelemetry-instrumentation-urllib3
+    #   opentelemetry-instrumentation-vertexai
+    #   opentelemetry-instrumentation-voyageai
+    #   opentelemetry-instrumentation-watsonx
+    #   opentelemetry-instrumentation-weaviate
+    #   opentelemetry-instrumentation-writer
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions-ai
+opentelemetry-semantic-conventions-ai==0.5.1
+    # via
+    #   opentelemetry-instrumentation-agno
+    #   opentelemetry-instrumentation-alephalpha
+    #   opentelemetry-instrumentation-anthropic
+    #   opentelemetry-instrumentation-bedrock
+    #   opentelemetry-instrumentation-chromadb
+    #   opentelemetry-instrumentation-cohere
+    #   opentelemetry-instrumentation-crewai
+    #   opentelemetry-instrumentation-google-generativeai
+    #   opentelemetry-instrumentation-groq
+    #   opentelemetry-instrumentation-haystack
+    #   opentelemetry-instrumentation-lancedb
+    #   opentelemetry-instrumentation-langchain
+    #   opentelemetry-instrumentation-litellm
+    #   opentelemetry-instrumentation-llamaindex
+    #   opentelemetry-instrumentation-marqo
+    #   opentelemetry-instrumentation-mcp
+    #   opentelemetry-instrumentation-milvus
+    #   opentelemetry-instrumentation-mistralai
+    #   opentelemetry-instrumentation-ollama
+    #   opentelemetry-instrumentation-openai
+    #   opentelemetry-instrumentation-openai-agents
+    #   opentelemetry-instrumentation-pinecone
+    #   opentelemetry-instrumentation-qdrant
+    #   opentelemetry-instrumentation-replicate
+    #   opentelemetry-instrumentation-sagemaker
+    #   opentelemetry-instrumentation-together
+    #   opentelemetry-instrumentation-transformers
+    #   opentelemetry-instrumentation-vertexai
+    #   opentelemetry-instrumentation-voyageai
+    #   opentelemetry-instrumentation-watsonx
+    #   opentelemetry-instrumentation-weaviate
+    #   opentelemetry-instrumentation-writer
+    #   traceloop-sdk
+opentelemetry-util-http==0.67b1
+    # via
+    #   opentelemetry-instrumentation-requests
+    #   opentelemetry-instrumentation-urllib3
+oras==0.2.44
+    # via
+    #   eval-hub-sdk
+packaging==26.4
+    # via
+    #   altair
+    #   chainlit
+    #   datasets
+    #   huggingface-hub
+    #   literalai
+    #   marshmallow
+    #   onnxruntime
+    #   opentelemetry-instrumentation
+    #   opentelemetry-instrumentation-sqlalchemy
+    #   spacy
+    #   streamlit
+    #   thinc
+    #   weasel
+pandas==2.3.3
+    # via
+    #   datasets
+    #   nemoguardrails
+    #   streamlit
+phonenumbers==9.0.45
+    # via
+    #   presidio-analyzer
+pillow==13.0.0
+    # via
+    #   fastembed
+    #   streamlit
+preshed==3.0.13
+    # via
+    #   presidio-analyzer
+    #   spacy
+    #   thinc
+presidio-analyzer==2.2.366
+    # via
+    #   nemoguardrails
+presidio-anonymizer==2.2.366
+    # via
+    #   nemoguardrails
+prometheus-client==0.26.0
+    # via
+    #   nemoguardrails
+    #   opentelemetry-exporter-prometheus
+prompt-toolkit==3.0.53
+    # via
+    #   common-expression-language
+    #   nemoguardrails
+propcache==0.5.4
+    # via
+    #   aiohttp
+    #   yarl
+proto-plus==1.29.0
+    # via
+    #   google-api-core
+    #   google-cloud-language
+protobuf==7.37.0
+    # via
+    #   google-api-core
+    #   google-cloud-language
+    #   googleapis-common-protos
+    #   grpcio-status
+    #   nemoguardrails
+    #   onnxruntime
+    #   opentelemetry-proto
+    #   proto-plus
+    #   streamlit
+py-rust-stemmers==0.1.8
+    # via
+    #   fastembed
+pyarrow==26.0.1
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+    #   datasets
+    #   streamlit
+pyasn1==0.6.5
+    # via
+    #   pyasn1-modules
+pyasn1-modules==0.4.2
+    # via
+    #   google-auth
+pycparser==3.12
+    # via
+    #   cffi
+pydantic==2.14.4
+    # via
+    #   chainlit
+    #   eval-hub-sdk
+    #   fastapi
+    #   literalai
+    #   mcp
+    #   nemoguardrails
+    #   olot
+    #   openai
+    #   presidio-analyzer
+    #   pydantic-settings
+    #   spacy
+    #   thinc
+    #   traceloop-sdk
+    #   typer
+    #   weasel
+pydantic-core==2.50.5
+    # via
+    #   pydantic
+pydantic-settings==2.16.4
+    # via
+    #   chainlit
+    #   eval-hub-sdk
+    #   mcp
+pydeck==0.9.4
+    # via
+    #   streamlit
+pygments==2.21.0
+    # via
+    #   common-expression-language
+    #   rich
+pyjwt==2.15.1
+    # via
+    #   chainlit
+    #   mcp
+python-dateutil==4.0.0
+    # via
+    #   pandas
+python-dotenv==1.2.4
+    # via
+    #   chainlit
+    #   pydantic-settings
+python-engineio==4.15.3
+    # via
+    #   python-socketio
+python-multipart==0.0.34
+    # via
+    #   chainlit
+    #   mcp
+    #   streamlit
+python-socketio==5.19.0
+    # via
+    #   chainlit
+pytz==2026.6
+    # via
+    #   pandas
+pyyaml==6.0.4
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+    #   datasets
+    #   huggingface-hub
+    #   nemoguardrails
+    #   presidio-analyzer
+referencing==0.37.0
+    # via
+    #   jsonschema
+    #   jsonschema-specifications
+regex==2026.12.10
+    # via
+    #   presidio-analyzer
+requests==2.34.2
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+    #   fastembed
+    #   google-api-core
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
+    #   oras
+    #   requests-file
+    #   robust-downloader
+    #   smart-open
+    #   spacy
+    #   streamlit
+    #   tldextract
+    #   traceloop-sdk
+requests-file==3.0.1
+    # via
+    #   tldextract
+rich==15.0.0
+    # via
+    #   common-expression-language
+    #   nemoguardrails
+    #   typer
+robust-downloader==0.0.2
+    # via
+    #   fast-langdetect
+rpds-py==2026.9.1
+    # via
+    #   jsonschema
+    #   referencing
+scikit-learn==1.10.0
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+scipy==1.18.1
+    # via
+    #   scikit-learn
+setuptools==84.2.1
+    # via
+    #   spacy
+    #   thinc
+shellingham==1.5.4
+    # via
+    #   typer
+simple-websocket==1.1.0
+    # via
+    #   python-engineio
+simpleeval==1.0.8
+    # via
+    #   nemoguardrails
+smart-open==10.0.4
+    # via
+    #   weasel
+sniffio==1.3.1
+    # via
+    #   asyncer
+    #   openai
+spacy==3.8.21
+    # via
+    #   presidio-analyzer
+spacy-legacy==3.0.12
+    # via
+    #   spacy
+spacy-loggers==1.0.5
+    # via
+    #   spacy
+srsly==2.5.6
+    # via
+    #   spacy
+    #   thinc
+    #   weasel
+sse-starlette==3.7.1
+    # via
+    #   mcp
+starlette==1.10.0
+    # via
+    #   chainlit
+    #   fastapi
+    #   mcp
+    #   nemoguardrails
+    #   sse-starlette
+    #   streamlit
+streamlit==1.68.0
+    # via
+    #   nemoguardrails
+syncer==2.0.3
+    # via
+    #   chainlit
+tenacity==9.2.1
+    # via
+    #   traceloop-sdk
+thinc==10.0.0
+    # via
+    #   spacy
+threadpoolctl==3.8.0
+    # via
+    #   scikit-learn
+tldextract==5.4.0
+    # via
+    #   presidio-analyzer
+tokenizers==0.23.3
+    # via
+    #   fastembed
+tomli==2.5.0
+    # via
+    #   chainlit
+tornado==6.6.2
+    # via
+    #   nemoguardrails
+tqdm==4.70.1
+    # via
+    #   -r adapters/nemo-guardrails/requirements.txt
+    #   datasets
+    #   fastembed
+    #   huggingface-hub
+    #   nemoguardrails
+    #   openai
+    #   robust-downloader
+    #   spacy
+traceloop-sdk==0.64.0
+    # via
+    #   literalai
+truststore==0.10.5
+    # via
+    #   httpcore2
+    #   httpx2
+typer==0.29.3
+    # via
+    #   common-expression-language
+    #   nemoguardrails
+    #   spacy
+    #   weasel
+typing-extensions==4.16.0
+    # via
+    #   aiohttp
+    #   aiosignal
+    #   altair
+    #   anyio
+    #   asyncer
+    #   fastapi
+    #   grpcio
+    #   httpx2
+    #   huggingface-hub
+    #   mcp
+    #   openai
+    #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+    #   pydantic
+    #   pydantic-core
+    #   pydantic-settings
+    #   referencing
+    #   starlette
+    #   streamlit
+    #   typing-inspect
+    #   typing-inspection
+typing-inspect==0.9.0
+    # via
+    #   dataclasses-json
+typing-inspection==0.4.5
+    # via
+    #   fastapi
+    #   mcp
+    #   pydantic
+    #   pydantic-settings
+tzdata==2026.6
+    # via
+    #   pandas
+    #   python-dateutil
+urllib3==2.8.0
+    # via
+    #   eval-hub-sdk
+    #   requests
+uvicorn==0.56.0
+    # via
+    #   chainlit
+    #   mcp
+    #   nemoguardrails
+    #   streamlit
+wasabi==1.1.3
+    # via
+    #   spacy
+    #   thinc
+    #   weasel
+watchdog==7.1.1
+    # via
+    #   nemoguardrails
+    #   streamlit
+watchfiles==1.3.0
+    # via
+    #   chainlit
+wcwidth==0.9.6
+    # via
+    #   prompt-toolkit
+weasel==1.1.0
+    # via
+    #   spacy
+websockets==17.4
+    # via
+    #   streamlit
+wrapt==2.5.2
+    # via
+    #   deprecated
+    #   opentelemetry-instrumentation
+    #   opentelemetry-instrumentation-redis
+    #   opentelemetry-instrumentation-sqlalchemy
+    #   opentelemetry-instrumentation-threading
+    #   opentelemetry-instrumentation-urllib3
+    #   smart-open
+wsproto==1.3.2
+    # via
+    #   simple-websocket
+xxhash==4.1.0
+    # via
+    #   datasets
+yara-python==4.5.4
+    # via
+    #   nemoguardrails
+yarl==1.25.1
+    # via
+    #   aiohttp
+zipp==4.1.2
+    # via
+    #   importlib-metadata
