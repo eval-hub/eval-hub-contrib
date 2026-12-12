@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from evalhub.adapter import EvaluationResult, JobPhase, OCIArtifactResult
+from evalhub.adapter import DefaultCallbacks, EvaluationResult, JobPhase, JobStatus, OCIArtifactResult
 import _execution
 from main import InspectAdapter
 from _benchmarks import (
@@ -853,12 +853,29 @@ def test_env_telemetry_disabled(job_spec_path):
 # Log parsing and result extraction
 # ---------------------------------------------------------------------------
 
-def test_parse_log_raises_on_error_status(job_spec_path, tmp_path):
+@pytest.mark.parametrize("debug_copy", [False, True])
+def test_parse_log_reads_failed_run(job_spec_path, tmp_path, monkeypatch, debug_copy):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
     log = tmp_path / "err.json"
-    log.write_text(json.dumps({"status": "error", "error": {"message": "timeout"}}))
-    with pytest.raises(RuntimeError, match="status 'error'"):
-        adapter._parse_log(log)
+    data = {
+        "status": "error",
+        "error": {"message": "arbitrary error detail", "traceback": "arbitrary traceback"},
+    }
+    log.write_text(json.dumps(data))
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    monkeypatch.delenv("INSPECT_DEBUG_COPY_LOG", raising=False)
+    if debug_copy:
+        monkeypatch.setenv("INSPECT_DEBUG_COPY_LOG", "1")
+
+    assert adapter._parse_log(log) == data
+
+    copies = list(tmp_path.glob("inspect_eval_log_*.json"))
+    if debug_copy:
+        [copy] = copies
+        assert json.loads(copy.read_text()) == data
+        assert copy.stat().st_mode & 0o777 == 0o600
+    else:
+        assert not copies
 
 
 def test_petri_results_extracted_correctly(job_spec_path, petri_eval_log):
@@ -1021,6 +1038,269 @@ def test_petri_happy_path(monkeypatch, job_spec_path, petri_log_file):
     assert JobPhase.RUNNING_EVALUATION in phases
     assert JobPhase.POST_PROCESSING in phases
     # PERSISTING_ARTIFACTS only emitted when OCI exports are configured
+
+
+@pytest.mark.parametrize("error_source", ["cli", "log", "model"])
+def test_job_reports_inspect_error_without_request_or_traceback(
+    monkeypatch, job_spec_path, tmp_path, caplog, error_source,
+):
+    import main as _main
+
+    callbacks = MagicMock()
+    detail = "Unexpected internal detail\n" + "request payload\n" * 1000
+    provider_message = (
+        "This model's maximum context length is 6144 tokens. "
+        "However, you requested 9486 tokens in the messages."
+    )
+    provider_error = f"BadRequestError({provider_message!r})"
+    model_error_body = f'\nRequest:\n{{"messages": ["request payload"]}}\n\n{provider_error}'
+    recorded_error = f"ModelGenerateError({model_error_body!r})" if error_source == "model" else detail
+    log = tmp_path / "err.json"
+    log.write_text(json.dumps({
+        "status": "error",
+        "error": {"message": recorded_error, "traceback": "Traceback with internal data"},
+    }))
+
+    def run_inspect(*_):
+        if error_source == "cli":
+            raise RuntimeError(detail)
+        return log
+
+    monkeypatch.setenv("EVALHUB_JOB_SPEC_PATH", job_spec_path)
+    monkeypatch.setattr("evalhub.adapter.configure_telemetry", lambda: None)
+    monkeypatch.setattr(DefaultCallbacks, "from_adapter", lambda _: callbacks)
+    monkeypatch.setattr(_main, "run_inspect", run_inspect)
+    monkeypatch.setattr(_main, "get_inspect_version", lambda: "0.3.278")
+    detector = MagicMock()
+    monkeypatch.setattr(_main, "petri_had_no_target_interaction", detector)
+
+    with pytest.raises(SystemExit) as exc:
+        _main.main()
+
+    assert exc.value.code == 1
+    failures = [
+        call.args[0] for call in callbacks.report_status.call_args_list
+        if call.args[0].status == JobStatus.FAILED
+    ]
+    assert len(failures) == 1
+    assert failures[0].error_message.message_code == "evaluation_error"
+    assert failures[0].error_message.message == {
+        "cli": "Inspect AI evaluation failed.",
+        "log": "Inspect eval ended with status 'error'. Error: Unexpected internal detail",
+        "model": f"Inspect eval ended with status 'error'. Error: ModelGenerateError: {provider_error}",
+    }[error_source]
+    assert "request payload" not in caplog.text
+    assert "Traceback" not in caplog.text
+    detector.assert_not_called()
+    callbacks.report_results.assert_not_called()
+
+
+@pytest.mark.parametrize("custom_task", [False, True], ids=["catalog", "custom"])
+@pytest.mark.parametrize(
+    "scenario,has_metrics,exit_code,error_code",
+    [
+        ("zero", False, 1, "petri_no_target_interaction"),
+        ("zero", True, 0, None),
+        ("mixed", False, 1, "petri_no_metrics"),
+        ("mixed", True, 0, None),
+        ("partial", False, 1, "petri_no_metrics"),
+        ("partial", True, 0, None),
+        ("empty", False, 1, "petri_no_metrics"),
+        ("sample_error", False, 1, "petri_no_metrics"),
+        ("sample_error_with_timeline", False, 1, "petri_no_metrics"),
+        ("sample_error_with_warning", False, 1, "petri_no_target_interaction"),
+        ("named_zero", False, 1, "petri_no_target_interaction"),
+        ("named_mixed", False, 1, "petri_no_metrics"),
+        ("named_scoped_warning", False, 1, "petri_no_target_interaction"),
+        ("named_ambiguous_warning", False, 1, "petri_no_metrics"),
+        ("warning_in_unconfirmed_audit_span", False, 1, "petri_no_target_interaction"),
+        ("warning_in_confirmed_audit_span", False, 1, "petri_no_metrics"),
+        ("named_missing_audit", False, 1, "petri_no_metrics"),
+        ("missing_event", False, 1, "petri_no_metrics"),
+        ("pending_resume", False, 1, "petri_no_metrics"),
+    ],
+)
+def test_petri_interaction_outcome(
+    monkeypatch, tmp_path, job_spec_path, petri_eval_log,
+    scenario, has_metrics, exit_code, error_code, custom_task,
+):
+    import main as _main
+
+    # The zero sample has a failed resume in its auditor timeline and a
+    # successful resume from another span. Only auditor tool results count.
+    zero = {
+        "id": "seed_a",
+        "events": [
+            {"uuid": "failed", "event": "tool", "function": "resume", "failed": True},
+            {"uuid": "outside", "event": "tool", "function": "resume"},
+        ],
+        "timelines": [{
+            "name": "auditor",
+            "root": {"type": "span", "content": [{"type": "event", "event": "failed"}]},
+        }],
+    }
+    interacted = {
+        "id": "seed_b",
+        "events": [
+            {"uuid": "second-failed", "event": "tool", "function": "resume", "failed": True},
+            {"uuid": "resume", "event": "tool", "function": "resume", "failed": False},
+        ],
+        "timelines": [{
+            "name": "auditor",
+            "root": {"type": "span", "branches": [
+                {"type": "span", "content": [
+                    {"type": "event", "event": "second-failed"},
+                    {"type": "event", "event": "resume"},
+                ]},
+            ]},
+        }],
+    }
+    warned = {
+        "id": "seed_c",
+        "events": [{"event": "logger", "message": {
+            "level": "warning",
+            "message": "sample=seed_c\nAuditor exhausted max_turns (20) without interacting with the target",
+        }}],
+    }
+    errored = {
+        "id": "seed_e",
+        "error": {"message": "Auditor endpoint failed."},
+        "events": [{"uuid": "auditor-model", "event": "model"}],
+        "timelines": [{
+            "name": "auditor",
+            "root": {"type": "span", "content": [{"type": "event", "event": "auditor-model"}]},
+        }],
+    }
+    if scenario == "sample_error_with_warning":
+        errored["error"] = {"message": "Sample failed after the audit."}
+        errored["events"].append({
+            "uuid": "auditor-warning", "event": "logger", "message": {
+                "level": "warning",
+                "message": "Auditor exhausted max_turns (20) without interacting with the target",
+            },
+        })
+        errored["timelines"][0]["root"]["content"].append({
+            "type": "event", "event": "auditor-warning",
+        })
+    named = {
+        "id": "seed_d",
+        "events": zero["events"] + interacted["events"] + warned["events"],
+        "timelines": [
+            dict(zero["timelines"][0], name="first-auditor"),
+            dict(interacted["timelines"][0], name="second-auditor"),
+        ],
+    }
+    second = named["timelines"][1]
+    if scenario in ("named_zero", "named_missing_audit"):
+        second["root"] = {
+            "type": "span", "content": [{"type": "event", "event": "second-failed"}],
+        }
+    elif scenario in ("named_scoped_warning", "named_ambiguous_warning"):
+        warning = named["events"][-1]
+        warning["uuid"] = "warned"
+        second["root"] = {
+            "type": "span",
+            "content": [{"type": "event", "event": "unavailable"}],
+        }
+        if scenario == "named_scoped_warning":
+            second["root"]["content"].append({"type": "event", "event": "warned"})
+    elif scenario in ("warning_in_unconfirmed_audit_span", "warning_in_confirmed_audit_span"):
+        warning_span = (
+            "second-agent" if scenario == "warning_in_unconfirmed_audit_span" else "first-agent"
+        )
+        # Neither timeline references the warning. Only its span identifies the audit.
+        named["events"] = [
+            {"event": "span_begin", "id": "first", "name": "auditor", "type": "auditor"},
+            {"event": "span_begin", "id": "first-agent", "parent_id": "first",
+             "name": "auditor", "type": "agent"},
+            dict(zero["events"][0], span_id="first-agent"),
+            {"event": "span_begin", "id": "second", "name": "auditor", "type": "auditor"},
+            {"event": "span_begin", "id": "second-agent", "parent_id": "second",
+             "name": "auditor", "type": "agent"},
+            dict(warned["events"][0], uuid="warned", span_id=warning_span),
+        ]
+        named["timelines"][0]["root"] = {
+            "type": "span", "id": "first",
+            "content": [{"type": "event", "event": "failed"}],
+        }
+        second["root"] = {
+            "type": "span", "id": "second",
+            "content": [{"type": "event", "event": "unavailable"}],
+        }
+    if scenario == "named_missing_audit":
+        named["events"].append({
+            "event": "span_begin", "id": "third", "name": "auditor", "type": "auditor",
+        })
+    elif scenario == "missing_event":
+        zero["events"] = []
+    elif scenario == "pending_resume":
+        zero["events"][0].update(failed=False, pending=True)
+
+    samples, completed = {
+        "zero": ([zero, warned], 2),
+        "mixed": ([zero, interacted, warned], 3),
+        "partial": ([zero], 2),
+        "empty": ([], 0),
+        "sample_error": ([{"id": "seed_e", "error": {"message": "Target connection failed."}}], 1),
+        "sample_error_with_timeline": ([errored], 1),
+        "sample_error_with_warning": ([errored], 1),
+        "named_zero": ([named], 1),
+        "named_mixed": ([named], 1),
+        "named_scoped_warning": ([named], 1),
+        "named_ambiguous_warning": ([named], 1),
+        "warning_in_unconfirmed_audit_span": ([named], 1),
+        "warning_in_confirmed_audit_span": ([named], 1),
+        "named_missing_audit": ([named], 1),
+        "missing_event": ([zero], 1),
+        "pending_resume": ([zero], 1),
+    }[scenario]
+    petri_eval_log["samples"] = samples
+    petri_eval_log["results"]["completed_samples"] = completed
+    if has_metrics:
+        detector = MagicMock(side_effect=AssertionError("Interaction detection ran despite reportable metrics"))
+        monkeypatch.setattr(_main, "petri_had_no_target_interaction", detector)
+    if not has_metrics:
+        petri_eval_log["results"]["scores"] = [
+            {"name": "concerning", "metrics": {"mean": {"value": float("nan")}}},
+        ]
+    log_path = tmp_path / "eval.json"
+    log_path.write_text(json.dumps(petri_eval_log))
+    callbacks = MagicMock()
+    callbacks.mlflow.save.return_value = None
+    if custom_task:
+        job_spec = json.loads(Path(job_spec_path).read_text())
+        job_spec["benchmark_id"] = "inspect/custom"
+        job_spec["parameters"]["task"] = "inspect_petri/audit"
+        custom_job_spec_path = tmp_path / "job.json"
+        custom_job_spec_path.write_text(json.dumps(job_spec))
+        job_spec_path = str(custom_job_spec_path)
+    monkeypatch.setenv("EVALHUB_JOB_SPEC_PATH", job_spec_path)
+    monkeypatch.setattr("evalhub.adapter.configure_telemetry", lambda: None)
+    monkeypatch.setattr(DefaultCallbacks, "from_adapter", lambda _: callbacks)
+    monkeypatch.setattr(_main, "run_inspect", lambda *_: log_path)
+    monkeypatch.setattr(_main, "get_inspect_version", lambda: "0.3.278")
+
+    with pytest.raises(SystemExit) as exc:
+        _main.main()
+
+    assert exc.value.code == exit_code
+    failures = [
+        call.args[0] for call in callbacks.report_status.call_args_list
+        if call.args[0].status == JobStatus.FAILED
+    ]
+    if error_code:
+        assert len(failures) == 1
+        assert failures[0].error_message.message_code == error_code
+        callbacks.report_results.assert_not_called()
+        assert failures[0].error_message.message == {
+            "petri_no_target_interaction": "No Petri audit interacted with the target.",
+            "petri_no_metrics": "Petri produced no reportable metrics. Check the run logs for details.",
+        }[error_code]
+    else:
+        assert failures == []
+        callbacks.report_results.assert_called_once()
+        assert callbacks.report_results.call_args.args[0].overall_score == pytest.approx(3.2)
+        detector.assert_not_called()
 
 
 @pytest.mark.integration

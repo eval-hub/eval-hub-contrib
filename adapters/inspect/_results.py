@@ -1,8 +1,12 @@
 """Log parsing and result extraction for the Inspect AI adapter."""
 
+import ast
+import json
 import logging
 import math
 import os
+import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -21,29 +25,219 @@ BENCHMARK_METRIC_NAME_MAP: dict[tuple[str, str], str] = {
 }
 
 
+class InspectEvalError(RuntimeError):
+    """A failed Inspect evaluation with a bounded job status message."""
+
+
+def _inspect_error_summary(message: Any) -> str:
+    if not isinstance(message, str):
+        return ""
+
+    if message.startswith("ModelGenerateError("):
+        # Inspect stores the exception repr. Its body contains the request
+        # followed by a blank line and the underlying provider exception repr.
+        try:
+            body = ast.literal_eval(message.removeprefix("ModelGenerateError(").removesuffix(")"))
+        except (SyntaxError, ValueError):
+            return "ModelGenerateError"
+        if not isinstance(body, str):
+            return "ModelGenerateError"
+        if body.startswith("\nRequest:\n"):
+            _, _, body = body.rpartition("\n\n")
+        message = f"ModelGenerateError: {body}" if body else "ModelGenerateError"
+
+    summary = message.strip().partition("\n")[0].rstrip()
+    return f"{summary[:999]}…" if len(summary) > 1000 else summary
+
+
 def parse_log(log_file: Path) -> dict[str, Any]:
-    import json
+    """Read the Inspect JSON log for status, metrics, and interaction checks."""
     with open(log_file) as f:
         data = json.load(f)
 
-    status = data.get("status")
-    if status not in ("success", "cancelled"):
-        error_info = data.get("error", {}) or {}
-        raise RuntimeError(
-            f"inspect eval ended with status '{status}'. "
-            f"Error: {error_info.get('message', 'unknown')}"
-        )
-
     if os.environ.get("INSPECT_DEBUG_COPY_LOG"):
-        debug_copy = Path("/tmp") / f"inspect_eval_log_{log_file.stem}.json"
         try:
-            debug_copy.write_text(json.dumps(data, indent=2))
-            debug_copy.chmod(0o600)
-            logger.info(f"Inspect log copy written to {debug_copy}")
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                prefix=f"inspect_eval_log_{log_file.stem}_",
+                suffix=".json",
+                delete=False,
+            ) as debug_copy:
+                json.dump(data, debug_copy, indent=2)
+            logger.info("Inspect log copy written to %s", debug_copy.name)
         except OSError as exc:
             logger.warning(f"Could not write debug log copy: {exc}")
 
     return data
+
+
+def raise_for_eval_error(eval_log: dict[str, Any]) -> None:
+    status = eval_log.get("status")
+    if status in ("success", "cancelled"):
+        return
+
+    message = "Inspect evaluation log indicates an unsuccessful run."
+    if status == "error":
+        message = "Inspect eval ended with status 'error'."
+    error = eval_log.get("error")
+    detail = _inspect_error_summary(error.get("message")) if isinstance(error, dict) else ""
+    if detail:
+        message += f" Error: {detail}"
+    raise InspectEvalError(message)
+
+
+_PETRI_ZERO_TURNS = re.compile(
+    r"Auditor exhausted max_turns \(\d+\) without interacting with the target"
+)
+
+
+def _petri_zero_warning(event: dict[str, Any]) -> bool:
+    if event.get("event") != "logger":
+        return False
+    message = event.get("message") or {}
+    # Inspect may prefix the log message with a sample context line.
+    text = message.get("message", "").rpartition("\n")[2]
+    return message.get("level") == "warning" and bool(_PETRI_ZERO_TURNS.fullmatch(text))
+
+
+def _petri_resume(event: dict[str, Any]) -> bool:
+    return event.get("event") == "tool" and event.get("function") == "resume"
+
+
+def _petri_sample_had_no_target_interaction(sample: dict[str, Any]) -> bool:
+    events = sample.get("events") or []
+    by_uuid = {event["uuid"]: event for event in events if event.get("uuid")}
+    spans = {
+        event["id"]: event for event in events
+        if event.get("event") == "span_begin" and event.get("id")
+    }
+    # Petri opens an outer auditor span even if it cannot save the timeline.
+    # Nested auditor agents have type "agent" and belong to the outer audit.
+    auditor_spans = {
+        span_id for span_id, span in spans.items()
+        if span.get("name") == span.get("type") == "auditor"
+    }
+
+    def enclosing_span(span_id: str | None, candidates: set[str]) -> str | None:
+        seen = set()
+        while span_id in spans and span_id not in seen:
+            if span_id in candidates:
+                return span_id
+            seen.add(span_id)
+            span_id = spans[span_id].get("parent_id")
+        return None
+
+    scoped_warnings = set()
+    unscoped_warnings = 0
+    for event in events:
+        resume = _petri_resume(event)
+        if not (resume or _petri_zero_warning(event)):
+            continue
+        scope = enclosing_span(event.get("span_id"), auditor_spans)
+        if resume:
+            if scope and not (event.get("error") or event.get("failed")):
+                # A pending resume also prevents confirmation.
+                return False
+        elif scope:
+            scoped_warnings.add(scope)
+        elif not event.get("span_id"):
+            unscoped_warnings += 1
+
+    # A target timeline can expose an audit whose auditor timeline is missing.
+    audits: dict[str, dict[str, dict[str, Any]]] = {}
+    for timeline in sample.get("timelines") or []:
+        name = timeline.get("name") or ""
+        prefix, _, role = name.rpartition("-")
+        if role in ("auditor", "target"):
+            audit = audits.setdefault(prefix, {})
+            if role in audit:
+                return False
+            audit[role] = timeline.get("root") or {}
+
+    target_spans = {
+        span_id for span_id, span in spans.items()
+        if span.get("name") == span.get("type") == "target"
+    }
+    covered_spans = set()
+    unresolved = 0
+    covered_events = set()
+    for audit in audits.values():
+        root = audit.get("auditor") or {}
+        pending = [root] if root else []
+        complete = True
+        resolved_events = set()
+        warning = False
+        scopes = set()
+        while pending:
+            node = pending.pop()
+            if node.get("type") == "span":
+                scope = enclosing_span(node.get("id"), auditor_spans)
+                if scope:
+                    scopes.add(scope)
+                pending.extend(node.get("content") or [])
+                pending.extend(node.get("branches") or [])
+                continue
+            event = by_uuid.get(node.get("event")) if node.get("type") == "event" else None
+            if event is None or not event.get("event"):
+                complete = False
+                continue
+            resolved_events.add(event["uuid"])
+            scope = enclosing_span(event.get("span_id"), auditor_spans)
+            if scope:
+                scopes.add(scope)
+            if _petri_resume(event) and not (event.get("error") or event.get("failed")):
+                return False
+            if _petri_zero_warning(event):
+                warning = True
+
+        if resolved_events & covered_events:
+            return False
+        covered_events.update(resolved_events)
+
+        if not scopes:
+            target_id = enclosing_span(audit.get("target", {}).get("id"), target_spans)
+            if target_id:
+                parent_id = spans[target_id].get("parent_id")
+                siblings = {
+                    span_id for span_id in auditor_spans
+                    if parent_id and spans[span_id].get("parent_id") == parent_id
+                }
+                if len(siblings) == 1:
+                    scopes = siblings
+        if len(scopes) > 1 or covered_spans & scopes:
+            return False
+        covered_spans.update(scopes)
+        # An errored sample can save a timeline whose references all resolve.
+        timeline_confirms_zero = sample.get("error") is None and complete and bool(resolved_events)
+        if not (warning or scoped_warnings & scopes or timeline_confirms_zero):
+            unresolved += 1
+
+    unmatched_spans = auditor_spans - covered_spans
+    audit_count = len(audits) + len(unmatched_spans)
+    unresolved += len(unmatched_spans - scoped_warnings)
+    if audit_count and not unresolved:
+        return True
+    # A sample-local warning without a span can cover the stock single audit.
+    # In a multi-audit sample, only a warning tied to an audit can cover it.
+    return audit_count <= 1 and unscoped_warnings == 1
+
+
+def petri_had_no_target_interaction(eval_log: dict[str, Any]) -> bool:
+    """Confirm zero interaction for every evaluated Petri audit in the log."""
+    samples = eval_log.get("samples") or []
+    results = eval_log.get("results") or {}
+    evaluated_count = max(
+        results.get("completed_samples") or 0,
+        results.get("logged_samples") or 0,
+    )
+    if results.get("completed_samples") is None and results.get("logged_samples") is None:
+        evaluated_count = results.get("total_samples") or 0
+    return (
+        bool(samples)
+        and len(samples) >= evaluated_count
+        and all(_petri_sample_had_no_target_interaction(sample) for sample in samples)
+    )
 
 
 def extract_results(
