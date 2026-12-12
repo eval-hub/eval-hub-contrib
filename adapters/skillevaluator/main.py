@@ -51,6 +51,8 @@ from evalhub.adapter import (
     configure_telemetry,
 )
 from evalhub.adapter.auth import resolve_model_credentials
+from evalhub.adapter.config import EvalHubMode
+from evalhub.adapter.settings import AdapterSettings
 from evalhub.adapter.models.cards import (
     CapabilityEvalEntry,
     EnvironmentCardMetadata,
@@ -224,6 +226,19 @@ def _build_env_card(
     return env
 
 
+def _cluster_mode() -> bool:
+    """True when the adapter runs as a Kubernetes job (``EVALHUB_MODE=k8s``, set in the image).
+
+    Cluster jobs get the job's model URL sidecar-routed with the projected reference
+    token resolved at the sidecar. Any other host is unreachable with a credential
+    the adapter can present, so overrides that need one are rejected instead.
+    """
+    try:
+        return AdapterSettings.from_env().mode == EvalHubMode.K8S
+    except Exception:  # noqa: BLE001 - fall back to the raw env var; never break local runs
+        return os.environ.get("EVALHUB_MODE", "").strip().lower() == "k8s"
+
+
 def _build_eval_card(
     spec: dict[str, Any],
     benchmark_id: str,
@@ -328,6 +343,14 @@ class SkillEvaluatorAdapter(FrameworkAdapter):
             embedding_base_url = _validate_base_url(
                 embedding_base_url, "parameters.embedding_base_url"
             )
+            if _cluster_mode():
+                raise ValueError(
+                    "parameters.embedding_base_url is not supported in cluster jobs: the runtime "
+                    "sidecar-routes only the job's model.url (with the projected reference token "
+                    "resolved there), so any other embedding host would receive an unresolvable "
+                    "reference token and reject it. Omit parameters.embedding_base_url to embed "
+                    "against model.url, or run a local job, which connects directly with the real credential."
+                )
         judge_model = _str_param(
             params, "judge_model", None, max_len=_EMBEDDING_MODEL_MAX
         )

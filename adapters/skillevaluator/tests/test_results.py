@@ -352,6 +352,47 @@ def test_dedup_similarity_incomplete_has_no_score(report):
     assert "similarity" in mapped.outcome.incomplete_scans
 
 
+def test_dedup_failed_report_with_incomplete_scans_is_incomplete(report):
+    """A blocking duplicate plus a failed judge call is incomplete, not a clean gate failure.
+
+    The pinned CLI reports overall_status='failed' (blocking findings take priority)
+    while retaining the failed scan in incomplete_scans; completeness must be read
+    from incomplete_scans, not from the status.
+    """
+    data = report("dedup-fail")
+    assert data["overall_status"] == "failed"
+    data["incomplete_scans"] = ["deduplication-llm"]
+    mapped = res.map_dedup(data)
+    m = _by_name(mapped)
+    assert mapped.overall_score is None
+    assert m["scan_complete"] is False
+    assert "dedup_gate_score" not in m
+    assert mapped.outcome.status == res.OUTCOME_INCOMPLETE
+    assert mapped.outcome.incomplete_scans == ["deduplication-llm"]
+
+
+def test_dedup_failed_similarity_report_with_incomplete_scans_is_incomplete(report):
+    """A catalog report that is both failed and incomplete is treated as incomplete."""
+    data = report("similarity-fail")
+    data["incomplete_scans"] = ["similarity"]
+    mapped = res.map_dedup(report("dedup-pass"), data)
+    assert mapped.overall_score is None
+    assert mapped.outcome.status == res.OUTCOME_INCOMPLETE
+    assert "similarity" in mapped.outcome.incomplete_scans
+
+
+def test_dedup_failed_report_without_incomplete_scans_stays_a_gate_failure(report):
+    """A complete duplicate report keeps the gate at 0 with the failed verdict."""
+    data = report("dedup-fail")
+    assert data["incomplete_scans"] == []
+    mapped = res.map_dedup(data)
+    m = _by_name(mapped)
+    assert mapped.overall_score == 0.0
+    assert m["dedup_gate_score"] == 0.0
+    assert m["scan_complete"] is True
+    assert mapped.outcome.status == res.OUTCOME_FAILED
+
+
 def test_dedup_incomplete_never_reports_zero_counts(report):
     """An incomplete run emits no gate_score, so 'no findings' is never inferable."""
     data = report("dedup-pass")

@@ -53,7 +53,8 @@ This lets CI answer "does this new skill duplicate something we already ship?".
   `model`. Run them in clusters with no egress.
 - **LLM-backed benchmarks** call only the endpoints configured on the job: the judge (`model.url` /
   `model.name` / `model.auth.secret_ref`) and, for `skill-dedup`, the embeddings endpoint (defaults to
-  the judge's base URL; override with `embedding_base_url`). Skill **text** is sent to those endpoints.
+  the judge's base URL; override with `embedding_base_url` in local jobs only; cluster jobs reject
+  the override because the runtime sidecar-routes only `model.url`). Skill **text** is sent to those endpoints.
   Point them at endpoints whose data policy you accept (internal MaaS/EnMaaS is a good default) and
   deny other egress.
 - **Judge choice matters.** The intra-skill adjudicator runs under a hard 16k output-token budget
@@ -66,7 +67,7 @@ This lets CI answer "does this new skill duplicate something we already ship?".
 ## Gating CI on results
 
 `gate-results.sh` treats any non-completed benchmark, failed `gate_score`/`dedup_gate_score`,
-`meets_min_score=false` or incomplete scan as a failure. `ALLOW_INCOMPLETE=1` downgrades incomplete
+`meets_min_score=false`, `rubric_passed=false` (judge verdict) or incomplete scan as a failure. `ALLOW_INCOMPLETE=1` downgrades incomplete
 to a warning; use only if a missing scan is acceptable. See `docs/ci-pipelines.md`.
 
 ## Verifying the sample skill locally

@@ -177,13 +177,15 @@ def resolve_catalog_file(
     candidate = Path(raw.strip())
     if not candidate.is_absolute():
         candidate = root / candidate
+    # resolve() follows symlinks, so a symlink must be rejected before it. This also
+    # covers in-root symlinks to in-root files, which containment alone would accept.
+    if candidate.is_symlink():
+        raise SkillSourceError(f"catalog is a symlink: {raw}")
     resolved = candidate.resolve()
     if not _is_within(resolved, root):
         raise SkillSourceError(f"catalog path escapes {root}: {raw}")
     if not resolved.is_file():
         raise SkillSourceError(f"catalog is not a regular file: {raw}")
-    if resolved.is_symlink():
-        raise SkillSourceError(f"catalog is not a regular file (symlink): {raw}")
     try:
         size = resolved.stat().st_size
     except OSError as exc:

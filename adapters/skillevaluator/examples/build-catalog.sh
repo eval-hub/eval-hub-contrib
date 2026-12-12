@@ -11,6 +11,10 @@
 # the embedded scan exits non-zero (findings); that is reported as a warning,
 # not an error. Only a missing catalog or a hard CLI error fails this script.
 #
+# The catalog is written to a fresh temporary file first and moved into place
+# only after the CLI produces it, so a pre-existing catalog is never mistaken
+# for the output of a failed build.
+#
 # The catalog is meant to be staged with the skill under /test_data and
 # referenced via `parameters.catalog_path`. Building it is an offline, one-off
 # step; the EvalHub job only reads the file. Requires the pinned CLIs (see
@@ -29,10 +33,19 @@ if [[ ! -d "$COLLECTION" ]]; then
     exit 2
 fi
 CLI="${SKILLEVALUATOR_BIN:-skillevaluator}"
+OUT_DIR="$(dirname "$OUT")"
+if [[ ! -d "$OUT_DIR" ]]; then
+    echo "output directory not found: $OUT_DIR" >&2
+    exit 2
+fi
+# Fresh temporary path next to OUT: a catalog left by an earlier build never
+# counts as this invocation's output.
+TMP="$(mktemp "$OUT_DIR/.catalog.XXXXXX")"
+trap 'rm -f "$TMP"' EXIT
 echo "Building catalog from $COLLECTION -> $OUT"
 rc=0
-"$CLI" similarity-check "$COLLECTION" --save-catalog "$OUT" --type skill || rc=$?
-if [[ ! -s "$OUT" ]]; then
+"$CLI" similarity-check "$COLLECTION" --save-catalog "$TMP" --type skill || rc=$?
+if [[ ! -s "$TMP" ]]; then
     echo "catalog build failed (CLI exit $rc, no catalog written)" >&2
     exit 1
 fi
@@ -40,6 +53,7 @@ if [[ $rc -gt 1 ]]; then
     echo "catalog build failed hard (CLI exit $rc)" >&2
     exit 1
 fi
+mv "$TMP" "$OUT"
 if [[ $rc -eq 1 ]]; then
     echo "warning: the catalog scan reported findings (e.g. duplicates inside the collection); catalog written anyway" >&2
 fi

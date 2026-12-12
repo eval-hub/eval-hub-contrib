@@ -60,7 +60,7 @@ benchmarks:
     provider_id: skillevaluator
     parameters:
       embedding_model: publishers/example-maas/models/bge-m3   # required
-      # embedding_base_url: https://maas.apps.example.com/v1   # default: the judge's base URL
+      # embedding_base_url: https://maas.apps.example.com/v1   # local jobs only; default: the judge's base URL (cluster jobs reject this override)
       # catalog_path: catalog.json        # optional: ALSO check inter-skill duplication
     test_data_ref:
       git:

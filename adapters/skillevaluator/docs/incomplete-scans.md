@@ -9,6 +9,11 @@ A check is **incomplete** when SkillEvaluator reports that a scan could not full
    SkillSpector then reports partial analysis, and SkillEvaluator drops the findings and reports zero counts.
 
 In practice incomplete results come from `skill-security`. `skill-pii` is a regex-only scan.
+`skill-dedup` can also be incomplete with a blocking duplicate: the pinned CLI keeps
+`overall_status="failed"` for the duplicate while a failed judge call lands in `incomplete_scans`.
+The adapter reads completeness from `incomplete_scans`, not from the status, so that combination
+reports incomplete (no `dedup_gate_score`, `scan_complete=false`, `scan_incomplete` with the default
+`on_incomplete=fail`).
 
 A special, now-accepted case: when every file in the bundle is inspected and the **only** gap is references to
 files the skill does not bundle (for example pointers at files the skill writes at runtime), SkillSpector 2.13.4+

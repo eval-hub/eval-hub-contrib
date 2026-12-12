@@ -56,8 +56,17 @@ def _stage(monkeypatch, tmp_path, copy_from=None, bad=False):
     return skill
 
 
-def _run(adapter_for, mock_callbacks, benchmark, model=None, **params):
-    """Run one benchmark through the adapter with the real CLIs."""
+def _run(adapter_for, mock_callbacks, benchmark, model=None, monkeypatch=None, **params):
+    """Run one benchmark through the adapter with the real CLIs.
+
+    When ``monkeypatch`` is given, the configured ``SKILL_EVAL_LLM_API_KEY`` is
+    exposed to the adapter as ``OPENAI_API_KEY`` (the variable the adapter reads)
+    and restored after the test. ``_judge_model()``'s URL and model stay as configured.
+    """
+    if monkeypatch is not None:
+        key = os.environ.get("SKILL_EVAL_LLM_API_KEY")
+        if key:
+            monkeypatch.setenv("OPENAI_API_KEY", key)
     adapter = adapter_for(benchmark, params, model=model)
     return adapter.run_benchmark_job(adapter.job_spec, mock_callbacks)
 
@@ -166,7 +175,8 @@ def test_real_cli_rubric_passes_a_good_skill(
     """The real CLI scores the benign fixture skill through the configured judge."""
     _stage(monkeypatch, tmp_path, copy_from=FIXTURES / "skills" / "good-skill")
     results = _run(
-        adapter_for, mock_callbacks, "skill-rubric", model=_judge_model(), min_score=50
+        adapter_for, mock_callbacks, "skill-rubric", model=_judge_model(),
+        monkeypatch=monkeypatch, min_score=50,
     )
     m = {r.metric_name: r.metric_value for r in results.results}
     assert 0.0 < results.overall_score <= 1.0
@@ -207,6 +217,7 @@ def test_real_cli_dedup_detects_redundant_skill(
         mock_callbacks,
         "skill-dedup",
         model=_judge_model(),
+        monkeypatch=monkeypatch,
         embedding_model=os.environ["SKILL_EVAL_EMBEDDING_MODEL"],
     )
     m = {r.metric_name: r.metric_value for r in results.results}
@@ -229,6 +240,7 @@ def test_real_cli_dedup_passes_a_clean_skill(
         mock_callbacks,
         "skill-dedup",
         model=_judge_model(),
+        monkeypatch=monkeypatch,
         embedding_model=os.environ["SKILL_EVAL_EMBEDDING_MODEL"],
     )
     assert results.overall_score == 1.0

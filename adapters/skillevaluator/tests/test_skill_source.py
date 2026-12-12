@@ -232,6 +232,18 @@ def test_catalog_symlink_out_of_root_is_rejected(tmp_path):
         )
 
 
+def test_catalog_in_root_symlink_is_rejected(tmp_path):
+    """An in-root symlink to an in-root regular file is rejected before resolution."""
+    root = tmp_path / "data"
+    root.mkdir()
+    (root / "real.json").write_text("{}")
+    (root / "catalog.json").symlink_to(root / "real.json")
+    with pytest.raises(src.SkillSourceError, match="symlink"):
+        src.resolve_catalog_file(
+            {"catalog_path": "catalog.json"}, test_data_dir=str(root)
+        )
+
+
 def test_catalog_empty_file_is_rejected(tmp_path):
     """An empty catalog file fails instead of being passed to the CLI."""
     (tmp_path / "catalog.json").write_text("")

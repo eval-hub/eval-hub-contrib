@@ -44,7 +44,7 @@ agent:
     - "Stage the skill with test_data_ref (git, hf, s3 or pvc); the adapter reads it from /test_data and never fetches anything itself"
     - "Set parameters.skill_path when the staged material contains more than one skill (a directory holding SKILL.md)"
     - "skill-quality, skill-security and skill-pii do not use model; skill-rubric and skill-dedup use it as the judge (model.url = OpenAI-compatible base URL, model.name = judge model, model.auth.secret_ref = API key)"
-    - "skill-dedup requires parameters.embedding_model (e.g. bge-m3); embeddings and judge are served on the job model's base URL unless parameters.embedding_base_url is set"
+    - "skill-dedup requires parameters.embedding_model (e.g. bge-m3); embeddings and judge are served on the job model's base URL (sidecar-routed in cluster jobs). parameters.embedding_base_url overrides the embeddings endpoint in local jobs only"
     - "Inter-skill dedup needs a prebuilt catalog: build one offline with `skillevaluator similarity-check <collection> --save-catalog <file> --type skill`, stage it with the skill, and set parameters.catalog_path"
     - "Missing-reference caveats are accepted when every file in the bundle is inspected: the security scan passes and reports reference_missing_count (v1.4.0+). Genuinely partial scans (e.g. analyzers hitting parse limits) still fail with scan_incomplete unless parameters.on_incomplete is report"
     - "Run MaliciousSkillBench alongside skill-security: SkillSpector static analysis alone is not a malicious-skill gate"
@@ -245,6 +245,6 @@ parameters:
   - {name: submitter, type: string, description: "skill-pii: submitter identity that enables the personal home-path check."}
   - {name: judge_model, type: string, description: "skill-rubric/skill-dedup: judge model override (default: the job's model.name)."}
   - {name: embedding_model, type: string, description: "skill-dedup (required): embeddings model id for redundancy detection, e.g. bge-m3 on MaaS/EnMaaS."}
-  - {name: embedding_base_url, type: string, description: "skill-dedup: embeddings endpoint base URL (default: the job model's model.url). Must not embed credentials."}
+  - {name: embedding_base_url, type: string, description: "skill-dedup (local jobs only): embeddings endpoint base URL; cluster jobs reject it because the runtime sidecar-routes only model.url. Must not embed credentials."}
   - {name: catalog_path, type: string, description: "skill-dedup: prebuilt similarity catalog file staged under /test_data (built offline with similarity-check --save-catalog). Enables inter-skill dedup."}
   - {name: mlflow_experiment_name, type: string, description: "Fallback MLflow experiment name if JobSpec.experiment_name is unset."}

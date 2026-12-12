@@ -483,9 +483,16 @@ def map_dedup(
             },
         )
 
-    if ctx_outcome.status == OUTCOME_INCOMPLETE:
-        return _incomplete()
-    if sim_outcome is not None and sim_outcome.status == OUTCOME_INCOMPLETE:
+    # The pinned CLI reports a blocking duplicate as overall_status="failed" even when another
+    # check came back incomplete, so a nonempty incomplete_scans is authoritative for
+    # completeness on its own: never score such a report, whatever its status says.
+    ctx_incomplete = ctx_outcome.status == OUTCOME_INCOMPLETE or bool(
+        ctx_outcome.incomplete_scans
+    )
+    sim_incomplete = sim_outcome is not None and (
+        sim_outcome.status == OUTCOME_INCOMPLETE or bool(sim_outcome.incomplete_scans)
+    )
+    if ctx_incomplete or sim_incomplete:
         return _incomplete()
 
     ctx_passed = ctx_outcome.status == OUTCOME_PASSED

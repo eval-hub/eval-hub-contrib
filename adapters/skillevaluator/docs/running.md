@@ -80,7 +80,7 @@ benchmarks:
     provider_id: skillevaluator
     parameters:
       embedding_model: publishers/example-maas/models/bge-m3   # required
-      # embedding_base_url: https://maas.apps.example.com/v1   # default: the judge's base URL
+      # embedding_base_url: https://maas.apps.example.com/v1   # local jobs only; default: the judge's base URL (cluster jobs reject this override)
     test_data_ref:
       git: {url: https://github.com/example-org/agent-skills.git, ref: v1.2.0, sub_path: skills/changelog-formatter}
 ```
@@ -185,4 +185,4 @@ the platform. It is reported as `scan_complete=false`.
 The `skill-quality` bar is fixed and does not follow `parameters.min_score`. With `min_score: 95`, a
 `quality_score` of 0.94 has `meets_min_score=false` but still meets the provider bar of 0.7. To make the platform
 verdict use the same bar, set a job-level `pass_criteria` threshold equal to `min_score / 100` (here `0.95`).
-`examples/gate-results.sh` reads the metrics, including `meets_min_score`, so it is not affected.
+`examples/gate-results.sh` reads the metrics, including `meets_min_score` and `rubric_passed`, so it is not affected.

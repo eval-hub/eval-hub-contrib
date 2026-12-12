@@ -459,6 +459,47 @@ def test_dedup_requires_embedding_model(
         _run(adapter_for("skill-dedup"), mock_callbacks)
 
 
+def test_dedup_embedding_base_url_rejected_in_cluster_mode(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """Cluster jobs reject embedding_base_url: the runtime sidecar-routes only model.url."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    monkeypatch.setenv("EVALHUB_MODE", "k8s")
+    stub_cli_router({"context-optimization-check": "dedup-pass"})
+    with pytest.raises(ValueError, match="embedding_base_url"):
+        _run(
+            adapter_for(
+                "skill-dedup",
+                {
+                    "embedding_model": "bge-m3",
+                    "embedding_base_url": "https://embed.example.com/v1",
+                },
+            ),
+            mock_callbacks,
+        )
+
+
+def test_dedup_embedding_base_url_accepted_in_local_mode(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """Local jobs connect directly with the real credential, so the override is honoured."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    monkeypatch.setenv("EVALHUB_MODE", "local")
+    stub = stub_cli_router({"context-optimization-check": "dedup-pass"})
+    _run(
+        adapter_for(
+            "skill-dedup",
+            {
+                "embedding_model": "bge-m3",
+                "embedding_base_url": "https://embed.example.com/v1",
+            },
+        ),
+        mock_callbacks,
+    )
+    env_keys = read_stub_log(stub)[0]["_env_keys"]
+    assert "SKILL_EVAL_EMBEDDING_BASE_URL" in env_keys
+
+
 def test_dedup_catalog_path_escape_is_rejected(
     adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
 ):

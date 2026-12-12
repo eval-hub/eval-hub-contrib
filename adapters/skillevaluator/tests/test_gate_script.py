@@ -148,6 +148,18 @@ def test_rubric_below_min_score_fails(tmp_path):
     assert "skill-rubric: quality below min_score" in run.stderr
 
 
+def test_rubric_judge_rejection_fails_even_above_min_score(tmp_path):
+    """The judge's verdict decides: rubric_passed=false fails even when meets_min_score is true."""
+    job = _job(
+        [("skill-rubric", "completed", None)],
+        [("skill-rubric", {"rubric_passed": False, "meets_min_score": True, "rubric_score": 0.8})],
+    )
+    run = _gate(tmp_path, job)
+    assert run.returncode == 1
+    assert "rubric judge rejected the skill" in run.stderr
+    assert "quality below min_score" not in run.stderr
+
+
 def test_all_five_benchmarks_passing_exits_zero(tmp_path):
     """A realistic all-five-benchmarks green job passes."""
     job = _job(

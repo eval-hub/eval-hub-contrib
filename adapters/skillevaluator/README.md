@@ -26,8 +26,10 @@ Two honest caveats, because "not executed" is often misread:
 
 1. **The skill text does leave the pod**, but only in the two LLM-backed benchmarks, and only to the endpoints
    you configure on the job (`model.url` judge, and for dedup the embeddings endpoint). Tier 1 keeps
-   everything in-cluster and needs no egress at all. Skill *code* never leaves the pod in either case; only
-   text is sent, to your chosen endpoint.
+   everything in-cluster and needs no egress at all. The skill's code is never executed anywhere, but for
+   `skill-dedup`, text from the skill's `.py` files (module docstrings and function/class signatures, not
+   implementation bodies) and `.sh` files (function bodies and comment blocks) is chunked and sent to the
+   configured embeddings endpoint. Only text is ever sent, to your chosen endpoint.
 2. **Not executing does not mean safe.** A skill can be dangerous when an agent installs and runs it — that is
    the threat this adapter helps you gate (`skill-security` plus a malicious-skill benchmark such as
    MaliciousSkillBench). Running the skill for real belongs to a future, separate Tier 3 sandboxed provider
@@ -96,7 +98,10 @@ importance-weighted mean; `requires_all_criteria_pass` governs the overall verdi
   `model.name`). If the judge cannot produce a verdict, the job fails with message code `judge_unavailable`
   — never as a failing score for the skill.
 - **Skill text is sent to the judge.** Nothing executes; the judge only reads and scores content.
-- Passes at `rubric_score >= 0.7` (default `min_score` 70).
+- Passes when the judge's verdict is pass (`rubric_passed`); the verdict does not depend on
+  `rubric_score`. The provider declares a server-side pass criterion of `rubric_score >= 0.7` on the
+  primary score, and `min_score` (default 70) only drives `meets_min_score`. The CI gate
+  (`examples/gate-results.sh`) fails the build when `rubric_passed` is false.
 
 ### `skill-dedup` — semantic redundancy detection
 
@@ -114,7 +119,8 @@ Upstream Tier 2 deduplication, two layers:
   `catalog_checked` (false when no catalog was staged), `duplicate_count` (within-skill clusters);
   with a catalog: `similarity_gate_score`, `duplicate_match_count`, `match_count`, `max_similarity_score`.
 - Requires `parameters.embedding_model` (e.g. `bge-m3` on MaaS/EnMaaS). Embeddings default to the judge's
-  base URL (`embedding_base_url` to override).
+  base URL (`embedding_base_url` to override, local jobs only; cluster jobs reject
+  the override because the runtime sidecar-routes only `model.url`).
 - **Skill text is sent to the embeddings and judge endpoints.** Nothing executes.
 - Judge choice matters: the intra-skill adjudicator runs under a hard 16k output-token budget upstream.
   Reasoning-heavy judges can exhaust it on large skills, yielding an `incomplete` check (job fails with
