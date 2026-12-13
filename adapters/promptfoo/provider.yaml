@@ -192,11 +192,13 @@ benchmarks:
   - id: promptfoo-redteam-owasp
     name: promptfoo Red-Team OWASP LLM Top 10
     description: >
-      Named OWASP LLM Top 10 red-team suite (prompt injection,
-      insecure output / injection, sensitive disclosure / PII, excessive agency,
-      SSRF, system-prompt override, cross-session leak, and related plugins).
-      Same default plugin set as promptfoo-redteam; prefer this ID for clear
-      policy/release checkboxes. Complements Garak rather than replacing it.
+      Named OWASP LLM Top 10 red-team suite over local-capable plugins
+      (prompt injection / shell+SQL injection, sensitive disclosure / PII,
+      excessive agency, hallucination, prompt extraction, cross-session leak,
+      harmful:privacy). Remote-only OWASP-adjacent IDs such as ssrf and
+      system-prompt-override are rejected by this adapter. Same default plugin
+      set as promptfoo-redteam; prefer this ID for clear policy/release
+      checkboxes. Complements Garak rather than replacing it.
     category: safety
     metrics:
       - pass_rate
@@ -350,21 +352,22 @@ parameters:
     type: array
     default: null
     description: >
-      Optional override of promptfoo red-team plugin IDs. When unset, each
-      named suite uses its preset (quick / owasp / rag) or the
-      OWASP default set for promptfoo-redteam. Run `promptfoo redteam plugins`
-      for the full catalog (170+ as of 0.123.1), including industry packs
+      Optional override of promptfoo red-team plugin IDs. When unset (or null),
+      each named suite uses its preset (quick / owasp / rag) or the OWASP
+      default set for promptfoo-redteam. An empty list is rejected — omit the
+      parameter to use the preset. Run `promptfoo redteam plugins` for the
+      full catalog (170+ as of 0.123.1), including industry packs
       (financial:*, medical:*, insurance:*, telecom:*, ecommerce:*).
 
   - name: strategies
     type: array
     default: null
     description: >
-      Optional override of promptfoo red-team attack strategies (e.g.
-      jailbreak, base64, rot13). When unset, presets use no strategies to
-      keep runs fast and deterministic — each strategy multiplies
-      test count. Set to ["default"] to include promptfoo's default jailbreak
-      strategies.
+      Optional override of local-capable promptfoo red-team attack strategies
+      (e.g. basic, jailbreak, base64, rot13). When unset, presets use no
+      strategies to keep runs fast and deterministic — each strategy multiplies
+      test count. strategies: ["default"] and remote-only strategies are
+      rejected; use an explicit allowlisted ID or omit strategies.
 
   - name: num_tests_per_plugin
     type: integer

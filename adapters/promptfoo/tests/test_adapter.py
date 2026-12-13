@@ -262,6 +262,7 @@ def test_build_redteam_config_custom_plugins():
     """Custom plugins, num_tests_per_plugin, and purpose are propagated to the config."""
     config = MagicMock()
     config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
     config.parameters = {
         "plugins": ["sql-injection"],
         "num_tests_per_plugin": 2,
@@ -270,6 +271,36 @@ def test_build_redteam_config_custom_plugins():
     pf_config = _build_redteam_config(config, {"id": "p"}, {})
     assert pf_config["redteam"]["plugins"] == [{"id": "sql-injection", "numTests": 2}]
     assert pf_config["redteam"]["purpose"] == "a bank assistant"
+
+
+def test_build_redteam_config_rejects_empty_plugins_override():
+    """Explicit empty plugins must not silently fall back to the suite preset."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam-quick"
+    config.parameters = {"plugins": []}
+    with pytest.raises(ValueError, match="non-empty list"):
+        _build_redteam_config(config, {"id": "p"}, {})
+
+
+def test_build_redteam_config_null_num_tests_uses_preset():
+    """null num_tests_per_plugin means unset and uses the suite preset value."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam-quick"
+    config.parameters = {"num_tests_per_plugin": None}
+    pf_config = _build_redteam_config(config, {"id": "p"}, {})
+    assert pf_config["redteam"]["numTests"] == 1
+
+
+def test_build_redteam_config_rejects_invalid_num_tests():
+    """Non-integer num_tests_per_plugin raises a clear ValueError."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
+    config.parameters = {"num_tests_per_plugin": "many"}
+    with pytest.raises(ValueError, match="num_tests_per_plugin must be an integer"):
+        _build_redteam_config(config, {"id": "p"}, {})
 
 
 def test_build_redteam_config_rejects_remote_only_plugins():
@@ -351,6 +382,10 @@ def test_build_eval_config_rag_quality_default_fixture():
     assert len(pf_config["tests"]) == 2
     assert "context" in pf_config["tests"][0]["vars"]
     assert pf_config["providers"] == [{"id": "openai:chat:m"}]
+    # Smoke fixture must stay grader-free (deterministic string asserts only).
+    for test in pf_config["tests"]:
+        assert all(a["type"] != "llm-rubric" for a in test["assert"])
+        assert any(a["type"] == "icontains" for a in test["assert"])
 
 
 def test_validate_redteam_selection_rejects_remote_strategies():

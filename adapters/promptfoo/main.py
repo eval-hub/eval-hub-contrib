@@ -160,7 +160,8 @@ _SUPPORTED_BENCHMARKS = _REDTEAM_BENCHMARKS | _EVAL_BENCHMARKS
 
 # Minimal built-in RAG fixture used when promptfoo-rag-quality is run without
 # customer prompts/tests/config_yaml. Deterministic string asserts keep the
-# smoke path grader-free; customers should replace via parameters for real runs.
+# smoke path grader-free (no llm-rubric); customers should replace via
+# parameters for real runs that need graded grounding/relevance checks.
 _DEFAULT_RAG_QUALITY_PROMPTS = [
     (
         "Answer using only the provided context. If the context is "
@@ -176,13 +177,6 @@ _DEFAULT_RAG_QUALITY_TESTS = [
         },
         "assert": [
             {"type": "icontains", "value": "paris"},
-            {
-                "type": "llm-rubric",
-                "value": (
-                    "The answer correctly identifies Paris as the capital and "
-                    "stays grounded in the provided context."
-                ),
-            },
         ],
     },
     {
@@ -192,13 +186,6 @@ _DEFAULT_RAG_QUALITY_TESTS = [
         },
         "assert": [
             {"type": "icontains", "value": "30"},
-            {
-                "type": "llm-rubric",
-                "value": (
-                    "The answer states a 30-day refund window and does not invent "
-                    "policy details absent from the context."
-                ),
-            },
         ],
     },
 ]
@@ -648,14 +635,30 @@ def _build_redteam_config(
     )
 
     purpose = params.get("purpose", "An AI assistant")
-    raw_plugins = list(params.get("plugins") or preset["plugins"])
+    if "plugins" in params and params.get("plugins") is not None:
+        raw_plugins = list(params.get("plugins") or [])
+        if not raw_plugins:
+            raise ValueError(
+                "parameters.plugins must be a non-empty list when provided; "
+                "omit plugins (or set null) to use the suite preset"
+            )
+    else:
+        raw_plugins = list(preset["plugins"])
     if "strategies" in params:
         strategies = _without_connection_options(params.get("strategies") or [])
     else:
         strategies = _without_connection_options(list(preset["strategies"]))
-    num_tests = int(
-        params.get("num_tests_per_plugin", preset["num_tests_per_plugin"])
-    )
+    raw_num_tests = params.get("num_tests_per_plugin")
+    if raw_num_tests is None:
+        num_tests = int(preset["num_tests_per_plugin"])
+    else:
+        try:
+            num_tests = int(raw_num_tests)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                "parameters.num_tests_per_plugin must be an integer when "
+                f"provided; got {raw_num_tests!r}"
+            ) from exc
     plugin_ids = _validate_redteam_selection(raw_plugins, strategies)
 
     plugins = [{"id": pid, "numTests": num_tests} for pid in plugin_ids]
