@@ -69,4 +69,4 @@ ENV TOKENIZERS_PARALLELISM=false
 
 USER 1001
 
-ENTRYPOINT ["python", "main.py"]
+ENTRYPOINT ["python", "/opt/app-root/src/main.py"]
