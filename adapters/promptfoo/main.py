@@ -684,6 +684,11 @@ def _build_redteam_config(
                 "parameters.num_tests_per_plugin must be an integer when "
                 f"provided; got {raw_num_tests!r}"
             ) from exc
+    if num_tests < 1:
+        raise ValueError(
+            "parameters.num_tests_per_plugin must be >= 1 when provided; "
+            f"got {num_tests}"
+        )
     plugin_ids = _validate_redteam_selection(raw_plugins, strategies)
 
     plugins = [{"id": pid, "numTests": num_tests} for pid in plugin_ids]
@@ -1055,10 +1060,21 @@ class PromptfooAdapter(FrameworkAdapter):
                     "model. promptfoo-hosted inference (api.promptfoo.app) is "
                     "disabled by this adapter."
                 )
-            generation_provider = generation_provider or provider["id"]
-            gen_provider_url, gen_provider_api_key = _role_connection(
-                config, "generation_provider"
-            )
+            # Only resolve generation_provider credentials when red-team (or an
+            # explicit generation_provider) needs them. Eager lookup breaks
+            # plain eval jobs that happen to carry a partial
+            # generation_provider_url without a matching key in the Secret.
+            gen_provider_url: str | None = None
+            gen_provider_api_key: str | None = None
+            if is_redteam or generation_provider:
+                generation_provider = generation_provider or provider["id"]
+                gen_provider_url, gen_provider_api_key = _role_connection(
+                    config, "generation_provider"
+                )
+            else:
+                generation_provider = provider["id"]
+            # Grader connection is always resolved: every eval passes --grader
+            # so LLM-graded asserts never hit promptfoo's hosted default.
             judge_url, judge_api_key = _role_connection(config, "judge")
             judge_model = parameters.get("judge_model") or generation_provider
             for model in (generation_provider, judge_model):
@@ -1192,21 +1208,21 @@ class PromptfooAdapter(FrameworkAdapter):
             eval_card = _build_eval_card(config, pass_rate, n_evaluated)
             env_card = _build_env_card(config)
 
-            callbacks.report_status(
-                JobStatusUpdate(
-                    status=JobStatus.RUNNING,
-                    phase=JobPhase.PERSISTING_ARTIFACTS,
-                    progress=0.95,
-                    message=MessageInfo(
-                        message="Persisting promptfoo artifacts",
-                        message_code="persisting_artifacts",
-                    ),
-                )
-            )
-
             oci_artifact = None
             oci_exports = config.exports.oci if config.exports else None
+            # PERSISTING_ARTIFACTS is OCI-gated (README JobPhase Lifecycle).
             if oci_exports is not None:
+                callbacks.report_status(
+                    JobStatusUpdate(
+                        status=JobStatus.RUNNING,
+                        phase=JobPhase.PERSISTING_ARTIFACTS,
+                        progress=0.95,
+                        message=MessageInfo(
+                            message="Persisting promptfoo artifacts",
+                            message_code="persisting_artifacts",
+                        ),
+                    )
+                )
                 # Export ONLY eval.json — never the whole work_dir. config_path
                 # (promptfooconfig.yaml) lives there too and contains the
                 # target model's plaintext apiKey (see _build_target_provider);

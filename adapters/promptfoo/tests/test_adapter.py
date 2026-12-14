@@ -303,6 +303,17 @@ def test_build_redteam_config_rejects_invalid_num_tests():
         _build_redteam_config(config, {"id": "p"}, {})
 
 
+def test_build_redteam_config_rejects_non_positive_num_tests():
+    """num_tests_per_plugin must be >= 1."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
+    for bad in (0, -1):
+        config.parameters = {"num_tests_per_plugin": bad}
+        with pytest.raises(ValueError, match="num_tests_per_plugin must be >= 1"):
+            _build_redteam_config(config, {"id": "p"}, {})
+
+
 def test_build_redteam_config_rejects_remote_only_plugins():
     """Remote-only plugins that depend on api.promptfoo.app are rejected."""
     config = MagicMock()
@@ -1107,10 +1118,8 @@ def test_promptfoo_max_concurrency_passed_to_cli(monkeypatch):
 
 
 @pytest.mark.integration
-def test_promptfoo_persisting_artifacts_phase_reported_without_oci(monkeypatch):
-    """PERSISTING_ARTIFACTS must be reported for every job, not only when
-    config.exports.oci happens to be set — OCI export is one thing that can
-    happen during that phase, not a precondition for reporting it."""
+def test_promptfoo_persisting_artifacts_phase_skipped_without_oci(monkeypatch):
+    """PERSISTING_ARTIFACTS must be OCI-gated (README JobPhase Lifecycle)."""
     adapter = PromptfooAdapter(job_spec_path="meta/job.json")
     callbacks = create_autospec(JobCallbacks)
 
@@ -1133,8 +1142,46 @@ def test_promptfoo_persisting_artifacts_phase_reported_without_oci(monkeypatch):
     adapter.run_benchmark_job(config, callbacks)
 
     phases = [c.args[0].phase for c in callbacks.report_status.call_args_list]
-    assert JobPhase.PERSISTING_ARTIFACTS in phases
+    assert JobPhase.PERSISTING_ARTIFACTS not in phases
     callbacks.create_oci_artifact.assert_not_called()
+
+
+@pytest.mark.integration
+def test_promptfoo_eval_ignores_partial_generation_provider_secret(monkeypatch):
+    """Eval jobs must not look up generation_provider credentials.
+
+    A leftover generation_provider_url without a matching key must not fail
+    a plain promptfoo-eval / rag-quality run.
+    """
+    adapter = PromptfooAdapter(job_spec_path="meta/job.json")
+    callbacks = create_autospec(JobCallbacks)
+    config = copy.deepcopy(adapter.job_spec)
+    config.benchmark_id = "promptfoo-eval"
+    config.parameters = {
+        "prompts": ["Hello"],
+        "tests": [{"vars": {}, "assert": [{"type": "icontains", "value": "hi"}]}],
+    }
+    eval_json = _eval_json(1, 0, 0)
+
+    import main as main_mod
+
+    def fake_auth(key: str) -> str | None:
+        if key == "generation_provider_url":
+            return "https://orphan-gen.example/v1"
+        if key == "api-key":
+            return "sk-target"
+        return None
+
+    def fake_run_cli(args, cwd, timeout=3600, **kwargs):
+        out_path = Path(args[args.index("-o") + 1])
+        out_path.write_text(json.dumps(eval_json))
+        return _FakeCompletedProcess(0, "")
+
+    monkeypatch.setattr(main_mod, "read_model_auth_key", fake_auth)
+    monkeypatch.setattr(main_mod, "_run_promptfoo_cli", fake_run_cli)
+
+    results = adapter.run_benchmark_job(config, callbacks)
+    assert results.overall_score == pytest.approx(1.0)
 
 
 @pytest.mark.integration
