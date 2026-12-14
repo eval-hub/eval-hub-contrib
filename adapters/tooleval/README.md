@@ -41,7 +41,9 @@ export those files as an OCI artifact.
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `tool_server_url` | string | _(required)_ | Tool server base URL, e.g. `http://toolbench-server.my-tenant.svc:8080` |
-| `num_tasks` | integer | `5` | Number of tasks to run |
+| `save_sample_results` | boolean | `false` | Opt in to per-task scores for existing `pass_rate`; configured persistence failures fail the job. |
+| `data_dir` | string/null | `null` | Optional staged `tasks.jsonl` directory; otherwise detects `/test_data` independently of sample saving. |
+| `num_tasks` | integer/null | `null` | Explicit cap; defaults to all staged rows, or five inline/generated tasks. |
 | `max_steps` | integer | _(per benchmark)_ | Max agent steps; forced to 1 for `single-tool` |
 | `instruction` | string | _(per benchmark)_ | User instruction for the MUT |
 | `enable_judge` | boolean | `true` | When false, score by structural match vs `reference_calls` |
@@ -175,3 +177,48 @@ from environment variables. See [model-role authentication](../../docs/model-rol
 for the Secret layout, supported roles, migration, and sidecar limitations.
 
 The judge uses `judge_api-key`/`judge_url`, including when it shares the target URL. `TOOLEVAL_JUDGE_API_KEY` and inline `judge_url`/`judge_api_key` are no longer connection inputs.
+
+## Staged data and per-sample CI results
+
+`test_data_ref` stages evaluation input under `/test_data`. Alternatively set
+`parameters.data_dir`, including a nested directory. Exactly one `tasks.jsonl` must
+exist beneath the selected directory. Each JSONL record requires a unique, nonempty
+string `sample_id`, an `instruction`, and a nonempty `reference_calls` list using the
+existing `{category, tool_name, api_name, tool_input}` structure. Invalid, missing or
+ambiguous supplied data fails; it never falls back to default tasks. Do not combine
+staged input with `parameters.tasks`. `num_tasks` is an explicit cap for staged input:
+omitted/null evaluates every staged row, while inline/default generation retains its
+five-task default. Loaded, selected and dropped counts are logged and included in result
+metadata as `tasks_loaded`, `tasks_selected` and `tasks_dropped`. All supplied IDs
+are validated before applying a cap or making network calls, including IDs in
+rows beyond an explicit cap. An explicit cap can exclude calibration IDs, so select calibration records
+from the evaluated subset. Without staged input, existing inline/default task behavior
+remains.
+
+Set strict boolean `parameters.save_sample_results: true` to persist
+`evalhub_samples/sample_results.jsonl` and `evalhub_samples/manifest.json`. Each row
+contains only `sample_id` and `prediction`, the existing per-task pass contribution
+(Solved=1, Unsure=0.5, Unsolved=0). Existing task exceptions remain zero-valued
+observations, rather than disappearing from the export. Their mean equals the reported `pass_rate` to six decimal places by
+construction, rather than through an independent framework/file comparison. Exported IDs
+are checked against the selected task IDs. Inline/default tasks without IDs receive
+deterministic task-index IDs. No new metric, benchmark, tool-server requirement or
+top-level API field is added. The existing trajectory artifact still contains
+instructions and tool responses; the new canonical sample file does not add those
+fields.
+
+Staging and sample saving are independent. Omit supplied data to use native
+inline/default tasks, and omit/disable sample saving to skip canonical exports.
+Opt-out/local replay cleans only the reserved `evalhub_samples/` directory. Files are
+included in configured OCI and MLflow exports. With samples enabled, configured upload
+errors or missing artifact/run references fail the job through the normal FAILED event.
+The entrypoint owns the single MLflow save and does not duplicate SDK failure events.
+Direct callers must perform that save using the same job spec before reporting
+successful results. Without remote export, local sample files remain in the job results
+directory; pod-local files are ephemeral in Kubernetes unless that directory has
+persistent storage.
+
+An image containing these changes is required. The tool server is an existing
+independent evaluation dependency: populate its cache for the evaluation tasks,
+regardless of whether sample saving is enabled. Cache-only fixture runs validate the
+adapter/source pipeline and do not establish representative ToolBench quality.

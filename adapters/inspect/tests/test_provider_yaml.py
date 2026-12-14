@@ -36,7 +36,6 @@ def test_primary_score_is_one_of_the_declared_metrics(benchmark):
         ("inspect/gsm8k", "match"),
         ("inspect/humaneval", "verify"),
         ("inspect/mbpp", "verify"),
-        ("inspect/bigcodebench", "verify"),
     ],
 )
 def test_metric_names_use_the_runtime_scorer_name(benchmark_id, scorer):

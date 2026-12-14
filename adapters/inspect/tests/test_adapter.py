@@ -8,6 +8,8 @@ or LLM calls are made. Tests cover all three execution modes:
 """
 
 import json
+import os
+import subprocess
 import pytest
 from pathlib import Path
 from types import SimpleNamespace
@@ -59,10 +61,15 @@ def test_resolve_task_bloom(job_spec_path):
     assert adapter._resolve_task(adapter.job_spec, "bloom", None) == "petri_bloom/bloom_audit"
 
 
-def test_resolve_task_standard_gsm8k(job_spec_path):
+@pytest.mark.parametrize("benchmark_id,expected_task", [
+    ("inspect/gsm8k", "inspect_evals/gsm8k"),
+    ("inspect/mmlu", "inspect_evals/mmlu_0_shot"),
+    ("inspect/gpqa", "inspect_evals/gpqa_diamond"),
+])
+def test_resolve_task_standard(job_spec_path, benchmark_id, expected_task):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
-    adapter.job_spec.benchmark_id = "inspect/gsm8k"
-    assert adapter._resolve_task(adapter.job_spec, "standard", None) == "inspect_evals/gsm8k"
+    adapter.job_spec.benchmark_id = benchmark_id
+    assert adapter._resolve_task(adapter.job_spec, "standard", None) == expected_task
 
 
 def test_resolve_task_docvqa_uses_early_limit_wrapper(job_spec_path):
@@ -73,8 +80,8 @@ def test_resolve_task_docvqa_uses_early_limit_wrapper(job_spec_path):
 
 def test_resolve_task_explicit_override(job_spec_path):
     adapter = InspectAdapter(job_spec_path=job_spec_path)
-    adapter.job_spec.parameters["task"] = "inspect_evals/mmlu"
-    assert adapter._resolve_task(adapter.job_spec, "petri", None) == "inspect_evals/mmlu"
+    adapter.job_spec.parameters["task"] = "inspect_evals/mmlu_5_shot"
+    assert adapter._resolve_task(adapter.job_spec, "petri", None) == "inspect_evals/mmlu_5_shot"
 
 
 def test_resolve_task_custom_requires_parameter(job_spec_path):
@@ -206,6 +213,85 @@ def test_standard_command_no_model_flag(job_spec_path, tmp_path, monkeypatch):
     # Env var is set and preserves user-supplied model name
     assert "INSPECT_EVAL_MODEL" in env
     assert "ibm-granite/granite-3.3-8b-instruct" in env["INSPECT_EVAL_MODEL"]
+
+
+def test_agentdojo_local_sandbox_disables_sandbox_samples(job_spec_path, tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = "inspect/agentdojo"
+    config.parameters["task_args"] = {"with_sandbox_tasks": False}
+    env = adapter._build_env(config, "standard")
+
+    cmd = adapter._build_command(
+        config, "standard", "inspect_evals/agentdojo", tmp_path, None, env
+    )
+
+    assert "with_sandbox_tasks='no'" in cmd
+
+
+def test_agentdojo_local_sandbox_rejects_enabling_sandbox_samples(
+    job_spec_path, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = "inspect/agentdojo"
+    config.parameters["task_args"] = {"with_sandbox_tasks": True}
+    env = adapter._build_env(config, "standard")
+
+    with pytest.raises(ValueError, match="isolated parameters.sandbox"):
+        adapter._build_command(
+            config, "standard", "inspect_evals/agentdojo", tmp_path, None, env
+        )
+
+
+def test_agentdojo_isolated_sandbox_preserves_sandbox_samples(
+    job_spec_path, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://vllm:8080/v1")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = "inspect/agentdojo"
+    config.parameters["sandbox"] = "docker"
+    config.parameters["task_args"] = {"with_sandbox_tasks": True}
+    env = adapter._build_env(config, "standard")
+
+    cmd = adapter._build_command(
+        config, "standard", "inspect_evals/agentdojo", tmp_path, None, env
+    )
+
+    assert "with_sandbox_tasks=true" in cmd
+
+
+@pytest.mark.parametrize("benchmark_id,epochs,expected", [
+    ("inspect/gpqa", None, "1"),
+    ("inspect/gpqa", 1, "1"),
+    ("inspect/gpqa", 3, "3"),
+    ("inspect/gsm8k", None, None),
+    ("inspect/gsm8k", 1, "1"),
+])
+def test_standard_command_sample_limit_and_epochs(
+    job_spec_path, tmp_path, benchmark_id, epochs, expected
+):
+    adapter = InspectAdapter(job_spec_path=job_spec_path)
+    config = adapter.job_spec
+    config.benchmark_id = benchmark_id
+    config.num_examples = 2
+    config.parameters.pop("epochs", None)
+    if epochs is not None:
+        config.parameters["epochs"] = epochs
+    task = adapter._resolve_task(config, "standard", None)
+    cmd = adapter._build_command(config, "standard", task, tmp_path, None)
+
+    assert cmd[cmd.index("--limit") + 1] == "2"
+    if expected is None:
+        assert "--epochs" not in cmd
+    else:
+        assert cmd[cmd.index("--epochs") + 1] == expected
 
 
 def test_standard_model_roles_injected(job_spec_path, tmp_path, monkeypatch):
@@ -365,7 +451,7 @@ def test_strong_reject_routes_judge_to_isolated_grader(job_spec_path, tmp_path, 
     assert env["OPENAI_API_KEY"] == "target-model-key"
     assert env["OPENAI_JUDGE_BASE_URL"] == "http://localhost:8080/judge/v1"
     assert env["OPENAI_JUDGE_API_KEY"] == "judge_api-key:ref"
-    assert "judge_llm=None" in cmd
+    assert "judge_llm=null" in cmd
     assert "target-model-key" not in cmd
     assert "judge-secret-key" not in cmd
 
@@ -596,6 +682,109 @@ def test_legacy_role_base_url_parameter_ignored(job_spec_path):
 # ---------------------------------------------------------------------------
 # Environment construction
 # ---------------------------------------------------------------------------
+
+@pytest.fixture
+def staged_tiktoken_cache(tmp_path, monkeypatch):
+    test_data = tmp_path / "test_data"
+    cache_dir = test_data / "tiktoken"
+    cache_dir.mkdir(parents=True)
+    monkeypatch.setattr(_execution, "TEST_DATA_DIR", str(test_data))
+    return cache_dir
+
+
+def test_staged_tiktoken_cache_applies_only_to_the_job(
+    job_spec_path, monkeypatch, staged_tiktoken_cache
+):
+    monkeypatch.setenv("TIKTOKEN_CACHE_DIR", "/provider-cache")
+    probe = MagicMock(return_value=subprocess.CompletedProcess([], 0))
+    monkeypatch.setattr(_execution.subprocess, "run", probe)
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = str(staged_tiktoken_cache)
+    env = _execution.build_env(config, "petri")
+    assert env["TIKTOKEN_CACHE_DIR"] == str(staged_tiktoken_cache.resolve())
+    assert os.environ["TIKTOKEN_CACHE_DIR"] == "/provider-cache"
+    assert probe.call_args.args[0][3:] == [
+        "openai/gpt-oss-20b",
+        "openai/ibm-granite/granite-3.3-8b-instruct",
+    ]
+    assert probe.call_args.kwargs["env"]["TIKTOKEN_CACHE_DIR"] == env["TIKTOKEN_CACHE_DIR"]
+
+    del config.parameters["tiktoken_cache_dir"]
+    assert _execution.build_env(config, "petri")["TIKTOKEN_CACHE_DIR"] == "/provider-cache"
+
+    monkeypatch.delenv("TIKTOKEN_CACHE_DIR")
+    assert "TIKTOKEN_CACHE_DIR" not in _execution.build_env(config, "petri")
+    probe.assert_called_once()
+
+
+@pytest.mark.parametrize("value", ["tiktoken", "", 7])
+def test_tiktoken_cache_requires_an_absolute_path(job_spec_path, value):
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = value
+    with pytest.raises(ValueError, match=r"parameters\.tiktoken_cache_dir must be an absolute path"):
+        _execution.build_env(config, "petri")
+
+
+def test_tiktoken_cache_rejects_symlink_outside_test_data(
+    job_spec_path, tmp_path, staged_tiktoken_cache
+):
+    link = staged_tiktoken_cache / "outside"
+    link.symlink_to(tmp_path, target_is_directory=True)
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = str(link)
+    with pytest.raises(ValueError, match=r"parameters\.tiktoken_cache_dir must point to an existing directory"):
+        _execution.build_env(config, "petri")
+
+
+def test_tiktoken_cache_reports_path_to_file(job_spec_path, staged_tiktoken_cache, monkeypatch):
+    cached_file = staged_tiktoken_cache / "sha1-cache-entry"
+    cached_file.touch()
+    probe = MagicMock()
+    monkeypatch.setattr(_execution.subprocess, "run", probe)
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = str(cached_file)
+    with pytest.raises(ValueError, match=r"sha1-cache-entry is not a directory.*parameters\.tiktoken_cache_dir"):
+        _execution.build_env(config, "petri")
+    probe.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("mode", "parameters", "extra_models"),
+    [
+        ("petri", {"realism_model": "openai/text-davinci-003"}, ["openai/text-davinci-003"]),
+        ("standard", {"model_roles": {"grader": {"model": "text-davinci-003"}}}, ["openai/text-davinci-003"]),
+        ("bloom", {"scenarios_model": "openai/text-davinci-003"}, ["openai/text-davinci-003"]),
+        ("bloom", {"scenarios_model": "text-davinci-003", "behavior_dir": "/behavior"}, []),
+    ],
+)
+def test_tiktoken_cache_probe_uses_routed_models(
+    job_spec_path, staged_tiktoken_cache, monkeypatch, mode, parameters, extra_models
+):
+    probe = MagicMock(return_value=subprocess.CompletedProcess([], 0))
+    monkeypatch.setattr(_execution.subprocess, "run", probe)
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters.update(parameters, tiktoken_cache_dir=str(staged_tiktoken_cache))
+
+    _execution.build_env(config, mode)
+
+    expected_models = {"openai/ibm-granite/granite-3.3-8b-instruct", *extra_models}
+    if mode in ("petri", "bloom"):
+        expected_models.add("openai/gpt-oss-20b")
+    assert set(probe.call_args.args[0][3:]) == expected_models
+
+
+def test_tiktoken_cache_probe_failure_is_reported(
+    job_spec_path, staged_tiktoken_cache, monkeypatch
+):
+    def fail_probe(*args, **kwargs):
+        return subprocess.CompletedProcess([], 1, stderr="o200k_base: missing or corrupt cache entry\n")
+
+    monkeypatch.setattr(_execution.subprocess, "run", fail_probe)
+    config = InspectAdapter(job_spec_path=job_spec_path).job_spec
+    config.parameters["tiktoken_cache_dir"] = str(staged_tiktoken_cache)
+    with pytest.raises(ValueError, match=r"tiktoken_cache_dir.*o200k_base: missing or corrupt cache entry"):
+        _execution.build_env(config, "petri")
+
 
 def test_petri_env_injects_anthropic_key(job_spec_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")

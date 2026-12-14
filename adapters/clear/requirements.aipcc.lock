@@ -1,0 +1,1172 @@
+# GENERATED FILE — do not edit. Change requirements.txt, then run `make deps`.
+#
+#   adapter      clear
+#   purpose      AIPCC channel resolution — RHOAI image and Hermeto prefetch
+#   index        https://packages.redhat.com/api/pypi/public-rhai/cpu-torch2.13-el9.8/simple/
+#   python       3.12
+#   platforms    x86_64, aarch64, ppc64le, s390x
+#   declaration  requirements.txt (pins sha256 f001df2b9820b9e5)
+#   generator    uv pip compile requirements.txt --python-version 3.12 --python-platform x86_64-manylinux_2_34, aarch64-manylinux_2_34, ppc64le-manylinux_2_34, s390x-manylinux_2_34 --generate-hashes --no-build
+#
+
+--index-url https://packages.redhat.com/api/pypi/public-rhai/cpu-torch2.13-el9.8/simple/
+
+agent-lifecycle-toolkit==0.12.0 \
+    --hash=sha256:46f8b2de6ebea0f7b351d941bd4c2468ec0010d22cce4f77ccb38e794e32029e
+    # via
+    #   clear-eval
+aiofiles==24.1.0 \
+    --hash=sha256:38ceb8297b94ade8d1bf9e0ade73e7beaa08d81d043897b700729e3348ec83cd
+    # via
+    #   agent-lifecycle-toolkit
+    #   nicegui
+aiohappyeyeballs==2.7.1 \
+    --hash=sha256:6c06961fde24f3f847939e288b8e6398973752c358a58cdc067115f8fe87a35d
+    # via
+    #   aiohttp
+aiohttp==3.14.5 \
+    --hash=sha256:29a202546033449413394eec897b7c5d78c3d2a1f8f04eefe7ef0a612541b2db \
+    --hash=sha256:4ab516f59c99f77b64159925a070e08952b919aef99d8ead02755639f2a6de7b \
+    --hash=sha256:95553d712c656ca0764d77fe09cd4a19da99dcc9f3c4209e0fc3093c8a7a7075 \
+    --hash=sha256:acdbb632b7d57d1882e12fe2a0ddc9bc021a2dee01e3c1163a75e495c175298c
+    # via
+    #   langchain-community
+    #   litellm
+    #   nicegui
+    #   python-socketio
+aiosignal==1.4.0 \
+    --hash=sha256:b26e9244ccbbf6c905df882014bf4f5c8b6922f697b1761e86450c1346592c07
+    # via
+    #   aiohttp
+altair==6.3.0 \
+    --hash=sha256:885b5c5a93984489e3d7343a9b26df16335ce31eef7d7eb324fb036fdfe3a712
+    # via
+    #   streamlit
+annotated-doc==0.0.7 \
+    --hash=sha256:232bb774c864be5c99b3424d19d7d0dc2410ae16fa14e989283bffdce05dfefd
+    # via
+    #   fastapi
+    #   typer
+annotated-types==0.8.0 \
+    --hash=sha256:20c363a73ef38607a829a6697a8d43dfb355b71bdd2d3f2fe03e0a4f5c53b7be
+    # via
+    #   pydantic
+anyio==4.16.0 \
+    --hash=sha256:fc71b86c5725b658b4ed7b3c9675c1487c8a09398be78357d3ae3c9bae2c9a97
+    # via
+    #   eval-hub-sdk
+    #   fastapi
+    #   httpx
+    #   httpx2
+    #   langsmith
+    #   nicegui
+    #   openai
+    #   starlette
+    #   streamlit
+    #   watchfiles
+attrs==26.1.0 \
+    --hash=sha256:f2ac9d9129b0cef2fdf5859ac82adab26cc17475ea99701bf8934afa4db157d8
+    # via
+    #   aiohttp
+    #   jsonschema
+    #   referencing
+bcrypt==5.0.0 \
+    --hash=sha256:1f83985f2a6b3e261782c8e60a3a1ab0a90828820a2690d2d746788697ef9487 \
+    --hash=sha256:23f075d8350d561b5c1103981ca3ee432bc536c30d24f5b5cfb3e3c77e26072b \
+    --hash=sha256:b0f098dc050cc66655bd1694288c85fadf53a5ab1cd82a34dba51891c1f06c64 \
+    --hash=sha256:ec5feeb52d43276684aad11d1a1c6bcd45bdfa7adec29c31f61988bf5c37846d
+    # via
+    #   chromadb
+bidict==0.24.1 \
+    --hash=sha256:4e3e507c7a7da105cf0537b37bda5c78b97adc14fc990e582800234fed8695eb
+    # via
+    #   python-socketio
+black==26.10.1 \
+    --hash=sha256:e2fe0e7fc88bc08fc92d3109304016dcc2eb2975d7a60012146e4576aeb7dd8f
+    # via
+    #   agent-lifecycle-toolkit
+boto3==1.44.12 \
+    --hash=sha256:c60033e738e59694d04a59decb4b1e012180e3fcff9b93cd144db85bb8e3ac14
+    # via
+    #   litellm
+botocore==1.44.12 \
+    --hash=sha256:b1660d8b2109b0f344a5c067d040d67419005bdf6126a5a720aa28731bec272d
+    # via
+    #   boto3
+    #   clear-eval
+    #   s3transfer
+build==1.6.1 \
+    --hash=sha256:1c91ec057f3bfd73ed70586932e7660322afb951ffe35df037159d99739265ff
+    # via
+    #   chromadb
+cachetools==8.0.3 \
+    --hash=sha256:fb2d0744cd5948933c28df5f1f7ab274ce2ae1e4d3c02d6c7cc0b86757d18c8e
+    # via
+    #   ibm-watsonx-ai
+certifi==2026.11.20 \
+    --hash=sha256:d5fce327220d9254c16d7d87f51c62f5a4e4a89bc99a199b087837179ca907f8
+    # via
+    #   -r adapters/clear/requirements.txt
+    #   httpcore
+    #   httpx
+    #   ibm-watsonx-ai
+    #   kubernetes
+    #   langchain-core
+    #   langchain-openai
+    #   requests
+charset-normalizer==3.5.3 \
+    --hash=sha256:a4eea72fbab349658f7dcd0433dc7ce358e0649224d5fb753eaf0f1afe3828ca
+    # via
+    #   requests
+chromadb==1.5.9 \
+    --hash=sha256:620a492698a8fe3ffd9f8ceaa61b6c86090f1fa3de9ed13355e668ea87ed597b \
+    --hash=sha256:b39bcf533a0750e74fa7ec7babb757a90d062723f08a99082bf6f4c3cdfe0c27 \
+    --hash=sha256:e1a5db798ae541d01912dddcd946be6125183d4d3fa03fac93ad6282940b936b \
+    --hash=sha256:fc5dc1d3f9f461767c5bb2b4b826a3631c57fbd2a8787f4efea4611b719f909e
+    # via
+    #   langchain-chroma
+clear-eval==2.0.5 \
+    --hash=sha256:deb9d4872fb7eabd6c24a4c248e60b0a4707aaa4d4ebcd04cc39616f1c2f30f7
+    # via
+    #   -r adapters/clear/requirements.txt
+click==8.5.1 \
+    --hash=sha256:78e321eca9b64e3feab6295a7844d76c7b69f10a4049163c8013b1524e7322e2
+    # via
+    #   black
+    #   huggingface-hub
+    #   litellm
+    #   nltk
+    #   olot
+    #   streamlit
+    #   uvicorn
+cloudpickle==3.1.3 \
+    --hash=sha256:57a4026c6412bf90202df570d84f98c430e39e6edcf58a08549d4a38446ac92d
+    # via
+    #   joblib
+contourpy==1.4.0 \
+    --hash=sha256:66f3519d9975d271928e8f1d43ef9cb439aaa1755491b01e36c9de432e9d5174 \
+    --hash=sha256:8386cf44dcef4e79e9bc313560910b0fea7da63c9b72e145dfac74f3888d8212 \
+    --hash=sha256:c9d54091cf5123733cc0249c4538a4b8716f6ddcb0c3d1ea4215381ceea8f77d \
+    --hash=sha256:e91f7324600c3e54312a794f78abf05c26df9faf9d383b7ebd89005a314058b9
+    # via
+    #   matplotlib
+cycler==0.12.1 \
+    --hash=sha256:2f1c2aadfe74424547fefe657ccae4292fb048854953fe4f241231f1d337ddfe
+    # via
+    #   matplotlib
+defusedxml==0.7.1 \
+    --hash=sha256:f0df5a6bb3f3bc85596668ed85141d72b65bde258167f1bdb693cac929691fc0
+    # via
+    #   nltk
+distro==1.9.0 \
+    --hash=sha256:683556d8f500bcf962c012ddf7e526b7beea6e010df5e0d9f056bec0b4b835de
+    # via
+    #   langsmith
+    #   openai
+docker==7.2.0 \
+    --hash=sha256:893df89c0bd93898683b63ed42b572f52dbcf3fa843dd8c80626143cb5e8583d
+    # via
+    #   llm-sandbox
+docstring-parser==0.18.0 \
+    --hash=sha256:670b98f396abd42e66b2c76f5920ead3a09350476a00cde57ae97b86c84bb220
+    # via
+    #   agent-lifecycle-toolkit
+docutils==0.23 \
+    --hash=sha256:21bf42ad2bb5d819cfed8d6f8dfccc252b1aca858d36fb4a09bbaca3725df8ff
+    # via
+    #   nicegui
+durationpy==0.12 \
+    --hash=sha256:ad343dbfc36b37bd57938b298bfde2cdf31621a0fed439d247a7c9ec2eba86bb
+    # via
+    #   kubernetes
+eval-hub-sdk==1.0.7 \
+    --hash=sha256:ffafdbeaf1c3eb4418e50a2467525f816bac46860b90c804347879bef86ad7a6
+    # via
+    #   -r adapters/clear/requirements.txt
+fastapi==0.165.0 \
+    --hash=sha256:9fd7d42c0653763a4ea11357faaf5b1c0e48ce8c5830d45b016d37c30c57c524
+    # via
+    #   nicegui
+fastuuid==0.14.0 \
+    --hash=sha256:267a44a3f9058aece0162e7fdcb9f8f0aff315098f3bd5d83df000026a80eb1d \
+    --hash=sha256:34517e911dfd14b8ad35c47edede985d3ef77d4deb82db768e4ad976a450fd23 \
+    --hash=sha256:429a7421b026efa3bc72a205e4d8cb1d0ff7ef12438336a0fd9b87aa075d38f9 \
+    --hash=sha256:734769878c876eba42ba5da8c9350b5426a19a1f902ccd992b9339e9cfc8a78b
+    # via
+    #   litellm
+filelock==4.3.1 \
+    --hash=sha256:f739c59ecd510f3286997b5c6c789ad2e66877b1b391140e8ac9aaaf179d5d70
+    # via
+    #   huggingface-hub
+flatbuffers==25.12.19 \
+    --hash=sha256:370180f0c41a4bacdd05b51248dd43ad2234b2dd9363ac4eeab7d808d6ca8e84
+    # via
+    #   onnxruntime
+fonttools==4.69.1 \
+    --hash=sha256:00f74cd92b117e7871c1ebe53e9c92fe276e48ce69497829e53cffd761d20aee
+    # via
+    #   matplotlib
+frozenlist==1.8.0 \
+    --hash=sha256:0587167d1466b423985fa29ab853c521248684cb316bf7f95ea4a30d541638aa \
+    --hash=sha256:3b732efa0871a39f0dc8591f59fee9467a3d6676933a024efd979a5d00bb2fab \
+    --hash=sha256:712214e38d96867f2da5ceac6a1c6cb5652e01e4f398f63c1bffdfe7262c4edb \
+    --hash=sha256:c324ccd09f5a78025c7d4b3af24bb906bb911c9d8d84d06f443932018676c365
+    # via
+    #   aiohttp
+    #   aiosignal
+fsspec==2026.9.0 \
+    --hash=sha256:a99129ba2d61ae9036fd1b4343f279e15a8799f1b7245fd959d037bd4754671f
+    # via
+    #   huggingface-hub
+genson==1.4.0 \
+    --hash=sha256:e91862708e549ab6c9f03925d3075aac129b67ebddddc5d9b7c5f3c02457bc41
+    # via
+    #   agent-lifecycle-toolkit
+googleapis-common-protos==1.76.0 \
+    --hash=sha256:6486c1374148ca704e166f4e25044c2d6af4bcf50914f361bbe154db613d8615
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+grpcio==1.85.4 \
+    --hash=sha256:3db1359c68f35462158483fb52818f81097cfc6b2d474f88288bda94451a0abf \
+    --hash=sha256:78ec18e00dd41a4ce1b7faa774bdab84900b03e97b20e3137eb9e669510cabf1 \
+    --hash=sha256:8e487c7bacf63a040ff8dd73e6e38b9647408603b776db2070481dd50c7f3e58 \
+    --hash=sha256:c37cf0d477b43792725b853c4e28481c1c81faffa0750cb1c72b0020b464168b
+    # via
+    #   chromadb
+    #   opentelemetry-exporter-otlp-proto-grpc
+h11==0.16.0 \
+    --hash=sha256:5909426ffeaf28506962b9a6c1bc923f6a00865dc35f6168dabe9a5d65267ed4
+    # via
+    #   httpcore
+    #   httpcore2
+    #   nicegui
+    #   uvicorn
+    #   wsproto
+hf-xet==1.8.0 ; platform_machine == "x86_64" or platform_machine == "aarch64" \
+    --hash=sha256:31572a00ede4d404fc41d2b348a4aa664e011771bbd9decf7acbae8619714a09 \
+    --hash=sha256:42576b9bbffa117aae969d81c00852b4d574114283ba890464fadb405cf0774d \
+    --hash=sha256:715d319fb5da823af5c506268a8a2dbf4d31741a1cf85fc6405b12277e8cbb39 \
+    --hash=sha256:a8376455543318d555564f2d58e3dadd456071130678d208ffee3854b625ba28
+    # via
+    #   huggingface-hub
+httpcore==1.0.9 \
+    --hash=sha256:b59e28c75717c4fcae87682302106837ff0b75ed1c598445cf21e50068bea322
+    # via
+    #   httpx
+httpcore2==2.16.2 \
+    --hash=sha256:bbe6dc25bc35dbe0ff0dce046fa96efaa3c3a6ced2e2b270ba0cd7223225e0db
+    # via
+    #   httpx2
+httptools==0.9.0 \
+    --hash=sha256:119c098756719934c856a879ecfc1dab4f1b0a8e2d5ee3c6b32db04642e8ae71 \
+    --hash=sha256:81bb504e52a26d7b6a5f84cbf2a347f976e26b66f8c75691c75a90a18012e1c7 \
+    --hash=sha256:d370d1b4ae79213ccc8880aa743f59e7de0195db283ee973b2131bfa99c7cbb0 \
+    --hash=sha256:fdeec40a9928cccdab20a862a04b9869ee6bd51f6551dbcc3bb7b12693aac9e2
+    # via
+    #   uvicorn
+httpx==0.28.1 \
+    --hash=sha256:be1d92ea099c115bb7171e2efc5f89a2269886f986c9185144861c675e116220
+    # via
+    #   chromadb
+    #   eval-hub-sdk
+    #   ibm-watsonx-ai
+    #   langchain-core
+    #   langgraph-sdk
+    #   litellm
+    #   openai
+httpx-sse==0.4.3 \
+    --hash=sha256:9f990cc13082ab50e3570028593abf85ff0d27f4e2be24d964a732ed0d49cd9e
+    # via
+    #   langchain-community
+httpx2==2.16.2 \
+    --hash=sha256:65e085d4571847e434728d0a0d522a200c09c9f6575a7bd9531d7c498e059fb9
+    # via
+    #   huggingface-hub
+    #   langsmith
+    #   nicegui
+huggingface-hub==2.4.0 \
+    --hash=sha256:314c218fe1c44487aed0e5a8425a2e2971ec3d30d1ef6bbb53e2ee033a5cbbb0
+    # via
+    #   langchain-huggingface
+    #   smolagents
+    #   tokenizers
+ibm-cos-sdk==2.14.3 \
+    --hash=sha256:2227a3c1a443b55e4c9ee7044a73e082f0081a2ec1b2212461cf46e4d7a9faa0
+    # via
+    #   ibm-watsonx-ai
+ibm-cos-sdk-core==2.14.3 \
+    --hash=sha256:25e812b4a00b98c37abaec1c6a40ff910ce38b3d7e4fce0810a42590a938b569
+    # via
+    #   ibm-cos-sdk
+    #   ibm-cos-sdk-s3transfer
+ibm-cos-sdk-s3transfer==2.14.3 \
+    --hash=sha256:f10d9151550dc5bdf9c8024daec5dcfd56aa75e98000dd13cc65019c0959af93
+    # via
+    #   ibm-cos-sdk
+ibm-watsonx-ai==1.9.1 \
+    --hash=sha256:2c0ed6ac86745ac82fffd89bbbdead8106a12e65b23f3b544dc6b9482b9446d8
+    # via
+    #   agent-lifecycle-toolkit
+    #   clear-eval
+    #   langchain-ibm
+idna==3.20 \
+    --hash=sha256:bb67d9126ac16582e40e6422145eb4cc85d14aa0d378422c78e20ed8dff0ef57
+    # via
+    #   anyio
+    #   httpx
+    #   httpx2
+    #   nicegui
+    #   requests
+    #   yarl
+ifaddr==0.2.0 \
+    --hash=sha256:e37db8f775546eab0087b4f88b0c81be8617a696d2e5949b81da443accf88ac2
+    # via
+    #   nicegui
+importlib-metadata==8.9.0 \
+    --hash=sha256:ff4ca726d6d522e2a09b782a1c2325a5fba0730ab4187f300e12672511d82e6b
+    # via
+    #   eval-hub-sdk
+    #   litellm
+importlib-resources==7.1.0 \
+    --hash=sha256:22944011a73d3e06e3653498bba125eec247d1ea86c044b4468b1e6350fd047f
+    # via
+    #   chromadb
+itsdangerous==2.2.0 \
+    --hash=sha256:7998b53e62f536b3d79e1ea3b7a938eac2dac01d9239a916c5f24ba0f42b0dc6
+    # via
+    #   nicegui
+    #   streamlit
+jinja2==3.1.6 \
+    --hash=sha256:f3610ab9c1e7c93cb3b1ee55afb34bc4cf3115954444b2b1bd8846d5d08ea9f1
+    # via
+    #   agent-lifecycle-toolkit
+    #   altair
+    #   litellm
+    #   nicegui
+    #   pydeck
+    #   smolagents
+jiter==0.19.0 \
+    --hash=sha256:0156faf04f49f426548fda3758a5f484595488deef12697002a01d8667b4a082 \
+    --hash=sha256:7b05f8e168d5ea8ba2a30eea5c1d6853026e0298b541d2a7694f7b4d7153f3f6 \
+    --hash=sha256:987729901dc0d01d15dedf35dc267e9c90ef07626cbc75293f1356d34e03c6ac \
+    --hash=sha256:d922eefd27bbad1d1c846e6049658433122e25f835c8ba4e1d121e1eb3310d36
+    # via
+    #   openai
+jmespath==1.0.1 \
+    --hash=sha256:2b978c264d71c42ef263a0874f98c0cdda498f9af1df76a2f9ec697482fe1145
+    # via
+    #   boto3
+    #   botocore
+    #   ibm-cos-sdk
+    #   ibm-cos-sdk-core
+joblib==1.6.0 \
+    --hash=sha256:53e5065c037fa756f073f98ba71a66861260e8efbdd0131ea1b6d4c78a088ce0
+    # via
+    #   nltk
+    #   scikit-learn
+json-repair==0.64.9 \
+    --hash=sha256:35f42cf26e4907c8be3778d9cd01328dfad5d10957921059adfb90fc96e6079e
+    # via
+    #   langchain-ibm
+jsonpatch==1.48 \
+    --hash=sha256:fb3982c9dd2d675010e60e9b3e07bda72b6a113e31804c2ee07489a064f3758f
+    # via
+    #   langchain-core
+jsonpointer==3.12 \
+    --hash=sha256:d3b6356c4c64a97f5da4ec28c43b7f3a2d68641f75e3eee8fcdb758d206b06ca
+    # via
+    #   jsonpatch
+jsonschema==4.26.0 \
+    --hash=sha256:75147fff44127f10012be008a9e16e857d3ac7671aa8a80c61e8995cd149e811
+    # via
+    #   agent-lifecycle-toolkit
+    #   altair
+    #   chromadb
+    #   litellm
+    #   oras
+jsonschema-specifications==2025.9.1 \
+    --hash=sha256:b7e8d9e31ac4eb1d0534fc8f53ea4688bee48820dfc9d07b7ad71ef0c274cfae
+    # via
+    #   jsonschema
+kiwisolver==1.5.1 \
+    --hash=sha256:662dd3b38d7333071948fbd8a5872828d67db1daf51f7f83328cafebbf04d9e7 \
+    --hash=sha256:7c1beaebb0302b5e57b6c49056b1294a77a59b3bbcec6b631cbd48cb56af8694 \
+    --hash=sha256:ac4e4aef77ee957da3fb65e2ed5321c0f7fc9f40bd12341f2a36b29f80c72c76 \
+    --hash=sha256:cb454143455cdb999ae61f8ded8900bab6388496829b1c99c78db99b2b385692
+    # via
+    #   matplotlib
+kubernetes==37.0.3 \
+    --hash=sha256:b0072da1c9ff2f1f6f6bdbbb98ccaa3bb84d5c1c361540530a486cdc4220cba1
+    # via
+    #   chromadb
+langchain==1.5.2 \
+    --hash=sha256:49d4fb1006dd1b6ea1204ae308d06dd74c1c0a3036201e0159728ef242ca769c
+    # via
+    #   clear-eval
+langchain-chroma==1.2.0 \
+    --hash=sha256:758fe54430a21ebe826dda2fec9ca5c9d2009ec56360c3df27b04c2b89e2d065
+    # via
+    #   agent-lifecycle-toolkit
+langchain-classic==1.1.0 \
+    --hash=sha256:f34c94621be5c13e4d954db22f41cfcc235ef2053c2803dfddca6db2708fcb61
+    # via
+    #   langchain-community
+langchain-community==0.4.2 \
+    --hash=sha256:20170d894dd6bb4762c7f690272a74c46f5fa2b3f0c4391de0c5b7a5f4c3bfae
+    # via
+    #   agent-lifecycle-toolkit
+    #   clear-eval
+langchain-core==1.8.5 \
+    --hash=sha256:4f21ea96c890de7050f2d4bfb15a55c837ba47367770e80eab9169b35e348bbb
+    # via
+    #   agent-lifecycle-toolkit
+    #   langchain
+    #   langchain-chroma
+    #   langchain-classic
+    #   langchain-community
+    #   langchain-huggingface
+    #   langchain-ibm
+    #   langchain-openai
+    #   langchain-text-splitters
+    #   langgraph
+    #   langgraph-checkpoint
+    #   langgraph-prebuilt
+    #   langgraph-sdk
+langchain-huggingface==1.3.0 \
+    --hash=sha256:65c47121fcf5272f6eccad66b054bafc8ac35a31a4ad4b1914cf7439959c9ffd
+    # via
+    #   agent-lifecycle-toolkit
+langchain-ibm==1.1.2 \
+    --hash=sha256:3eed30ea8dad090603e29319f7247440c6279b5f0386211fcb648f5abe6cc0f0
+    # via
+    #   clear-eval
+langchain-openai==1.8.5 \
+    --hash=sha256:34a15f75a4659be6fcf6e79c3183a641c1db3d96b2e1b889b5c4e80f462a771e
+    # via
+    #   clear-eval
+langchain-protocol==0.0.22 \
+    --hash=sha256:7ed11e0ddba99eb6c1e12f9c9cfcbcdf701628f70ca1975d9fd7acd9e094679f
+    # via
+    #   langchain-core
+    #   langgraph-sdk
+langchain-text-splitters==1.2.0 \
+    --hash=sha256:2d64b56ecdc8c434790c31a3f3ea45244ed139ff3626c21b424b1934408af4e4
+    # via
+    #   agent-lifecycle-toolkit
+    #   langchain-classic
+langgraph==1.2.24 \
+    --hash=sha256:ca0a37e07d8b958df374f11b3f35a12b544824d819d45c1ad006b7719daf0952
+    # via
+    #   clear-eval
+    #   langchain
+langgraph-checkpoint==4.3.2 \
+    --hash=sha256:4c646749aaf9c728978ace3b9636769a7f791b9226c04b0204b31cffd4c6e693
+    # via
+    #   langgraph
+    #   langgraph-prebuilt
+langgraph-prebuilt==1.1.3 \
+    --hash=sha256:d32d333870f6be0f4b8b83d0c80558f3d2bbd3914f7508e279380ab6bb48b539
+    # via
+    #   langgraph
+langgraph-sdk==0.4.14 \
+    --hash=sha256:9758b3c9aa6665deed0de678bca178f833e326b8a59b11e31696aa2418ed4d95
+    # via
+    #   langgraph
+langsmith==0.16.2 \
+    --hash=sha256:bf508e0e8e5a58087031e154ee94955af859c3adf67db7c5ffaa058ffa23e0f4
+    # via
+    #   langchain-classic
+    #   langchain-community
+    #   langchain-core
+litellm==1.102.2 \
+    --hash=sha256:50e23d73e90f9b03ee5e9ec08017e34e3bf52f22d133d34704a7937860e2039e \
+    --hash=sha256:5c427ccec526e0d6592ad51ea724ffedf0b483292fbb444266dcb9459a26b259 \
+    --hash=sha256:b69ce63a65397c908421dedd804164ffdeef1471b4756ff347792ca77c4f6045 \
+    --hash=sha256:ed2bee6440433c9d1f92add23ada1d954fc18df26023c20d8625cc74332e3e8c
+    # via
+    #   agent-lifecycle-toolkit
+    #   clear-eval
+llm-sandbox==0.3.46 \
+    --hash=sha256:1e3e949066e4f04a5a1a5eb101ddc9af43708325db5432808ccb7b7b97950895
+    # via
+    #   agent-lifecycle-toolkit
+lomond==0.3.3 \
+    --hash=sha256:4d768cbd722b2c26c98a0c121eba501abad24933f63c58c797cb9b222987d5a0
+    # via
+    #   ibm-watsonx-ai
+markdown-it-py==4.3.0 \
+    --hash=sha256:365842b7facc3a9228ad7f85d272c32b1df7eaf971237142b5aa0347dc69e540
+    # via
+    #   rich
+markdown2==2.5.5 \
+    --hash=sha256:a5a37c785c40fb28acf8527e4136761229550cd27cde8729dd4c79c704675cbe
+    # via
+    #   nicegui
+markupsafe==3.0.4 \
+    --hash=sha256:2732e9ad81a2dc720f2eda72cf4ad3b56fb0bf9883521b515c9cf4af1e079d29 \
+    --hash=sha256:5903c48a58b73aed097d9bf0ae7cb3ee3c05173fc8d27491a5d67035f3347b72 \
+    --hash=sha256:cce374b320525b49306dce3c5534188d4c08c8be2d69bc8b1d654813e0e4c691 \
+    --hash=sha256:d7a0e73fb7225a400054e5081ae93360a6f12d74585f89ab5206752275e81cbd
+    # via
+    #   jinja2
+matplotlib==3.11.2 \
+    --hash=sha256:03cbb7e70c3f1eac00710a43458161866c140395e7cc13d82fa648eebeeac7c5 \
+    --hash=sha256:18fa02c0cde8c23144c0e388949b592e3060a79b745770319c2033f7d62cc9a8 \
+    --hash=sha256:4c0660fe5d1501755ab3442b4410cef358d221a225eb18b5cda22c561e0a4161 \
+    --hash=sha256:569391b0df6b4fc7e477005b726ca4051563e0bf6caad2264203e7f6e6e2f0c5
+    # via
+    #   clear-eval
+    #   seaborn
+mdurl==0.1.2 \
+    --hash=sha256:8f201a35189614c10f7c6b10fde1724b6bbcfba586b454c00c3c400c92c3ecd0
+    # via
+    #   markdown-it-py
+mmh3==5.3.1 \
+    --hash=sha256:493bae4b19621186d54914873f5f6d9a7ecf3d099044cf8a91710d401c8d7ddb \
+    --hash=sha256:af9422c7d864a0df1e9b69f26538fe7f1a84937c23ac295950e69875865ef749 \
+    --hash=sha256:b1b3f16005f0ea0d9aa91ccdb0dd367979f06d4bf9b4b921a7540a857868d423 \
+    --hash=sha256:caaf2f6cfc6bc84d5e12188968ee2e44367be0603792cbe11ce732a4ab945b89
+    # via
+    #   chromadb
+multidict==7.2.1 \
+    --hash=sha256:bf27ac2d83d8d3b7a6ca83133c7a545a46255da3c3d1b90a52c4fd2c5337095c \
+    --hash=sha256:cf5a1195140c613e560391a0fffdd4e6d8985b15ea5708402065a50ec473f3fa \
+    --hash=sha256:e17c0576d5a2d426785be641a12d88ff506bdc2a09416eda52d8727ba56b2e1d \
+    --hash=sha256:ec0d396169a699c54940e7610f8d5c77440b12b0859dbcf4e113fcd03e19a497
+    # via
+    #   aiohttp
+    #   nicegui
+    #   yarl
+mypy-extensions==1.2.0 \
+    --hash=sha256:daea463f1e8b047ab55b347358de77d725b3faf7b6b9f5df817956acbebf534b
+    # via
+    #   black
+narwhals==2.29.0 \
+    --hash=sha256:b1f8b38354bbcf5c7798bd024854395dc56bf984a5434021b4e7455d5a90e081
+    # via
+    #   altair
+    #   plotly
+    #   scikit-learn
+nest-asyncio==1.6.0 \
+    --hash=sha256:37feb3b1d516f4a9321a62fd1466b5823e7b4b20483ad7e73a364b9f203e97c2
+    # via
+    #   clear-eval
+networkx==3.7 \
+    --hash=sha256:5b06f4e25ff08aca746965dca04ee81f4573b6e975cb361e91780728522d0766
+    # via
+    #   clear-eval
+nicegui==4.1.0 \
+    --hash=sha256:a5785490965bb255c925658ac2cd01c0f0719736f737294cf359e43c2f53bbb4
+    # via
+    #   clear-eval
+nltk==3.10.4 \
+    --hash=sha256:2b01e240bce14c2404ff4d4efab1e9442e95ea5ed392750342b35f034169827b
+    # via
+    #   agent-lifecycle-toolkit
+numpy==2.5.5 \
+    --hash=sha256:046ea43d3a689b0ff1459b5cd140e152de0c2ee529bb74ab46283c10bc2fd43d \
+    --hash=sha256:2fc934ce413eabf795703578250a06cca93f1c98be00bf80e802f8dfc08d6c39 \
+    --hash=sha256:9e3356f1fcb5222a6f8abf4a5f437c87a4b46f75459560f2a5b5add636edcab8 \
+    --hash=sha256:efd68bee3c44fbfca780ee602f47e9596ad7939b98b2fec80d5b1c8970f63bdf
+    # via
+    #   agent-lifecycle-toolkit
+    #   chromadb
+    #   clear-eval
+    #   contourpy
+    #   langchain-chroma
+    #   langchain-community
+    #   matplotlib
+    #   onnxruntime
+    #   pandas
+    #   pydeck
+    #   scikit-learn
+    #   scipy
+    #   seaborn
+    #   streamlit
+oauthlib==4.0.1 \
+    --hash=sha256:93106d125c0e7a433b9f36c6079362b80cc906905860274f4434eb10f56f4556
+    # via
+    #   kubernetes
+    #   requests-oauthlib
+olot==1.2.2 \
+    --hash=sha256:052f531b002cec7ed296c529aa4dd97592d170cf73edc49ec8c6a24a11c6de7a
+    # via
+    #   eval-hub-sdk
+onnxruntime==1.32.0 \
+    --hash=sha256:5e74d5283fdd59c7b50b74d0ee8950f8996fc2908a9d55a71767fd2ab5c994db \
+    --hash=sha256:c99100e228b2273d5db7c916ba07f683e7a1f97789b2b059b1f8f1ee188ef9f4 \
+    --hash=sha256:eaacd63f4416b0e55af56cc1bcbc33a84f2ac60c7f1641a153424d054045e389 \
+    --hash=sha256:f781b5827ed720378b5bd6e356ad3bd5ec6984e5b9974d43d6b2062da3681354
+    # via
+    #   chromadb
+openai==2.54.0 \
+    --hash=sha256:5304fcf0b5c0617123bc966ea2e9a7b5239827f44c240f8ece6990f4e79c2db0
+    # via
+    #   agent-lifecycle-toolkit
+    #   clear-eval
+    #   langchain-openai
+    #   litellm
+opentelemetry-api==1.45.2 \
+    --hash=sha256:1c2c5b7c518aa7582459a623dfe4523b66a05add1fdef2f18fb8cc6fd3026766
+    # via
+    #   chromadb
+    #   eval-hub-sdk
+    #   fastapi
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-otlp-common==0.66b2 \
+    --hash=sha256:465eb61ab6af5548968a7cb4d7a6c63d08931a37abe46d58d2347ea5de58634b
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-exporter-otlp-proto-common==1.45.2 \
+    --hash=sha256:bac94fa9d258056245bb4d1e45e0db29263e4bfdd7478befbaaa4fce1718fed7
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-exporter-otlp-proto-grpc==1.45.2 \
+    --hash=sha256:20459b46e2bcc6649a0cb5132696b651e85213df80fff78980e448feea91deb9
+    # via
+    #   chromadb
+    #   eval-hub-sdk
+opentelemetry-proto==1.45.2 \
+    --hash=sha256:350c1602053284202632cb0e4b87a63b65ecaf1ac34b49c250987e8ed066c4a7
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-sdk==1.45.2 \
+    --hash=sha256:91e4d5375d733df3fa7cdc1382c38cef577da2baff4bb8a48a35b44490fdc5ad
+    # via
+    #   chromadb
+    #   eval-hub-sdk
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-semantic-conventions==0.66b2 \
+    --hash=sha256:b831ef3035665e7b22d677beef4bf197c0a188c2739fb3e519fabe7ddcb87bd6
+    # via
+    #   opentelemetry-sdk
+oras==0.2.44 \
+    --hash=sha256:72105b78b0d7248940a7501b199ed4befc2aa59112225d77d0e8ca11bfe5c59d
+    # via
+    #   eval-hub-sdk
+orjson==3.13.0 \
+    --hash=sha256:96ae3f4fcf90ca2769e197942928704791a9fe6390b9cf20361a3f3491a5f5d5 \
+    --hash=sha256:99e16a0bec5ac996a90a57435e499621f0df36411b70ebe50ccab0ce95b6a1f7 \
+    --hash=sha256:9aff125c3245ecf7340190d33303a59007a9ad38e4ea84b0e57fed79e7a3f9f5 \
+    --hash=sha256:d22c5a97019e6dffd760ca1857b2a3baadff3696f87e804a19cb28872b2dae2a
+    # via
+    #   chromadb
+    #   langgraph-sdk
+    #   langsmith
+    #   nicegui
+ormsgpack==1.13.1 \
+    --hash=sha256:48028042b408c4d3ed5279d5943871a48135e3e17d377a35f44e9f93ea548098 \
+    --hash=sha256:b3abe148cf4bae8ad34ec4eeb87b6f5d0c8f53c33c4595a6f58aaf5e91118daa \
+    --hash=sha256:bcd8e1478848d17ec7c9587d78e38cb64714ac4c0b4d68db57e6fadc0e497cd0 \
+    --hash=sha256:ea4de4fd8bd83eabcca0b572da306a0cef6f8eef27d1046755066e6a312640b4
+    # via
+    #   langgraph-checkpoint
+overrides==7.7.0 \
+    --hash=sha256:42a482582fd112aef724f8b4281f1cdc5a076454851cf2ed8005b6353deb6a45
+    # via
+    #   chromadb
+packaging==26.4 \
+    --hash=sha256:a535b3411906ee269d941b6e43a3e167d3dd6746929802fb287f9d1f5acccb09
+    # via
+    #   altair
+    #   black
+    #   build
+    #   huggingface-hub
+    #   ibm-watsonx-ai
+    #   langchain-core
+    #   langsmith
+    #   matplotlib
+    #   onnxruntime
+    #   plotly
+    #   streamlit
+pandas==2.3.3 \
+    --hash=sha256:a0ce4096205a86a3ed2452f45efa1698cdfc60b06e53164ef8535e7737082c77 \
+    --hash=sha256:ab993aa9a7378c0398472d617fdf3cddf98f08ac8cb8375b58d645ea064a62a4 \
+    --hash=sha256:b701516690e4f1c5ad3176173a98763d9cf96bd27737feb893f0d7776473c986 \
+    --hash=sha256:fad5a237fbf0fe80e62ecc538c3990984374af507fa9d06b009eaf082c84f2f8
+    # via
+    #   -r adapters/clear/requirements.txt
+    #   clear-eval
+    #   ibm-watsonx-ai
+    #   seaborn
+    #   streamlit
+pathspec==1.1.1 \
+    --hash=sha256:b28884aaadb4c4ed86d647066fb867069d28d6fc981277897eafcab82d911d7d
+    # via
+    #   black
+pillow==13.0.0 \
+    --hash=sha256:5583e7ed4a49a3581e8a025394977d56f3c1f8ef8fbf7c7292eb6d810c286ee6 \
+    --hash=sha256:8a5b2fbafce70de75904e1131054a4e1d243af35ad6f9872d25cccc037a9939f \
+    --hash=sha256:924a539f8b3011b03f7c8352d4c3ce0bd9c9e331f282225245e03a7f4a7dab4f \
+    --hash=sha256:c6127cba777a0e3a8df92ac40ae416273defd4dd15c1afce6b3e0a2cbbfc4108
+    # via
+    #   matplotlib
+    #   smolagents
+    #   streamlit
+pip==26.3 \
+    --hash=sha256:2ed0c2cb24b622e1d6f84e81a6ecc8f9d5175345cd0b907bb7d9c38e3061d954
+    # via
+    #   -r adapters/clear/requirements.txt
+platformdirs==4.14.8 \
+    --hash=sha256:5b7512f858e2549a42e83165d3d6c2d5cee484553cac261dc9964ab6276801d5
+    # via
+    #   black
+plotly==7.2.0 \
+    --hash=sha256:faa8892a52cae0fef04623cf336f8940e0ae896d1438a528b037ed0bcce34ff0
+    # via
+    #   clear-eval
+podman==5.8.0 \
+    --hash=sha256:bf8b11eec12acf38dfc60f630efc2110a2f0acb4038edfbc7c5676491696e109
+    # via
+    #   llm-sandbox
+propcache==0.5.4 \
+    --hash=sha256:5221ad0242906a2af1cbe1390712d0787e49baebad464c58777076a5f020398f \
+    --hash=sha256:af063bfdf5d59db346915782f4755557999e127d8d77dd30c1ff2a230e6f5da8 \
+    --hash=sha256:c802c9ec4cac51ab35506c5aec5c9118faf4fccb89bdbfe5cfc2dcdc5cb72a5e \
+    --hash=sha256:c9d102a19412c2e9fa97f0cc4f303978ed0246244735dacebffbb57ff507a79e
+    # via
+    #   aiohttp
+    #   yarl
+protobuf==7.36.2 \
+    --hash=sha256:3fee511340c9a579857117a5a374e44ab03ed794b0c6e48849d33238b86c4624 \
+    --hash=sha256:4ed66504e59ee1f2391d40babeb7a162c281ed6f1bb8759e9439051f80fec268 \
+    --hash=sha256:b9bd00e502ad24d8e8be000584b07e30e5bd8eb56d249fd3e910a1f32db5a42f \
+    --hash=sha256:fa55ac78125affffd0093a5494254b852d1d9d4d54d1c77cbc63c0f6ea7b0b5a
+    # via
+    #   googleapis-common-protos
+    #   onnxruntime
+    #   opentelemetry-proto
+    #   streamlit
+pyarrow==26.0.1 \
+    --hash=sha256:24e84b985646b859441c2e55353d62477100046b5c9fb5e3d6435ee77a22bf3c \
+    --hash=sha256:3bc1e5dfb2ce7d0172c1de956d3d0495fd79b43b62a2c40b07d91fe5db62a0ad \
+    --hash=sha256:4deeed46fe18d4ce4113c3cb112d71e61096e03e4010ac8daae296d647e6b603 \
+    --hash=sha256:af4a68d0c98f57dc33b19b9bff1c67a687a868991a1a6c4fcf2d6fa0413aa7f8
+    # via
+    #   clear-eval
+    #   streamlit
+pybase64==1.5.2 \
+    --hash=sha256:2dea4cd8092958bcd78606f72cc8673d56f93e0074c73a64023454a783eac660 \
+    --hash=sha256:306599bdc35c66fdb94fb8da026e8fd99cbb5d572dc7cd3609234641355afe8b \
+    --hash=sha256:3cf5d6eb785e734d74b32e70648f48f5f355ecb3e0ae1e234c431ac917214b41 \
+    --hash=sha256:c4a0b2871e063db53cff813449070b7321591c55a3847c47a7d1db50d99a0cf8
+    # via
+    #   chromadb
+pydantic==2.14.4 \
+    --hash=sha256:f73b0e7b90e30d7e455a0efaab81765f3abc22b27f3c963d0a684eb9c0e91159
+    # via
+    #   -r adapters/clear/requirements.txt
+    #   agent-lifecycle-toolkit
+    #   chromadb
+    #   eval-hub-sdk
+    #   fastapi
+    #   kubernetes
+    #   langchain
+    #   langchain-classic
+    #   langchain-core
+    #   langgraph
+    #   langsmith
+    #   litellm
+    #   llm-sandbox
+    #   olot
+    #   openai
+    #   pydantic-settings
+    #   typer
+pydantic-core==2.50.5 \
+    --hash=sha256:02d99f8bc3b6a838d0a0ddf7898327cdb1e351ff54d5a6d5f4a5d3fa48397256 \
+    --hash=sha256:056c1895e80096fa081ba5ef173f22e78a70693cd9e005049308feeded40d392 \
+    --hash=sha256:a87710fa49f4bf1dfe2cb7703d30f5a3174f83d3f013493581d8e98147eec531 \
+    --hash=sha256:ef14c5db3c51fc712a0a0c0c7c04a72af4f8e9da5e4b2effee11250bebbcb99a
+    # via
+    #   nicegui
+    #   pydantic
+pydantic-settings==2.16.3 \
+    --hash=sha256:6b575d14b93e646daad0ec4e4ce361908cfe119c0b47cf33e6bacae77dd3e988
+    # via
+    #   chromadb
+    #   eval-hub-sdk
+    #   langchain-community
+    #   litellm
+pydeck==0.9.3 \
+    --hash=sha256:6d2bff6e340abee0d5a3164262c892b2711bf681e33e9ffab2d0aecf36ab660b
+    # via
+    #   streamlit
+pygments==2.21.0 \
+    --hash=sha256:6c00fcce5ee73d4c60c6741b93e15f99bc21a3e9c38d278215a3d874feeec550
+    # via
+    #   nicegui
+    #   rich
+pyparsing==3.3.3 \
+    --hash=sha256:70365e89f425163f1ab11f6f1dff6e17c4fcaa3820f35bbc9bf3c6ca7ab04eb6
+    # via
+    #   matplotlib
+pypika==0.51.1 \
+    --hash=sha256:21ef5aa1ac18a05b01362ec4590d09a8a454c7a775b9fb0f39314461f1f40742
+    # via
+    #   chromadb
+pyproject-hooks==1.3.3 \
+    --hash=sha256:60791c094dc09a061e9032dba1662e5ac4a08ed8eedf209cbc1b270ce886adf3
+    # via
+    #   build
+python-dateutil==2.9.0.post0 \
+    --hash=sha256:21ac874bb106a90ff80ef341dd135141d989618b441d0e51a82f32fb075b6b4c
+    # via
+    #   botocore
+    #   ibm-cos-sdk-core
+    #   kubernetes
+    #   matplotlib
+    #   pandas
+python-dotenv==1.2.4 \
+    --hash=sha256:9aced3d11822fc2dbb9db1bffc1decd0564c838f3dff136992e1aa883baf9561
+    # via
+    #   clear-eval
+    #   litellm
+    #   nicegui
+    #   pydantic-settings
+    #   smolagents
+    #   uvicorn
+python-engineio==4.15.1 \
+    --hash=sha256:043ed277ed54e99ae8a2e9c3af7ee6023617011cf2f3abb5ba0b4064b76d3057
+    # via
+    #   python-socketio
+python-multipart==0.0.34 \
+    --hash=sha256:7fdb9f5e9b2da1122158cb7dc1fae2e77d8537a4fd3d5bc827a98d72c8d73583
+    # via
+    #   nicegui
+    #   streamlit
+python-socketio==5.18.1 \
+    --hash=sha256:9f79184c848493b000a3fc9ee5af363850cb4efab8cbae1e4686a092e37ff2a8
+    # via
+    #   nicegui
+pytokens==0.4.1 \
+    --hash=sha256:1cf267fde19ed963e8cb11e6ad18df044fcad84efdef0d861d5c37696b3ae2ed \
+    --hash=sha256:4f0e0137e4ff02d5e37dcc7bbfaabc3338e221067fe35f1c9d15e5ad10599802 \
+    --hash=sha256:af9dffa4e30afb22615ae2ad67ff5bb0723186e8e2759b112898c063606fc5f7 \
+    --hash=sha256:f203ac3c9e06a718b4b12b08ee14dd2e7165ad4388253cf11bd6efb71bd9fd4e
+    # via
+    #   black
+pytz==2026.6 \
+    --hash=sha256:5d6fab26f7515d0d658098bcbfbb4184d8a99754637f8c5c9b9a69c2b4cac379
+    # via
+    #   pandas
+pyyaml==6.0.4 \
+    --hash=sha256:1f43160f950096ddbf797545277a57c89a3ed4e69912cc7a80763077a20e6b84 \
+    --hash=sha256:53e25fcb67bc0e05c7db6e98f95b4dc72907982b6f35314da5952f6b33cf7895 \
+    --hash=sha256:a81386d68fa1c48b0e93f28558477bc1ff466822033b0658524d59a5d5a507a1 \
+    --hash=sha256:fe0d761bfd8eff7aa4c52ea4d7dff2682ddf9fac140861b3a74919e2c3fea854
+    # via
+    #   chromadb
+    #   clear-eval
+    #   huggingface-hub
+    #   kubernetes
+    #   langchain-classic
+    #   langchain-community
+    #   langchain-core
+    #   uvicorn
+referencing==0.37.0 \
+    --hash=sha256:4685ef55bf2b588041511c2da78baf592391aabbc86a4b58d60f9891b2c7a113
+    # via
+    #   jsonschema
+    #   jsonschema-specifications
+regex==2026.11.25 \
+    --hash=sha256:8e51901d0e6bc4f7bfe2c60df40aaba57fa998290b5b4441f33bd3d2f3059463 \
+    --hash=sha256:970d28c64669123946bea2a6eb545341a1cb0c4c1837286617c28289939cdc8c \
+    --hash=sha256:9ba17192fb124ea87ce072eee293b8265e9a4c17a5ca6e7bb5fe342cdeb8ca8f \
+    --hash=sha256:9d37534fb81e94d5df34aa3bdda8da43c49917aaed5c7d113eb0e80b1af454c3
+    # via
+    #   nltk
+    #   tiktoken
+requests==2.34.2 \
+    --hash=sha256:9cda5eb390499b4264a44d85e3287e9e0632c7c1d7edfb8cd26b0d0379de4ba2
+    # via
+    #   docker
+    #   ibm-cos-sdk-core
+    #   ibm-watsonx-ai
+    #   kubernetes
+    #   langchain-classic
+    #   langchain-community
+    #   langsmith
+    #   oras
+    #   podman
+    #   requests-oauthlib
+    #   requests-toolbelt
+    #   smolagents
+    #   streamlit
+    #   tiktoken
+requests-oauthlib==2.0.0 \
+    --hash=sha256:fcc6c4a7085b4c76b078c63c1eac38d117489d3be2a90b4cf02614656e8ad608
+    # via
+    #   kubernetes
+requests-toolbelt==1.0.0 \
+    --hash=sha256:bc2622748ae3d9110f8b0357d58d742cd86180e31b85b696dea70a13b5208c93
+    # via
+    #   langsmith
+rich==15.0.0 \
+    --hash=sha256:9561ff3595dfd3f86bd04524894ed9e1042faa8fb0d73e785103ce9a7acbc4b7
+    # via
+    #   chromadb
+    #   smolagents
+    #   typer
+rpds-py==2026.9.1 \
+    --hash=sha256:5b831dd8841a3fbe043267d3e39e36f000383a8a3389361c5b7fc998bd00e231 \
+    --hash=sha256:5bab0bbd4cc2fdb9a698d5295aad48dc988e1607b5fbbf3e9090208d3a995044 \
+    --hash=sha256:a5a7ba76c6c0b6e2cb5090fcfe5e6a01dff0c275a53386f474563457867bdf1f \
+    --hash=sha256:f7cfec7304886cab35bbcec6539eaefd8a84af1b1e4bb97e387fe947116009aa
+    # via
+    #   jsonschema
+    #   referencing
+s3transfer==0.19.3 \
+    --hash=sha256:a41f253d73b84f62c47f60a893402de2dcb5208ef5a58e008b286d24ea8a23f8
+    # via
+    #   boto3
+scikit-learn==1.9.1 \
+    --hash=sha256:032627e9c7e07bd5d4174c90637c5fd4cc916265a4b4c66d4ae6cdf0e93ef03e \
+    --hash=sha256:8f67834d23fbb981e20a040aded8f32fa0679494cf8fe493361a98a223966c58 \
+    --hash=sha256:af734e501b953a0d013c7f573d6d0302bd12176e82bc73eaf3e4fe6e1e707d7a \
+    --hash=sha256:dd6b56df43fcc986b94834bc707468061c8176f4dd6cd3e37e2082a8b87d2eb2
+    # via
+    #   clear-eval
+scipy==1.18.1 \
+    --hash=sha256:0d8ef153fa2dfd25e915fa6e991931b5fadc59eafab92458f1a42ca5147aaf19 \
+    --hash=sha256:0da83e565abc4f646d0ab0233fae89872e7779e3dc7d4d86638d1388e5b501d2 \
+    --hash=sha256:d4d25358ea73490298ffe1a70a7b136a36c1c25d5e70fba67e8264ea9d0209c2 \
+    --hash=sha256:eeb51be546f480348d7712866cce8eb02a0006187c32f0a1ae2028f11700d7a9
+    # via
+    #   agent-lifecycle-toolkit
+    #   clear-eval
+    #   scikit-learn
+seaborn==0.13.2 \
+    --hash=sha256:8d45ae3be0a1c045c69be4dabd09f570fcc391a28d61d2641af72510b8496ba2
+    # via
+    #   clear-eval
+shellingham==1.5.4 \
+    --hash=sha256:0e2366f8b5acbbe47a4bb23cfd4e6d23f83c8bbd1b2ae840b87854d95916943d
+    # via
+    #   typer
+simple-websocket==1.1.0 \
+    --hash=sha256:9d20ebd83fbf09f8dc1c0cd75a342423696c9ba76ab93d3381b870fcddda2e8d
+    # via
+    #   python-engineio
+six==1.17.0 \
+    --hash=sha256:d0fea194c3813bd785de9ec350864656a5566f5be278f314794963f831649051
+    # via
+    #   lomond
+    #   python-dateutil
+smolagents==1.26.0 \
+    --hash=sha256:0334b3a6aac22d7ce39593c8a971473edb07631f0489d29268216f60f95c281e
+    # via
+    #   agent-lifecycle-toolkit
+sniffio==1.3.1 \
+    --hash=sha256:9555de26e08b8b92348ba58da34d1000e8788871a58c50f475e3d6a3b74aec58
+    # via
+    #   langsmith
+    #   openai
+sqlalchemy==2.1.9 \
+    --hash=sha256:1935d7826388d23b19d0764e8217f9bd4df381f448d17c507d765da8d11eec36 \
+    --hash=sha256:2e9967e0a5078e865dae52151d60324715a774ce64743928b9950d40200920ae \
+    --hash=sha256:9d654f146e559697ae88aa486d548f2eff14286e50de6705d6cb063c522ab98b \
+    --hash=sha256:da8f6b225757027d91b8ff7fdf01ca8ae0e6eb6634456c1de0f1630ee17909a5
+    # via
+    #   langchain-classic
+    #   langchain-community
+starlette==1.10.0 \
+    --hash=sha256:eb469c1350344a5732ad0094fab503e12e1fe4aa70237a7797e64d3299604bc4
+    # via
+    #   fastapi
+    #   nicegui
+    #   streamlit
+streamlit==1.67.0 \
+    --hash=sha256:8d15f3664aa3ed116674498037db0995378e630209b674b0a3c3456a1e661939
+    # via
+    #   clear-eval
+tabulate==0.10.0 \
+    --hash=sha256:22ebd5d78937d9212287603eb3ba77a5f76e915a11d62b7131cc86be6d1c2788
+    # via
+    #   ibm-watsonx-ai
+tenacity==9.2.1 \
+    --hash=sha256:d3835cb416be242069efc2bc9ee82ab21d548745bb11a0f6b5f49a0b3a68ddca
+    # via
+    #   chromadb
+    #   langchain-community
+    #   langchain-core
+threadpoolctl==3.8.0 \
+    --hash=sha256:7ba3c0202a827a3befecf72853010e974cfa0a19941947a4a4b636cceb9bd2e3
+    # via
+    #   scikit-learn
+tiktoken==0.14.0 \
+    --hash=sha256:8ba3d931d993919909d9bc1cb0a1a432f678a2de5c3ff2901aa12cf170e08212 \
+    --hash=sha256:9fb0f952ad3f2a67cfc7682bcb4211c0dba4134daa833875e90a420ff874e4ce \
+    --hash=sha256:bbad00c3ce56bc7e404343a59ff8398a6dd7c7100ce961e3913f948dfbdd508d \
+    --hash=sha256:ce40e21c7b5ac5b9b610e3effbd7dd9e2f6fef7732134e2416c3df9a8162cbd5
+    # via
+    #   langchain-openai
+    #   litellm
+tinycss2==1.5.1 \
+    --hash=sha256:6050b379ad2ba880f95446a9814b9e7519aa0a5a6743dc54304f8af66e823f82
+    # via
+    #   nicegui
+tokenizers==0.23.3 \
+    --hash=sha256:3cd1a69083ec76002eb66b13bf7592ac323046d5b8e0c9b01dd38902f24ab220 \
+    --hash=sha256:4f2ed2a09e519fd167a4eb65978ab88b0c13b43d276becac8a7d5c526704781a \
+    --hash=sha256:5785aae9436e1f0b0e5bd25b939729d798c9ffbea69ae6b3e34875632a7f23d6 \
+    --hash=sha256:6e91ecfb4cb94e45b46f9311a90cc6002cc9545f2fc6564d6b1ac51cfcd5e8db
+    # via
+    #   chromadb
+    #   langchain-huggingface
+    #   litellm
+tomli==2.2.1 \
+    --hash=sha256:5c28cad538d47ae1df253a057caafd229a0a52aa6e5292715bd42dcd1505be49
+    # via
+    #   agent-lifecycle-toolkit
+tqdm==4.70.1 \
+    --hash=sha256:3a5758ef148f07ea4a5f62214371fd035c44d0ddf4e2403555003aaeb2499370
+    # via
+    #   chromadb
+    #   clear-eval
+    #   huggingface-hub
+    #   nltk
+    #   openai
+truststore==0.10.5 \
+    --hash=sha256:9445a25aba9a475d42caa76f196e18f30433b8f0d01a372ae6f74ed54b6d113c
+    # via
+    #   httpcore2
+    #   httpx2
+typer==0.29.3 \
+    --hash=sha256:25f397acfd65f75a96eacf49bfdebef946ad0368f37c3b7f4cde89da48df9762
+    # via
+    #   chromadb
+typing-extensions==4.16.0 \
+    --hash=sha256:cb0d89f2664e5ae94b951d7e2e51d22607d5c78d2867763243f13e2b7c5f3a54
+    # via
+    #   agent-lifecycle-toolkit
+    #   aiohttp
+    #   aiosignal
+    #   altair
+    #   anyio
+    #   chromadb
+    #   fastapi
+    #   grpcio
+    #   httpx2
+    #   huggingface-hub
+    #   kubernetes
+    #   langchain-core
+    #   langchain-protocol
+    #   langsmith
+    #   openai
+    #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+    #   pydantic
+    #   pydantic-core
+    #   pydantic-settings
+    #   referencing
+    #   sqlalchemy
+    #   starlette
+    #   streamlit
+    #   typing-inspection
+typing-inspection==0.4.5 \
+    --hash=sha256:415132ec4513cb1df2c041d6ac7b5a9540b8f1a8c53a83df4518a9bed7c96ca7
+    # via
+    #   fastapi
+    #   pydantic
+    #   pydantic-settings
+tzdata==2026.6 \
+    --hash=sha256:3e828e4683301ef76a54a07ddaa069f957b3bf70aa61b78045725998cb62aa29
+    # via
+    #   pandas
+urllib3==2.8.0 \
+    --hash=sha256:82ee533e8a49f8239e310d9926b4330470208f844e7a0fa6e1da2001185cc1b7
+    # via
+    #   botocore
+    #   docker
+    #   eval-hub-sdk
+    #   ibm-cos-sdk-core
+    #   ibm-watsonx-ai
+    #   kubernetes
+    #   podman
+    #   requests
+uuid-utils==0.19.0 \
+    --hash=sha256:04445798946a454ec8159f2dd40afcbc6aee4bed0de2606ae97ddbd149e9f774 \
+    --hash=sha256:0ec97f9b44df43fd61ba8da2c1e19d10d4cbb57099ca4dd49b4064abdf0de3e4 \
+    --hash=sha256:553362fe9c8856cdb439225eacfa738b25039a159cd6b7adaacb1565b7c1ed49 \
+    --hash=sha256:e20e5b250df900aed4779e3359f49bdda9fb75f2ac2395d4d1e0cc246f198b2c
+    # via
+    #   langchain-core
+    #   langsmith
+uvicorn==0.54.0 \
+    --hash=sha256:eaa39c36fbbe4eed3442f8aa762c37be8f0302d4cbd707cbfec2e8773b3bc5b9
+    # via
+    #   chromadb
+    #   nicegui
+    #   streamlit
+uvloop==0.23.0 \
+    --hash=sha256:91f89a168091629a2cad5bcd936014d36a4b7d23f650a859771599f19e76d379 \
+    --hash=sha256:9be7698faa326659c780da9586dc92dafc62315a89b8565f115296f38913b4a5 \
+    --hash=sha256:b04bc146b9ee002c90a737d0205f6fda7944766140be59beb5a26e54170902bb \
+    --hash=sha256:e8672687bb788f1d425176992853c69a05bdee66af8e5c93b8de123d0bbd909e
+    # via
+    #   uvicorn
+watchdog==7.1.1 \
+    --hash=sha256:45eff596ce78addf00fc5b7ce5219ae03140530a48e6abe2da90ac0c1883509f
+    # via
+    #   streamlit
+watchfiles==1.3.0 \
+    --hash=sha256:4bc851bf1b9bb64316931e193a446b933d91846e6c4786a982aef6e75d939bc5 \
+    --hash=sha256:a6b4767c6b9b05bf3116f3e5c37f75538f0d07e5ba25ae50abb67fda5167c6ad \
+    --hash=sha256:acb1e3302a8e5874dc047894c83cfb32ad26de9bae2e0ab12d868d2a88741565 \
+    --hash=sha256:e2674244816435dd06158d36f1c3d4e3f679e5737b5f2a4c47388cf9faeb0b49
+    # via
+    #   uvicorn
+webencodings==0.6.1 \
+    --hash=sha256:2e91e354881b2ed118d39836deb027bc7469e2a3d1004c58b9e91d929737c1ae
+    # via
+    #   tinycss2
+websocket-client==1.9.2 \
+    --hash=sha256:c57703d3a3fa729ac9815fcc96a394aab71c132a3e225f43b64f24b901c9b19e
+    # via
+    #   kubernetes
+websockets==17.4 \
+    --hash=sha256:6d0f75eaab83e2af0a4d7c54a00d0489cef7e83f036bffdf05285aec41a892f9 \
+    --hash=sha256:812e81bd95bc7df91095668958f0ec7ca5e7fc3aefe789a495a62c4629aa0364 \
+    --hash=sha256:d08bb27f4003639df1281c21b459896168ab0d75c24347bd837c24c32427bb89 \
+    --hash=sha256:db011a9c3a93d597d3fc4b9c2e01dc8ce329f7580480fbb112f63eb768856884
+    # via
+    #   langgraph-sdk
+    #   langsmith
+    #   streamlit
+    #   uvicorn
+wsproto==1.3.2 \
+    --hash=sha256:f541532eb3fc16fbe52c177012e168012f3317cfbd86d25a6a4d0610e4cf1397
+    # via
+    #   simple-websocket
+xxhash==4.1.0 \
+    --hash=sha256:2cb215e1fa0ed795f4c028e1725390f17fca46935254d73c27f9dd8e24162a72 \
+    --hash=sha256:2eaaffc780fe88f11d199b5f47eafef23c2311f61903ea4e3736ee95e31d7d71 \
+    --hash=sha256:b9119f14768eadfbf066cd5aee4d651f24e965ab1828b837ad72339c9f132e73 \
+    --hash=sha256:bb2026eb5a030514bdd046231bf1af0196607d603384626630f75631d91aff8a
+    # via
+    #   langgraph
+    #   langsmith
+yarl==1.25.1 \
+    --hash=sha256:069576fa26443978d5d7744f48a5ae0a192945f00f75cc8941a631d98f7de0c3 \
+    --hash=sha256:21b8b5af63bb30900eb537d3f8503feb761bbb8216af40e4bd377e949b185b7c \
+    --hash=sha256:4bab4682e60b3f10095bcf98d0545c0e1156480db48cc84f8a0f77774678f5c8 \
+    --hash=sha256:7ed7a23a71123c566393068331379494d1a90d84ce3702b8ca78c8a679b2acd2
+    # via
+    #   aiohttp
+zipp==4.1.2 \
+    --hash=sha256:27dc6dd853280d0868759f9d63274f3c825a8533d3eff3f4b0dc8097d4e7230c
+    # via
+    #   importlib-metadata
+zstandard==0.25.0 \
+    --hash=sha256:7a6269e04ae9d86d74e6893f3abc027ce7ec4a25803122e67fb19746921f8db2 \
+    --hash=sha256:92d3b37a325a245a3fc786a1a11032953b3dfeca4913c77e6648a6299d295718 \
+    --hash=sha256:93ecfcca909d0e47d47a1fb4937665faadc11ba0ff1dbd66839252a2e0f1afab \
+    --hash=sha256:d88b8b1f2b73a5792fa31fd72b84dad3020c63a966e6b1e0cb52972be8803bdf
+    # via
+    #   langsmith

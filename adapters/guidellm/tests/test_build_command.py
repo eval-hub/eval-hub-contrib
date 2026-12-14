@@ -28,6 +28,20 @@ def clear_offline_environment(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
+@pytest.mark.parametrize("parameters,expected_rate", [({}, "16"), ({"rate": 4}, "4")])
+def test_throughput_rate_with_configured_scheduler_limit(
+    adapter, monkeypatch, parameters, expected_rate,
+):
+    monkeypatch.setenv("GUIDELLM__MAX_CONCURRENCY", "16")
+    job_spec = adapter.job_spec.model_copy(
+        update={"benchmark_id": "throughput", "parameters": parameters},
+    )
+
+    cmd = adapter._build_guidellm_command(job_spec)
+
+    assert _flag_value(cmd, "--rate") == expected_rate
+
+
 @pytest.mark.parametrize(
     "case,expected_offline",
     [("tokenizer", True), ("processor", True), ("override", False),

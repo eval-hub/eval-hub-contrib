@@ -21,6 +21,8 @@ from main import (
     WildGuardAdapter,
     _build_env_card,
     _build_eval_card,
+    _callbacks_for_adapter,
+    _local_only_run,
     _parse_label,
     _resolve_api_key,
 )
@@ -534,3 +536,22 @@ def test_wildguard_staged_job_without_material_fails_fast(monkeypatch, tmp_path)
     ]
     assert len(failed) == 1
     assert "no usable dataset material" in failed[0].args[0].message.message
+
+
+def test_evalhub_mode_local_still_reports_to_sidecar(monkeypatch, wildguard_adapter):
+    """EVALHUB_MODE=local alone must still wire callback_url into callbacks."""
+    monkeypatch.setenv("EVALHUB_MODE", "local")
+    monkeypatch.delenv("WILDGUARD_LOCAL_ONLY", raising=False)
+    assert _local_only_run() is False
+
+    callbacks = _callbacks_for_adapter(wildguard_adapter)
+    assert callbacks.sidecar_url == wildguard_adapter.job_spec.callback_url.rstrip("/")
+
+
+def test_wildguard_local_only_skips_sidecar(monkeypatch, wildguard_adapter):
+    """WILDGUARD_LOCAL_ONLY opts into offline callbacks even when callback_url is set."""
+    monkeypatch.setenv("WILDGUARD_LOCAL_ONLY", "1")
+    assert _local_only_run() is True
+
+    callbacks = _callbacks_for_adapter(wildguard_adapter)
+    assert callbacks.sidecar_url is None

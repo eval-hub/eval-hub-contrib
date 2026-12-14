@@ -1930,10 +1930,11 @@ class ATIFAdapter(FrameworkAdapter):
         key = role_key or primary_key
         if key:
             headers["Authorization"] = f"Bearer {key}"
-        model_url = job_spec.model.url.strip().rstrip("/")
-        if not model_url:
-            raise ValueError("model.url is required for the ATIF judge")
-        judge_url = (role_url or model_url).strip().rstrip("/")
+        judge_url = (role_url or job_spec.model.url or "").strip().rstrip("/")
+        if not judge_url:
+            raise ValueError(
+                "model.url or judge_url in model.auth.secret_ref is required for the ATIF judge"
+            )
         if judge_url.endswith("/v1"):
             judge_url = f"{judge_url}/chat/completions"
         elif not judge_url.endswith("/v1/chat/completions"):

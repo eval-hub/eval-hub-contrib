@@ -1,9 +1,8 @@
 """Fail-fast network pre-flight for Inspect jobs.
 
-Many inspect-evals tasks download their dataset at runtime (HuggingFace Hub, or GitHub for
-BFCL). When the pod cannot reach that host, the download does not fail: the HF client and
-inspect-evals retry with exponential backoff, and git has no timeout at all. The job then
-sits silent for many minutes. This module probes the hosts a task needs before ``inspect``
+Many inspect-evals tasks download their dataset at runtime from the Hugging Face Hub,
+GitHub, or other hosts. When the pod cannot reach a dataset host, download retries can
+keep the job silent for many minutes. This module probes the hosts a task needs before ``inspect``
 starts, so an unreachable host becomes a clear error (or warning) within seconds.
 
 Overrides (job parameter wins over the environment variable of the same meaning):
@@ -17,7 +16,7 @@ parameters key              environment variable          meaning
 ==========================  ============================  ==============================
 
 The Hugging Face Hub probe is skipped when ``HF_HUB_OFFLINE=1``. Probes for task-specific
-GitHub downloads still run, since Hugging Face offline mode does not disable those requests.
+downloads outside the Hub still run, since Hugging Face offline mode only applies to the Hub.
 Petri/Bloom do not need dataset-host probes and only talk to model endpoints.
 """
 
@@ -39,7 +38,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from _benchmarks import DOCVQA_TASK_SPEC
+from _benchmarks import DOCVQA_TASK_SPEC, GPQA_TASK_SPEC
 
 logger = logging.getLogger(__name__)
 
@@ -61,14 +60,17 @@ _CYBERSECEVAL_PROMPT_INJECTION_URL = (
     "CybersecurityBenchmarks/datasets/prompt_injection/prompt_injection.json"
 )
 
-# Task specs that never download a dataset from the Hub or GitHub.
+# Match the GPQA Diamond cache path and checksum pinned by Inspect-Evals.
+_GPQA_DATASET_HOST = "https://openaipublic.blob.core.windows.net"
+_GPQA_CACHE_FILE = Path("gpqa/gpqa_diamond.csv")
+_GPQA_DATASET_SHA256 = "41d1213cd7a4998605a26c2798500652572007161b3a92817ba46b35befcd305"
+
+# Task specs that never download a dataset.
 _NO_PROBE_PREFIXES = ("inspect_petri/", "petri_bloom/")
-# Task specs whose dataset comes from the HuggingFace Hub.
 _HF_TASK_PREFIXES = ("inspect_evals/",)
-# Exact task specs that download from GitHub (not HuggingFace) even when the
-# spec falls under an _HF_TASK_PREFIXES namespace.
-_GITHUB_ONLY_TASKS = frozenset(
-    {_BFCL_TASK, _BFCL_PREREQS_TASK, _CYBERSECEVAL_PROMPT_INJECTION_TASK}
+# These Inspect-Evals tasks load their datasets from other hosts.
+_NON_HF_TASKS = frozenset(
+    {_BFCL_TASK, _BFCL_PREREQS_TASK, _CYBERSECEVAL_PROMPT_INJECTION_TASK, GPQA_TASK_SPEC}
 )
 
 # Source files required by the BFCL categories in the pinned inspect-evals release.
@@ -460,6 +462,31 @@ def configure_staged_cyberseceval_cache(
     return False
 
 
+def _gpqa_data_present(cache_dir: Path) -> bool:
+    cache_file = cache_dir / _GPQA_CACHE_FILE
+    try:
+        if cache_file.is_file():
+            with cache_file.open("rb") as csv_file:
+                return hashlib.file_digest(csv_file, "sha256").hexdigest() == _GPQA_DATASET_SHA256
+    except (OSError, ValueError):
+        pass
+    return False
+
+
+def configure_staged_gpqa_cache(
+    task_spec: str,
+    env: dict[str, str],
+    staged_data_dir: str | Path = "/test_data",
+) -> None:
+    """Select the staged GPQA cache when its CSV matches Inspect-Evals' checksum."""
+    if task_spec != GPQA_TASK_SPEC or _gpqa_data_present(_inspect_evals_cache_dir(env)):
+        return
+
+    if _gpqa_data_present(Path(staged_data_dir)):
+        env[INSPECT_EVALS_CACHE_DIR_ENV] = str(staged_data_dir)
+        logger.info("Using staged Inspect-Evals GPQA Diamond data from %s", staged_data_dir)
+
+
 def required_urls(
     task_spec: str, env: dict[str, str], task_args: dict[str, Any] | None = None
 ) -> list[str]:
@@ -471,7 +498,7 @@ def required_urls(
         is_hf_task = (
             (
                 task_key.startswith(_HF_TASK_PREFIXES)
-                and task_key not in _GITHUB_ONLY_TASKS
+                and task_key not in _NON_HF_TASKS
             )
             or task_key == DOCVQA_TASK_SPEC
         )
@@ -486,6 +513,10 @@ def required_urls(
             and not _cyberseceval_prompt_injection_data_present(env)
         ):
             urls.append("https://raw.githubusercontent.com")
+        elif task_key == GPQA_TASK_SPEC and not _gpqa_data_present(
+            _inspect_evals_cache_dir(env)
+        ):
+            urls.append(_GPQA_DATASET_HOST)
     urls += normalize_hosts(env.get(HOSTS_ENV), HOSTS_ENV)
     return list(dict.fromkeys(urls))
 

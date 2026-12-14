@@ -2,7 +2,7 @@
 
 Regenerate with ``python scripts/generate_benchmarks.py`` after changing the
 benchmark list in ``provider.yaml`` or the pinned lm-eval version. The facts
-are read from lm-eval 0.4.13's own task configs; the drift tests in
+are read from lm-eval 0.4.12's own task configs; the drift tests in
 ``tests/test_adapter.py`` fail if this file no longer matches them.
 
 ``scoring``     loglikelihood: needs /v1/completions with echo+logprobs;
@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-LMEVAL_VERSION = "0.4.13"
+LMEVAL_VERSION = "0.4.12"
 
 
 class TaskSpec(NamedTuple):

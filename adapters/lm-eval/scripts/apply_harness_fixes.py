@@ -10,7 +10,7 @@ import hashlib
 from importlib.metadata import distribution
 from pathlib import Path
 
-HARNESS_VERSION = "0.4.13"
+HARNESS_VERSION = "0.4.12"
 
 # CAREQA fix: opendatahub-io/lm-evaluation-harness#251 (RHOAIENG-85393).
 _EAGER_CAREQA = """try:
@@ -123,9 +123,11 @@ REPLACEMENTS = {
     ),
 }
 
-# SHA256 of the exact 0.4.13 source and the resulting patched source. This
+# SHA256 of the exact 0.4.12 source and the resulting patched source. This
 # prevents a dependency bump or an upstream task change from silently losing
 # the fixes. Already patched files are accepted for repeat local test runs.
+# The AIPCC rebuild of 0.4.12 ships the same three files byte-for-byte, so one
+# set of hashes covers both tiers.
 CHECKSUMS = {
     "tasks/careqa/utils_open.py": (
         "b038f2f5f7626e4df14c90aeea5e82272e3ac14fa27ee34b1cdb22a80741a206",
@@ -136,8 +138,8 @@ CHECKSUMS = {
         "fe966d99531e6988be2c3ac8313c78797abb8d6598a8ca6bc4785d35fa2a5bde",
     ),
     "api/group.py": (
-        "e7cc6b6f1c8d34edc45d928d29b4940d60190da63e76192feaddbcf962718f52",
-        "e29d49ac992951d18e8f17a9d486edaf8e24a1de1529ac7ac872fa84ca64b006",
+        "51b5a5bcbb464b82597550c31e0ca22ef0401dbc7ccaedcd908d057c1b836da3",
+        "68cb7f2ba7c992558b28a7b8c3c7aafcc8de71de3b021c1a91dbadf019d35f76",
     ),
 }
 

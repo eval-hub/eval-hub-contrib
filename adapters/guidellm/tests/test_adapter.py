@@ -85,6 +85,59 @@ def test_guidellm_happy_path(monkeypatch):
     assert JobPhase.POST_PROCESSING in phases
 
 
+@pytest.mark.parametrize(
+    ("benchmark_id", "parameters", "expected_profile", "expected_rate"),
+    [
+        ("sweep", {"rate": 2}, "sweep", "2"),
+        ("throughput", {"rate": 1}, "throughput", "1"),
+        ("concurrent", {"rate": "1,4"}, "concurrent", "1,4"),
+        ("constant", {"rate": 0.5}, "constant", "0.5"),
+        ("poisson", {"rate": 0.5}, "poisson", "0.5"),
+        ("sweep", {}, "sweep", None),
+        ("throughput", {}, "throughput", "512"),
+        ("concurrent", {}, "concurrent", "2"),
+        ("constant", {}, "constant", "1"),
+        ("poisson", {}, "poisson", "1"),
+        ("quick_perf_test", {}, "sweep", None),
+        ("comprehensive_perf_test", {}, "sweep", None),
+        ("performance_quick", {}, "sweep", None),
+        ("async", {}, "sweep", None),
+        ("quick_perf_test", {"profile": "constant"}, "constant", "1"),
+        ("quick_perf_test", {"profile": "async"}, "async", "1"),
+        ("quick_perf_test", {"profile": "async", "rate": 0.5}, "async", "0.5"),
+        ("throughput", {"profile": "synchronous"}, "synchronous", None),
+    ],
+)
+def test_guidellm_uses_effective_profile(
+    monkeypatch, benchmark_id, parameters, expected_profile, expected_rate,
+):
+    monkeypatch.delenv("GUIDELLM__MAX_CONCURRENCY", raising=False)
+    adapter = GuideLLMAdapter(job_spec_path="meta/job.json")
+    job_spec = adapter.job_spec.model_copy(
+        update={"benchmark_id": benchmark_id, "parameters": parameters},
+    )
+    callbacks = create_autospec(JobCallbacks)
+    callbacks.create_oci_artifact.return_value = OCIArtifactResult(
+        digest="sha256:fake", reference="fake:latest",
+    )
+
+    def fake_run_guidellm(cmd):
+        assert cmd[cmd.index("--profile") + 1] == expected_profile
+        if expected_rate is None:
+            assert "--rate" not in cmd
+        else:
+            assert cmd[cmd.index("--rate") + 1] == expected_rate
+        (adapter.results_dir / "benchmarks.json").write_text(
+            json.dumps(CANNED_BENCHMARKS)
+        )
+
+    monkeypatch.setattr(adapter, "_run_guidellm", fake_run_guidellm)
+
+    results = adapter.run_benchmark_job(job_spec, callbacks)
+
+    assert results.evaluation_metadata["profile"] == expected_profile
+
+
 @pytest.mark.integration
 def test_guidellm_primary_score_override(monkeypatch):
     """overall_score uses primary_score.metric when the server provides one."""

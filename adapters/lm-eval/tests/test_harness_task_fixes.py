@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from scripts.apply_harness_fixes import REPLACEMENTS, apply_fixes
+from scripts.apply_harness_fixes import HARNESS_VERSION, REPLACEMENTS, apply_fixes
 
 
 def test_unreviewed_version_is_rejected(tmp_path):
@@ -26,7 +26,7 @@ def test_changed_dependency_source_is_rejected(tmp_path):
     path.parent.mkdir(parents=True)
     path.write_text("unexpected upstream change\n")
     with pytest.raises(RuntimeError, match="Unexpected Harness source"):
-        apply_fixes(tmp_path, "0.4.13")
+        apply_fixes(tmp_path, HARNESS_VERSION)
     assert path.read_text() == "unexpected upstream change\n"
 
 
@@ -49,9 +49,9 @@ def test_task_patch_is_idempotent(tmp_path, lmeval):
         path.parent.mkdir(parents=True, exist_ok=True)
         source = Path(distribution("lm_eval").locate_file("lm_eval/" + name))
         path.write_bytes(source.read_bytes())
-    apply_fixes(tmp_path, "0.4.13")
+    apply_fixes(tmp_path, HARNESS_VERSION)
     before = {p: p.read_bytes() for p in tmp_path.rglob("*.py")}
-    apply_fixes(tmp_path, "0.4.13")
+    apply_fixes(tmp_path, HARNESS_VERSION)
     assert before == {p: p.read_bytes() for p in tmp_path.rglob("*.py")}
 
 
@@ -179,16 +179,15 @@ def run_cli_fixture(tmp_path, count, weight_by_size=None, with_control=True):
     config["metric_list"] = [
         {
             "metric": "acc",
-            "aggregation": "TINY_AGGREGATOR",
+            # A registered name, not the `!function` tag: the CLI loads
+            # include-path task configs with resolve_func=False on 0.4.12, so a
+            # tag would reach the registry as a path string. The subprocess
+            # registers the patched function under this name in sitecustomize.
+            "aggregation": "agg_gpirt_truthfulqa",
             "higher_is_better": True,
         }
     ]
-    task.write_text(
-        yaml.safe_dump(config).replace(
-            "TINY_AGGREGATOR",
-            "!function lm_eval.tasks.tinyBenchmarks.agg_functions.agg_gpirt_truthfulqa",
-        )
-    )
+    task.write_text(yaml.safe_dump(config))
     cli_tasks = str(task)
     extra_args = []
     if weight_by_size is not None:
@@ -216,10 +215,21 @@ def run_cli_fixture(tmp_path, count, weight_by_size=None, with_control=True):
         extra_args = ["--include_path", str(tmp_path)]
     (tmp_path / "sitecustomize.py").write_text(
         "import socket\n"
+        "\n"
         "def blocked(*args, **kwargs):\n"
         "    raise RuntimeError('Network disabled in CLI regression test')\n"
+        "\n"
         "socket.socket.connect = blocked\n"
         "socket.create_connection = blocked\n"
+        "\n"
+        "from lm_eval.api.registry import aggregation_registry\n"
+        "from lm_eval.tasks.tinyBenchmarks.agg_functions import (\n"
+        "    agg_gpirt_truthfulqa,\n"
+        ")\n"
+        "\n"
+        "aggregation_registry.register(\n"
+        "    'agg_gpirt_truthfulqa', target=agg_gpirt_truthfulqa\n"
+        ")\n"
     )
     # Verify the official-estimator call path, not its statistical formula.
     (tmp_path / "tinyBenchmarks.py").write_text(

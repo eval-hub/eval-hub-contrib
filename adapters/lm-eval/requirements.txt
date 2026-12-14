@@ -8,8 +8,10 @@
 # benchmark) is generated from this release's task configs, and the registry job
 # fails if it no longer matches. [ifeval] and [math] supply langdetect / math-verify,
 # needed by ifeval, leaderboard_ifeval, hendrycks_math500 and leaderboard_math_hard.
-# 0.4.13 is the latest release.
-lm_eval[api,ifeval,math]==0.4.13
+# 0.4.12 is the ceiling of the AIPCC channel the RHOAI image installs from, and the
+# community image installs the same release so both tiers run the same harness; the
+# channel publishes 0.4.13 only once the midstream cuts its ADR0170 release tag.
+lm_eval[api,ifeval,math]==0.4.12
 # Container builds and local/CI tests apply scripts/apply_harness_fixes.py to
 # this exact version. Review/remove those task fixes before changing the pin.
 

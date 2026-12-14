@@ -281,3 +281,24 @@ def test_additional_info_carries_provenance(
     assert info["framework"] == "skillevaluator"
     assert info["zero_shot"] == results.overall_score
     assert "no model calls" in info["prompting_strategy"]
+
+
+def test_evalhub_mode_local_still_reports_to_sidecar(monkeypatch, adapter_for):
+    """EVALHUB_MODE=local alone must still wire callback_url into callbacks."""
+    monkeypatch.setenv("EVALHUB_MODE", "local")
+    monkeypatch.delenv("SKILLEVALUATOR_LOCAL_ONLY", raising=False)
+    assert main._local_only_run() is False
+
+    adapter = adapter_for("skill-quality")
+    callbacks = main._callbacks_for_adapter(adapter)
+    assert callbacks.sidecar_url == adapter.job_spec.callback_url.rstrip("/")
+
+
+def test_skillevaluator_local_only_skips_sidecar(monkeypatch, adapter_for):
+    """SKILLEVALUATOR_LOCAL_ONLY opts into offline callbacks even when callback_url is set."""
+    monkeypatch.setenv("SKILLEVALUATOR_LOCAL_ONLY", "1")
+    assert main._local_only_run() is True
+
+    adapter = adapter_for("skill-quality")
+    callbacks = main._callbacks_for_adapter(adapter)
+    assert callbacks.sidecar_url is None

@@ -26,9 +26,12 @@ def config():
     return spec
 
 
-@pytest.mark.parametrize("role_entries", ["pair", "key_only", "none"])
+@pytest.mark.parametrize(
+    "role_entries, has_model_url",
+    [("pair", True), ("pair", False), ("key_only", True), ("none", True)],
+)
 def test_atif_uses_secret_and_ignores_inline_connections(
-    model_secret, monkeypatch, role_entries
+    model_secret, monkeypatch, role_entries, has_model_url
 ):
     url = config().model.url
     key = "api-key:ref"
@@ -41,6 +44,8 @@ def test_atif_uses_secret_and_ignores_inline_connections(
     monkeypatch.setenv("EVALHUB_JUDGE_PROXY_URL", "https://unrelated.example")
     adapter = ATIFAdapter(job_spec_path="meta/job.json")
     payload = config().model_dump(mode="json")
+    if not has_model_url:
+        payload["model"].pop("url")
     payload["model"]["auth"] = {"secret_ref": "model-auth"}
     adapter._active_job_spec = JobSpec.model_validate(payload)
     adapter._active_job_spec.parameters.update(

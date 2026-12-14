@@ -56,7 +56,9 @@ from _benchmarks import (
     STANDARD_TASK_MAP,
 )
 from _bloom import bloom_prepare
-from _execution import build_command, build_env, get_inspect_version, redact_cmd, run_inspect
+from _execution import (
+    build_command, build_env, get_inspect_version, redact_cmd, resolve_max_tokens, run_inspect,
+)
 from _hf_offline import ensure_test_data_ready_for_offline
 from _results import compute_overall_score, extract_results, parse_log, resolve_primary_score
 from _routing import (
@@ -141,6 +143,8 @@ class InspectAdapter(FrameworkAdapter):
                 JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.INITIALIZING)
             )
 
+            self._validate_config(config, mode)
+
             extra_packages = ["inspect-ai"]
             if mode in ("petri", "bloom"):
                 extra_packages.append("inspect-petri")
@@ -153,7 +157,6 @@ class InspectAdapter(FrameworkAdapter):
                 extra_packages=extra_packages,
             )
 
-            self._validate_config(config, mode)
             ensure_test_data_ready_for_offline(
                 config.parameters if isinstance(config.parameters, dict) else {},
                 job_spec_path=os.getenv("EVALHUB_JOB_SPEC_PATH", "/meta/job.json"),
@@ -319,6 +322,8 @@ class InspectAdapter(FrameworkAdapter):
         return "standard"
 
     def _validate_config(self, config: JobSpec, mode: str) -> None:
+        resolve_max_tokens(config.parameters)
+
         if mode == "petri" and config.benchmark_id not in PETRI_SEED_MAP:
             raise ValueError(f"Unknown Petri benchmark '{config.benchmark_id}'. Known: {sorted(PETRI_SEED_MAP)}")
 

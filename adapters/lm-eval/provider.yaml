@@ -46,11 +46,11 @@ runtime:
   k8s:
     image: quay.io/evalhub/community-lm-eval:latest
     entrypoint:
-    - python
-    - main.py
-    cpu_request: 100m
-    memory_request: 128Mi
-    cpu_limit: 500m
+      - python
+      - /opt/app-root/src/main.py
+    cpu_request: 500m
+    memory_request: 1Gi
+    cpu_limit: 4000m
     memory_limit: 4Gi
     env:
     - name: VAR_NAME
