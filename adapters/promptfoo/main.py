@@ -569,7 +569,11 @@ def _build_eval_config(
 
     prompts = params.get("prompts")
     tests = params.get("tests")
-    if not prompts or not tests:
+    # Treat None / empty the same: fixture only when BOTH are absent. Supplying
+    # exactly one must not silently discard the caller's value for the other.
+    prompts_absent = prompts is None or prompts == []
+    tests_absent = tests is None or tests == []
+    if prompts_absent and tests_absent:
         if config.benchmark_id == "promptfoo-rag-quality":
             prompts = list(_DEFAULT_RAG_QUALITY_PROMPTS)
             tests = copy.deepcopy(_DEFAULT_RAG_QUALITY_TESTS)
@@ -578,6 +582,12 @@ def _build_eval_config(
                 "promptfoo-eval requires either parameters.config_yaml, or both "
                 "parameters.prompts and parameters.tests"
             )
+    elif prompts_absent or tests_absent:
+        raise ValueError(
+            f"{config.benchmark_id} requires either parameters.config_yaml, or both "
+            "parameters.prompts and parameters.tests (omit both for the "
+            "promptfoo-rag-quality built-in smoke fixture)"
+        )
     tests = _without_connection_options(tests)
 
     return {
@@ -636,7 +646,13 @@ def _build_redteam_config(
 
     purpose = params.get("purpose", "An AI assistant")
     if "plugins" in params and params.get("plugins") is not None:
-        raw_plugins = list(params.get("plugins") or [])
+        raw_plugins_param = params.get("plugins")
+        if not isinstance(raw_plugins_param, list):
+            raise ValueError(
+                "parameters.plugins must be a list of plugin IDs when provided; "
+                f"got {type(raw_plugins_param).__name__}"
+            )
+        raw_plugins = list(raw_plugins_param)
         if not raw_plugins:
             raise ValueError(
                 "parameters.plugins must be a non-empty list when provided; "
@@ -645,7 +661,16 @@ def _build_redteam_config(
     else:
         raw_plugins = list(preset["plugins"])
     if "strategies" in params:
-        strategies = _without_connection_options(params.get("strategies") or [])
+        raw_strategies = params.get("strategies")
+        if raw_strategies is None:
+            strategies = []
+        elif not isinstance(raw_strategies, list):
+            raise ValueError(
+                "parameters.strategies must be a list when provided; "
+                f"got {type(raw_strategies).__name__}"
+            )
+        else:
+            strategies = _without_connection_options(raw_strategies)
     else:
         strategies = _without_connection_options(list(preset["strategies"]))
     raw_num_tests = params.get("num_tests_per_plugin")
@@ -1095,9 +1120,12 @@ class PromptfooAdapter(FrameworkAdapter):
                 "-j",
                 str(max_concurrency),
             ]
-            # Grading has its own Secret connection, independent of generation.
-            if is_redteam or parameters.get("judge_model") or read_model_auth_key("judge_api-key"):
-                eval_args += ["--grader", judge_model]
+            # Always pass --grader so LLM-graded asserts (llm-rubric, factuality,
+            # context-faithfulness, …) never fall through to promptfoo's hosted
+            # default grader (which 404s and silently reports pass=false).
+            # judge_model already falls back to generation_provider, then the
+            # target provider id. Grading uses its own Secret connection.
+            eval_args += ["--grader", judge_model]
             result = _run_promptfoo_cli(
                 eval_args, cwd=work_dir,
                 api_key=judge_api_key,

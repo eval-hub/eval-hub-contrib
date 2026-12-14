@@ -388,6 +388,40 @@ def test_build_eval_config_rag_quality_default_fixture():
         assert any(a["type"] == "icontains" for a in test["assert"])
 
 
+def test_build_eval_config_rag_quality_rejects_partial_prompts_or_tests():
+    """Supplying only prompts or only tests must not silently use the fixture."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-rag-quality"
+    config.parameters = {"prompts": ["Only a prompt {{context}}"]}
+    with pytest.raises(ValueError, match="both parameters.prompts and parameters.tests"):
+        _build_eval_config(config, {"id": "openai:chat:m"}, {})
+
+    config.parameters = {
+        "tests": [{"vars": {"context": "x", "query": "y"}, "assert": [{"type": "icontains", "value": "x"}]}],
+    }
+    with pytest.raises(ValueError, match="both parameters.prompts and parameters.tests"):
+        _build_eval_config(config, {"id": "openai:chat:m"}, {})
+
+    config.parameters = {"prompts": [], "tests": []}
+    pf_config = _build_eval_config(config, {"id": "openai:chat:m"}, {})
+    assert "context" in pf_config["tests"][0]["vars"]
+
+
+def test_build_redteam_config_rejects_non_list_plugins_and_strategies():
+    """Bare-string plugins/strategies must fail with a clear type error."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
+    config.parameters = {"plugins": "sql-injection"}
+    with pytest.raises(ValueError, match="plugins must be a list"):
+        _build_redteam_config(config, {"id": "p"}, {})
+
+    config.parameters = {"plugins": ["sql-injection"], "strategies": "jailbreak"}
+    with pytest.raises(ValueError, match="strategies must be a list"):
+        _build_redteam_config(config, {"id": "p"}, {})
+
+
 def test_validate_redteam_selection_rejects_remote_strategies():
     """Hosted strategies such as jailbreak:meta are rejected."""
     with pytest.raises(ValueError, match="strategies"):
@@ -924,15 +958,19 @@ def test_promptfoo_redteam_generation_provider_url_defaults_to_model_url(monkeyp
     assert gen_call["base_url"] == "https://my-model-svc.ns.svc:8000/v1"
 
 
-def test_promptfoo_eval_does_not_pass_grader_flag(monkeypatch):
-    """--grader is a redteam-specific concern; promptfoo-eval must never pass it."""
+def test_promptfoo_eval_passes_grader_falling_back_to_target(monkeypatch):
+    """Every eval passes --grader so LLM-graded asserts never hit hosted defaults."""
     adapter = PromptfooAdapter(job_spec_path="meta/job.json")
     callbacks = create_autospec(JobCallbacks)
 
     config = copy.deepcopy(adapter.job_spec)
     config.benchmark_id = "promptfoo-eval"
+    config.parameters = {
+        "prompts": ["Hello"],
+        "tests": [{"vars": {}, "assert": [{"type": "icontains", "value": "hi"}]}],
+    }
 
-    eval_json = _eval_json_for_plugins(["sql-injection"])
+    eval_json = _eval_json(1, 0, 0)
     seen_eval_args = []
 
     import main as main_mod
@@ -948,7 +986,38 @@ def test_promptfoo_eval_does_not_pass_grader_flag(monkeypatch):
 
     adapter.run_benchmark_job(config, callbacks)
 
-    assert "--grader" not in seen_eval_args
+    # Without generation_provider/judge_model, grader falls back to target provider id.
+    assert "--grader" in seen_eval_args
+    grader = seen_eval_args[seen_eval_args.index("--grader") + 1]
+    assert isinstance(grader, str) and grader.startswith("openai:")
+
+
+@pytest.mark.integration
+def test_promptfoo_rag_quality_passes_grader(monkeypatch):
+    """promptfoo-rag-quality always passes --grader for LLM-graded customer asserts."""
+    adapter = PromptfooAdapter(job_spec_path="meta/job.json")
+    callbacks = create_autospec(JobCallbacks)
+    config = copy.deepcopy(adapter.job_spec)
+    config.benchmark_id = "promptfoo-rag-quality"
+    config.parameters = {"judge_model": "openai:chat:judge-model"}
+    eval_json = _eval_json(2, 0, 0)
+    seen_eval_args = []
+
+    import main as main_mod
+
+    def fake_run_cli(args, cwd, timeout=3600, **kwargs):
+        seen_eval_args.extend(args)
+        out_path = Path(args[args.index("-o") + 1])
+        out_path.write_text(json.dumps(eval_json))
+        return _FakeCompletedProcess(0, "")
+
+    monkeypatch.setattr(main_mod, "_run_promptfoo_cli", fake_run_cli)
+    adapter.run_benchmark_job(config, callbacks)
+    assert "--grader" in seen_eval_args
+    assert (
+        seen_eval_args[seen_eval_args.index("--grader") + 1]
+        == "openai:chat:judge-model"
+    )
 
 
 @pytest.mark.integration

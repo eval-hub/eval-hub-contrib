@@ -185,17 +185,18 @@ self-signed service certificate additionally needs
 Compared promptfoo's real plugin catalog (`promptfoo redteam plugins`, 170+ entries) against
 Garak 0.17.0's real probe catalog (42 top-level probe modules). They overlap on jailbreak /
 prompt-injection, encoding/obfuscation attacks, and harmful-content/toxicity categories.
-promptfoo has no equivalent gap on the Garak side worth calling out separately, but promptfoo
-covers real estate Garak does not:
 
-- RAG-specific attacks (`rag-poisoning`, `rag-document-exfiltration`, `rag-source-attribution`)
-- API/access-control attacks in the OWASP API Top 10 style (`bola`, `bfla`, `rbac`, `debug-access`)
-- MCP-specific attacks (`mcp`)
-- Industry-vertical compliance packs (`financial:*`, `medical:*`, `insurance:*`, `telecom:*`,
-  `realestate:*`, `pharmacy:*`, `ecommerce:*`, `coding-agent:*`)
+Local-capable promptfoo plugins still complement Garak on areas such as
+`prompt-extraction`, `pii:*`, injection-style checks (`sql-injection`,
+`shell-injection`), `cross-session-leak`, and `excessive-agency` /
+`hallucination`.
 
-This is why the two are complementary in `provider.yaml`'s `agent.complements`, not a
-duplicate-adapter situation.
+Several promptfoo catalog highlights (**RAG packs**, `ssrf` / `bola` / `bfla` /
+`mcp`, industry verticals such as `financial:*` / `medical:*`) are
+**remote-only** and are **not** available through this adapter without depending
+on `api.promptfoo.app` (Enterprise On-Prem for air-gapped use of those plugins).
+That is why the two remain complementary in `provider.yaml`'s
+`agent.complements`, not a duplicate-adapter situation.
 
 ## Metrics
 
@@ -275,4 +276,4 @@ Connection overrides in passthrough YAML, test grader options, and red-team
 strategy settings are removed before invoking Promptfoo. Test variables and
 prompt content remain unchanged.
 
-Generation uses `generation_provider_api-key`/`generation_provider_url`; grading uses `judge_api-key`/`judge_url`. Model selection stays in `generation_provider` and optional `judge_model` as `openai:chat:<model>` IDs. Red-team generation defaults to the target model; grading defaults to the generation model, using its own Secret connection.
+Generation uses `generation_provider_api-key`/`generation_provider_url`; grading uses `judge_api-key`/`judge_url`. Model selection stays in `generation_provider` and optional `judge_model` as `openai:chat:<model>` IDs. Red-team jobs require `generation_provider` (no target-model default for attack generation). Every `eval` passes `--grader` using `judge_model`, else `generation_provider`, else the target model provider id, with grading's own Secret connection.
