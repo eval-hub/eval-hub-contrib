@@ -83,7 +83,7 @@ runtime:
     image: quay.io/evalhub/community-lm-eval:latest
     entrypoint:
       - python
-      - main.py
+      - /opt/app-root/src/main.py
     cpu_request: 500m
     memory_request: 1Gi
     cpu_limit: 4000m
