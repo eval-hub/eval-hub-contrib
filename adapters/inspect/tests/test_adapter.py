@@ -1158,9 +1158,15 @@ def test_petri_missing_metrics(
 
     warning = "Auditor exhausted max_turns (20) without interacting with the target"
     petri_eval_log["samples"] = [
+        None,
         {
             "id": "seed_a",
-            "events": [{"event": "tool", "function": "resume"}],
+            "events": [
+                {"event": "tool", "function": "resume"},
+                None,
+                {"event": "logger", "message": warning},
+                {"event": "logger", "message": {"message": 42}},
+            ],
             "timelines": [{"name": "auditor"}],
         },
         {

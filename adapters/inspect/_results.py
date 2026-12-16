@@ -97,12 +97,19 @@ _PETRI_MAX_TURNS_WARNING = re.compile(
 
 def has_petri_max_turns_warning(eval_log: dict[str, Any]) -> bool:
     """Look for Petri's max_turns warning in any sample's log messages."""
-    return any(
-        _PETRI_MAX_TURNS_WARNING.search((event.get("message") or {}).get("message") or "")
-        for sample in eval_log.get("samples") or []
-        for event in sample.get("events") or []
-        if event.get("event") == "logger"
-    )
+    for sample in eval_log.get("samples") or []:
+        if not isinstance(sample, dict):
+            continue
+        for event in sample.get("events") or []:
+            if not isinstance(event, dict) or event.get("event") != "logger":
+                continue
+            payload = event.get("message")
+            if not isinstance(payload, dict):
+                continue
+            message = payload.get("message")
+            if isinstance(message, str) and _PETRI_MAX_TURNS_WARNING.search(message):
+                return True
+    return False
 
 
 def extract_results(
