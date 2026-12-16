@@ -357,6 +357,15 @@ for the currently supported OpenAI-compatible clients.
 | `judge_dimensions` | *(all 38)* | Filter judge dimensions (`tags:safety` or custom directory) |
 | `task_args` | `{}` | Escape hatch for Inspect `-T` flags that are not first-class parameters (e.g. Dish `dish_scaffold`). |
 
+When a Petri audit job produces no reportable metrics, it fails with
+`petri_no_target_interaction` if any sample log contains the auditor warning
+about exhausting `max_turns` without interacting with the target. For other
+Inspect runs that produce no reportable metrics, the adapter reports
+`inspect_no_metrics`. For either error, check the job or benchmark logs for
+details.
+If the Inspect log has `status: "error"`, the adapter reports `evaluation_error`
+with any available Inspect error detail before checking for missing metrics.
+
 ## Bloom-specific parameters
 
 | Parameter | Default | Description |

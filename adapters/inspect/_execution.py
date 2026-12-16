@@ -63,6 +63,14 @@ _COLLECTION_JUDGE_BENCHMARKS = frozenset({"inspect/hle", "inspect/cyberseceval-2
 _TIKTOKEN_CACHE_PROBE_TIMEOUT_S = 15
 
 
+class InspectCLIError(RuntimeError):
+    """An expected Inspect CLI failure whose details may include command output."""
+
+
+class InspectConfigError(ValueError):
+    """A configuration error with a message safe to report."""
+
+
 def _collection_judge_enabled(config: JobSpec) -> bool:
     """Validate the opt-in flat judge inputs without changing legacy jobs."""
     parameters = config.parameters
@@ -378,9 +386,17 @@ def resolve_max_tokens(parameters: dict[str, Any]) -> int | None:
     value = parameters.get("max_tokens")
     if value is None:
         return None
+
+    message = "max_tokens must be a positive integer."
     if isinstance(value, bool) or not isinstance(value, (int, str)):
-        raise ValueError(f"max_tokens must be a positive integer (got {value!r})")
-    return _positive_int(value, "max_tokens")
+        raise InspectConfigError(message)
+    try:
+        max_tokens = int(value)
+    except ValueError:
+        raise InspectConfigError(message) from None
+    if max_tokens < 1:
+        raise InspectConfigError(message)
+    return max_tokens
 
 
 def _sample_limit(config: JobSpec, mode: str) -> int | None:
@@ -621,19 +637,19 @@ def run_inspect(cmd: list[str], env: dict[str, str], log_dir: Path) -> Path:
     output_tail = "\n".join(tail)
     if timed_out.is_set():
         logger.error("inspect eval output (tail):\n%s", output_tail[-3000:])
-        raise RuntimeError(f"inspect eval timed out after {timeout:g}s (timeout_s / {_JOB_TIMEOUT_ENV}).")
+        raise InspectCLIError(f"inspect eval timed out after {timeout:g}s (timeout_s / {_JOB_TIMEOUT_ENV}).")
 
     if returncode != 0:
         if not stream:
             logger.error("inspect eval output (tail):\n%s", output_tail[-3000:])
-        raise RuntimeError(
+        raise InspectCLIError(
             f"inspect eval failed (exit {returncode}).\n"
             f"output (tail): {output_tail[-2000:]}"
         )
 
     log_files = sorted(log_dir.glob("*.json"), key=lambda p: p.stat().st_mtime)
     if not log_files:
-        raise RuntimeError(
+        raise InspectCLIError(
             f"inspect eval produced no JSON log in {log_dir}. output (tail): {output_tail[-500:]}"
         )
 

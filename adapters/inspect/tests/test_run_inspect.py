@@ -115,16 +115,16 @@ def test_returns_newest_json_log(tmp_path):
 
 
 def test_failure_reports_exit_code_and_output_tail(tmp_path):
-    """A non-zero exit raises RuntimeError with the exit code and the last lines of output."""
+    """A non-zero exit raises ex.InspectCLIError with the exit code and the last lines of output."""
     script = "print('boom detail', flush=True); raise SystemExit(3)"
-    with pytest.raises(RuntimeError, match=r"exit 3") as exc:
+    with pytest.raises(ex.InspectCLIError, match=r"exit 3") as exc:
         ex.run_inspect(_cmd(script), dict(_OFF), tmp_path)
     assert "boom detail" in str(exc.value)
 
 
 def test_missing_json_log_is_an_error(tmp_path):
-    """run_inspect raises RuntimeError when inspect exits 0 but writes no JSON log file."""
-    with pytest.raises(RuntimeError, match="no JSON log"):
+    """run_inspect raises ex.InspectCLIError when inspect exits 0 but writes no JSON log file."""
+    with pytest.raises(ex.InspectCLIError, match="no JSON log"):
         ex.run_inspect(_cmd("print('ok')"), dict(_OFF), tmp_path)
 
 
@@ -170,9 +170,9 @@ def test_interrupted_run_reaps_the_child_and_closes_the_pipe(tmp_path, monkeypat
 # -- timeout ----------------------------------------------------------------------------------
 
 def test_timeout_stops_a_hung_run(tmp_path):
-    """A run that exceeds timeout_s is killed and raises RuntimeError naming the timeout."""
+    """A run that exceeds timeout_s is killed and raises ex.InspectCLIError naming the timeout."""
     started = time.monotonic()
-    with pytest.raises(RuntimeError, match="timed out after 1s"):
+    with pytest.raises(ex.InspectCLIError, match="timed out after 1s"):
         ex.run_inspect(_cmd("import time; time.sleep(60)"), {**_OFF, "INSPECT_TIMEOUT_S": "1"}, tmp_path)
     assert time.monotonic() - started < 15
 
@@ -181,7 +181,7 @@ def test_timeout_also_stops_child_processes(tmp_path):
     """A hung `git clone`-style child must not keep the output pipe (and the job) alive."""
     script = "import subprocess,time; subprocess.Popen(['sleep','60']); time.sleep(60)"
     started = time.monotonic()
-    with pytest.raises(RuntimeError, match="timed out"):
+    with pytest.raises(ex.InspectCLIError, match="timed out"):
         ex.run_inspect(_cmd(script), {**_OFF, "INSPECT_TIMEOUT_S": "1"}, tmp_path)
     assert time.monotonic() - started < 15
 
@@ -204,7 +204,7 @@ def test_timeout_kills_term_resistant_descendants_keeping_pipe_open(tmp_path):
         "    sys.exit(0)",
     ])
     started = time.monotonic()
-    with pytest.raises(RuntimeError, match="timed out"):
+    with pytest.raises(ex.InspectCLIError, match="timed out"):
         ex.run_inspect(_cmd(script), {**_OFF, "INSPECT_TIMEOUT_S": "1"}, tmp_path)
     assert time.monotonic() - started < 20
 

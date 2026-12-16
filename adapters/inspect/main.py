@@ -57,10 +57,25 @@ from _benchmarks import (
 )
 from _bloom import bloom_prepare
 from _execution import (
-    build_command, build_env, get_inspect_version, redact_cmd, resolve_max_tokens, run_inspect,
+    InspectCLIError,
+    InspectConfigError,
+    build_command,
+    build_env,
+    get_inspect_version,
+    redact_cmd,
+    resolve_max_tokens,
+    run_inspect,
 )
 from _hf_offline import ensure_test_data_ready_for_offline
-from _results import compute_overall_score, extract_results, parse_log, resolve_primary_score
+from _results import (
+    InspectEvalError,
+    compute_overall_score,
+    extract_results,
+    has_petri_max_turns_warning,
+    parse_log,
+    raise_for_eval_error,
+    resolve_primary_score,
+)
 from _routing import (
     build_role_spec,
     role_model_spec,
@@ -70,6 +85,12 @@ from _routing import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class _InspectResultsError(RuntimeError):
+    def __init__(self, message: str, code: str):
+        super().__init__(message)
+        self.code = code
 
 
 _FEWSHOT_COUNT_ARGUMENTS = {
@@ -185,6 +206,7 @@ class InspectAdapter(FrameworkAdapter):
 
             log_file = run_inspect(cmd, env, log_dir)
             eval_log = parse_log(log_file)
+            raise_for_eval_error(eval_log)
 
             callbacks.report_status(
                 JobStatusUpdate(status=JobStatus.RUNNING, phase=JobPhase.POST_PROCESSING)
@@ -197,6 +219,20 @@ class InspectAdapter(FrameworkAdapter):
                 mode,
                 non_finite_metrics=non_finite_metrics,
             )
+            if not evaluation_results:
+                if has_petri_max_turns_warning(eval_log):
+                    raise _InspectResultsError(
+                        f"Petri benchmark '{config.benchmark_id}' returned no metrics. "
+                        "The logs indicate that one or more samples may have run out of max_turns "
+                        "without interacting with the target. "
+                        "Check the job or benchmark logs for details.",
+                        "petri_no_target_interaction",
+                    )
+                raise _InspectResultsError(
+                    "Inspect produced no reportable metrics. "
+                    "Check the job or benchmark logs for details.",
+                    "inspect_no_metrics",
+                )
             overall_score = compute_overall_score(
                 evaluation_results,
                 mode,
@@ -290,13 +326,21 @@ class InspectAdapter(FrameworkAdapter):
             return job_results
 
         except Exception as e:
-            logger.exception("Inspect AI evaluation failed")
+            message = str(e)
+            if "ModelGenerateError(" in message:
+                message = " ".join(message.splitlines()).replace(r"\\n", " ").replace(r"\n", " ")
+                # If Inspect changes its format, keep the end where the provider error appears.
+                if len(message) > 1000:
+                    message = "..." + message[-997:]
+            elif len(message) > 1000:
+                message = message[:997] + "..."
+            message_code = e.code if isinstance(e, _InspectResultsError) else "evaluation_error"
             callbacks.report_status(
                 JobStatusUpdate(
                     status=JobStatus.FAILED,
                     error_message=MessageInfo(
-                        message=str(e),
-                        message_code="evaluation_error",
+                        message=message,
+                        message_code=message_code,
                     ),
                 )
             )
@@ -485,15 +529,15 @@ def main() -> None:
         callbacks.report_results(results)
         sys.exit(0)
 
-    except FileNotFoundError as e:
-        logger.error(f"Job spec not found: {e}")
-        sys.exit(1)
-    except ValueError as e:
-        logger.error(f"Configuration error: {e}")
-        sys.exit(1)
+    except InspectConfigError as exc:
+        logger.error("Configuration error: %s", exc)
+    except InspectCLIError:
+        logger.error("Inspect CLI execution failed.")
+    except (FileNotFoundError, ValueError, _InspectResultsError, InspectEvalError) as exc:
+        logger.error("%s", exc)
     except Exception:
-        logger.exception("Job failed")
-        sys.exit(1)
+        logger.exception("Inspect job failed")
+    sys.exit(1)
 
 
 if __name__ == "__main__":
