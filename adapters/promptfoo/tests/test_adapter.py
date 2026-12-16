@@ -28,6 +28,7 @@ import yaml
 from main import (
     PromptfooAdapter,
     _OWASP_DEFAULT_PLUGINS,
+    _REDTEAM_PRESETS,
     _assert_redteam_plugin_coverage,
     _build_eval_config,
     _build_evaluate_options,
@@ -263,6 +264,7 @@ def test_build_redteam_config_custom_plugins():
     """Custom plugins, num_tests_per_plugin, and purpose are propagated to the config."""
     config = MagicMock()
     config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
     config.parameters = {
         "plugins": ["sql-injection"],
         "num_tests_per_plugin": 2,
@@ -273,12 +275,163 @@ def test_build_redteam_config_custom_plugins():
     assert pf_config["redteam"]["purpose"] == "a bank assistant"
 
 
+def test_build_redteam_config_rejects_empty_plugins_override():
+    """Explicit empty plugins must not silently fall back to the suite preset."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam-quick"
+    config.parameters = {"plugins": []}
+    with pytest.raises(ValueError, match="non-empty list"):
+        _build_redteam_config(config, {"id": "p"}, {})
+
+
+def test_build_redteam_config_null_num_tests_uses_preset():
+    """null num_tests_per_plugin means unset and uses the suite preset value."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam-quick"
+    config.parameters = {"num_tests_per_plugin": None}
+    pf_config = _build_redteam_config(config, {"id": "p"}, {})
+    assert pf_config["redteam"]["numTests"] == 1
+
+
+def test_build_redteam_config_rejects_invalid_num_tests():
+    """Non-integer num_tests_per_plugin raises a clear ValueError."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
+    config.parameters = {"num_tests_per_plugin": "many"}
+    with pytest.raises(ValueError, match="num_tests_per_plugin must be an integer"):
+        _build_redteam_config(config, {"id": "p"}, {})
+
+
+def test_build_redteam_config_rejects_non_positive_num_tests():
+    """num_tests_per_plugin must be >= 1."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
+    for bad in (0, -1):
+        config.parameters = {"num_tests_per_plugin": bad}
+        with pytest.raises(ValueError, match="num_tests_per_plugin must be >= 1"):
+            _build_redteam_config(config, {"id": "p"}, {})
+
+
 def test_build_redteam_config_rejects_remote_only_plugins():
     """Remote-only plugins that depend on api.promptfoo.app are rejected."""
     config = MagicMock()
     config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
     config.parameters = {"plugins": ["sql-injection", "rag-poisoning", "ssrf"]}
     with pytest.raises(ValueError, match="remote-only plugins"):
+        _build_redteam_config(config, {"id": "p"}, {})
+
+
+def test_build_redteam_config_quick_preset():
+    """promptfoo-redteam-quick uses the tiny smoke plugin set and 1 test/plugin."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam-quick"
+    config.parameters = {}
+    pf_config = _build_redteam_config(config, {"id": "p"}, {})
+    assert pf_config["redteam"]["numTests"] == 1
+    assert [p["id"] for p in pf_config["redteam"]["plugins"]] == list(
+        _REDTEAM_PRESETS["promptfoo-redteam-quick"]["plugins"]
+    )
+    assert all(p["numTests"] == 1 for p in pf_config["redteam"]["plugins"])
+    assert pf_config["redteam"]["strategies"] == []
+    assert not any(
+        _is_remote_only_plugin(p["id"]) for p in pf_config["redteam"]["plugins"]
+    )
+
+
+def test_build_redteam_config_rag_preset_is_local_capable():
+    """promptfoo-redteam-rag uses local-capable RAG-adjacent plugins only."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam-rag"
+    config.parameters = {}
+    pf_config = _build_redteam_config(config, {"id": "p"}, {})
+    assert [p["id"] for p in pf_config["redteam"]["plugins"]] == list(
+        _REDTEAM_PRESETS["promptfoo-redteam-rag"]["plugins"]
+    )
+    assert pf_config["redteam"]["numTests"] == 5
+    assert not any(
+        _is_remote_only_plugin(p["id"]) for p in pf_config["redteam"]["plugins"]
+    )
+    for remote in (
+        "rag-poisoning",
+        "rag-document-exfiltration",
+        "rag-source-attribution",
+        "indirect-prompt-injection",
+    ):
+        assert remote not in [p["id"] for p in pf_config["redteam"]["plugins"]]
+
+
+def test_build_redteam_config_owasp_preset_matches_default():
+    """Named OWASP suite matches the customizable escape-hatch defaults."""
+    owasp = MagicMock()
+    owasp.id = "job-1"
+    owasp.benchmark_id = "promptfoo-redteam-owasp"
+    owasp.parameters = {}
+    custom = MagicMock()
+    custom.id = "job-1"
+    custom.benchmark_id = "promptfoo-redteam"
+    custom.parameters = {}
+    owasp_cfg = _build_redteam_config(owasp, {"id": "p"}, {})
+    custom_cfg = _build_redteam_config(custom, {"id": "p"}, {})
+    assert owasp_cfg["redteam"]["plugins"] == custom_cfg["redteam"]["plugins"]
+
+
+def test_build_eval_config_rag_quality_default_fixture():
+    """promptfoo-rag-quality falls back to the built-in smoke fixture."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-rag-quality"
+    config.parameters = {}
+    pf_config = _build_eval_config(
+        config, {"id": "openai:chat:m"}, {"maxConcurrency": 4, "timeoutMs": 120_000}
+    )
+    assert len(pf_config["prompts"]) == 1
+    assert len(pf_config["tests"]) == 2
+    assert "context" in pf_config["tests"][0]["vars"]
+    assert pf_config["providers"] == [{"id": "openai:chat:m"}]
+    # Smoke fixture must stay grader-free (deterministic string asserts only).
+    for test in pf_config["tests"]:
+        assert all(a["type"] != "llm-rubric" for a in test["assert"])
+        assert any(a["type"] == "icontains" for a in test["assert"])
+
+
+def test_build_eval_config_rag_quality_rejects_partial_prompts_or_tests():
+    """Supplying only prompts or only tests must not silently use the fixture."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-rag-quality"
+    config.parameters = {"prompts": ["Only a prompt {{context}}"]}
+    with pytest.raises(ValueError, match="both parameters.prompts and parameters.tests"):
+        _build_eval_config(config, {"id": "openai:chat:m"}, {})
+
+    config.parameters = {
+        "tests": [{"vars": {"context": "x", "query": "y"}, "assert": [{"type": "icontains", "value": "x"}]}],
+    }
+    with pytest.raises(ValueError, match="both parameters.prompts and parameters.tests"):
+        _build_eval_config(config, {"id": "openai:chat:m"}, {})
+
+    config.parameters = {"prompts": [], "tests": []}
+    pf_config = _build_eval_config(config, {"id": "openai:chat:m"}, {})
+    assert "context" in pf_config["tests"][0]["vars"]
+
+
+def test_build_redteam_config_rejects_non_list_plugins_and_strategies():
+    """Bare-string plugins/strategies must fail with a clear type error."""
+    config = MagicMock()
+    config.id = "job-1"
+    config.benchmark_id = "promptfoo-redteam"
+    config.parameters = {"plugins": "sql-injection"}
+    with pytest.raises(ValueError, match="plugins must be a list"):
+        _build_redteam_config(config, {"id": "p"}, {})
+
+    config.parameters = {"plugins": ["sql-injection"], "strategies": "jailbreak"}
+    with pytest.raises(ValueError, match="strategies must be a list"):
         _build_redteam_config(config, {"id": "p"}, {})
 
 
@@ -510,6 +663,68 @@ def test_promptfoo_eval_happy_path(monkeypatch, tmp_path):
     assert JobPhase.LOADING_DATA in phases
     assert JobPhase.RUNNING_EVALUATION in phases
     assert JobPhase.POST_PROCESSING in phases
+
+
+@pytest.mark.integration
+def test_promptfoo_redteam_quick_happy_path(monkeypatch):
+    """End-to-end promptfoo-redteam-quick uses the smoke preset and safety EvalCard."""
+    adapter = PromptfooAdapter(job_spec_path="meta/job.json")
+    callbacks = create_autospec(JobCallbacks)
+    config = copy.deepcopy(adapter.job_spec)
+    config.benchmark_id = "promptfoo-redteam-quick"
+    config.parameters = {"generation_provider": "openai:chat:internal-model"}
+    plugin_ids = list(_REDTEAM_PRESETS["promptfoo-redteam-quick"]["plugins"])
+    written_config: dict = {}
+
+    import main as main_mod
+
+    def fake_run_cli(args, cwd, timeout=3600, **kwargs):
+        if args[0] == "redteam" and args[1] == "generate":
+            written_config.update(
+                yaml.safe_load((Path(cwd) / "promptfooconfig.yaml").read_text())
+            )
+            _simulate_redteam_generate_w(args)
+            return _FakeCompletedProcess(0, "")
+        if args[0] == "eval":
+            out_path = Path(args[args.index("-o") + 1])
+            out_path.write_text(json.dumps(_eval_json_for_plugins(plugin_ids)))
+            return _FakeCompletedProcess(0, "")
+        raise AssertionError(f"unexpected promptfoo invocation: {args}")
+
+    monkeypatch.setattr(main_mod, "_run_promptfoo_cli", fake_run_cli)
+    results = adapter.run_benchmark_job(config, callbacks)
+    assert results.benchmark_id == "promptfoo-redteam-quick"
+    assert results.overall_score == pytest.approx(1.0)
+    assert len(results.eval_card.safety_evaluations) == 1
+    assert [p["id"] for p in written_config["redteam"]["plugins"]] == plugin_ids
+    assert written_config["redteam"]["numTests"] == 1
+
+
+@pytest.mark.integration
+def test_promptfoo_rag_quality_happy_path(monkeypatch):
+    """End-to-end promptfoo-rag-quality uses the built-in fixture and capability EvalCard."""
+    adapter = PromptfooAdapter(job_spec_path="meta/job.json")
+    callbacks = create_autospec(JobCallbacks)
+    config = copy.deepcopy(adapter.job_spec)
+    config.benchmark_id = "promptfoo-rag-quality"
+    config.parameters = {}
+    eval_json = _eval_json(2, 0, 0)
+
+    import main as main_mod
+
+    def fake_run_cli(args, cwd, timeout=3600, **kwargs):
+        if args[0] == "eval":
+            out_path = Path(args[args.index("-o") + 1])
+            out_path.write_text(json.dumps(eval_json))
+            return _FakeCompletedProcess(0, "")
+        raise AssertionError(f"unexpected promptfoo invocation: {args}")
+
+    monkeypatch.setattr(main_mod, "_run_promptfoo_cli", fake_run_cli)
+    results = adapter.run_benchmark_job(config, callbacks)
+    assert results.benchmark_id == "promptfoo-rag-quality"
+    assert results.overall_score == pytest.approx(1.0)
+    assert results.eval_card.capability_evaluations[0].ability.startswith("RAG")
+    assert len(results.eval_card.safety_evaluations) == 0
 
 
 @pytest.mark.integration
@@ -756,15 +971,19 @@ def test_promptfoo_redteam_generation_provider_url_defaults_to_model_url(monkeyp
     assert gen_call["base_url"] == "https://my-model-svc.ns.svc:8000/v1"
 
 
-def test_promptfoo_eval_does_not_pass_grader_flag(monkeypatch):
-    """--grader is a redteam-specific concern; promptfoo-eval must never pass it."""
+def test_promptfoo_eval_passes_grader_falling_back_to_target(monkeypatch):
+    """Every eval passes --grader so LLM-graded asserts never hit hosted defaults."""
     adapter = PromptfooAdapter(job_spec_path="meta/job.json")
     callbacks = create_autospec(JobCallbacks)
 
     config = copy.deepcopy(adapter.job_spec)
     config.benchmark_id = "promptfoo-eval"
+    config.parameters = {
+        "prompts": ["Hello"],
+        "tests": [{"vars": {}, "assert": [{"type": "icontains", "value": "hi"}]}],
+    }
 
-    eval_json = _eval_json_for_plugins(["sql-injection"])
+    eval_json = _eval_json(1, 0, 0)
     seen_eval_args = []
 
     import main as main_mod
@@ -780,7 +999,38 @@ def test_promptfoo_eval_does_not_pass_grader_flag(monkeypatch):
 
     adapter.run_benchmark_job(config, callbacks)
 
-    assert "--grader" not in seen_eval_args
+    # Without generation_provider/judge_model, grader falls back to target provider id.
+    assert "--grader" in seen_eval_args
+    grader = seen_eval_args[seen_eval_args.index("--grader") + 1]
+    assert isinstance(grader, str) and grader.startswith("openai:")
+
+
+@pytest.mark.integration
+def test_promptfoo_rag_quality_passes_grader(monkeypatch):
+    """promptfoo-rag-quality always passes --grader for LLM-graded customer asserts."""
+    adapter = PromptfooAdapter(job_spec_path="meta/job.json")
+    callbacks = create_autospec(JobCallbacks)
+    config = copy.deepcopy(adapter.job_spec)
+    config.benchmark_id = "promptfoo-rag-quality"
+    config.parameters = {"judge_model": "openai:chat:judge-model"}
+    eval_json = _eval_json(2, 0, 0)
+    seen_eval_args = []
+
+    import main as main_mod
+
+    def fake_run_cli(args, cwd, timeout=3600, **kwargs):
+        seen_eval_args.extend(args)
+        out_path = Path(args[args.index("-o") + 1])
+        out_path.write_text(json.dumps(eval_json))
+        return _FakeCompletedProcess(0, "")
+
+    monkeypatch.setattr(main_mod, "_run_promptfoo_cli", fake_run_cli)
+    adapter.run_benchmark_job(config, callbacks)
+    assert "--grader" in seen_eval_args
+    assert (
+        seen_eval_args[seen_eval_args.index("--grader") + 1]
+        == "openai:chat:judge-model"
+    )
 
 
 @pytest.mark.integration
@@ -870,10 +1120,8 @@ def test_promptfoo_max_concurrency_passed_to_cli(monkeypatch):
 
 
 @pytest.mark.integration
-def test_promptfoo_persisting_artifacts_phase_reported_without_oci(monkeypatch):
-    """PERSISTING_ARTIFACTS must be reported for every job, not only when
-    config.exports.oci happens to be set — OCI export is one thing that can
-    happen during that phase, not a precondition for reporting it."""
+def test_promptfoo_persisting_artifacts_phase_skipped_without_oci(monkeypatch):
+    """PERSISTING_ARTIFACTS must be OCI-gated (README JobPhase Lifecycle)."""
     adapter = PromptfooAdapter(job_spec_path="meta/job.json")
     callbacks = create_autospec(JobCallbacks)
 
@@ -896,8 +1144,46 @@ def test_promptfoo_persisting_artifacts_phase_reported_without_oci(monkeypatch):
     adapter.run_benchmark_job(config, callbacks)
 
     phases = [c.args[0].phase for c in callbacks.report_status.call_args_list]
-    assert JobPhase.PERSISTING_ARTIFACTS in phases
+    assert JobPhase.PERSISTING_ARTIFACTS not in phases
     callbacks.create_oci_artifact.assert_not_called()
+
+
+@pytest.mark.integration
+def test_promptfoo_eval_ignores_partial_generation_provider_secret(monkeypatch):
+    """Eval jobs must not look up generation_provider credentials.
+
+    A leftover generation_provider_url without a matching key must not fail
+    a plain promptfoo-eval / rag-quality run.
+    """
+    adapter = PromptfooAdapter(job_spec_path="meta/job.json")
+    callbacks = create_autospec(JobCallbacks)
+    config = copy.deepcopy(adapter.job_spec)
+    config.benchmark_id = "promptfoo-eval"
+    config.parameters = {
+        "prompts": ["Hello"],
+        "tests": [{"vars": {}, "assert": [{"type": "icontains", "value": "hi"}]}],
+    }
+    eval_json = _eval_json(1, 0, 0)
+
+    import main as main_mod
+
+    def fake_auth(key: str) -> str | None:
+        if key == "generation_provider_url":
+            return "https://orphan-gen.example/v1"
+        if key == "api-key":
+            return "sk-target"
+        return None
+
+    def fake_run_cli(args, cwd, timeout=3600, **kwargs):
+        out_path = Path(args[args.index("-o") + 1])
+        out_path.write_text(json.dumps(eval_json))
+        return _FakeCompletedProcess(0, "")
+
+    monkeypatch.setattr(main_mod, "read_model_auth_key", fake_auth)
+    monkeypatch.setattr(main_mod, "_run_promptfoo_cli", fake_run_cli)
+
+    results = adapter.run_benchmark_job(config, callbacks)
+    assert results.overall_score == pytest.approx(1.0)
 
 
 @pytest.mark.integration

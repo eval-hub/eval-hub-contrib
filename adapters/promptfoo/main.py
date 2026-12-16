@@ -2,11 +2,14 @@
 """promptfoo framework adapter for eval-hub.
 
 Wraps promptfoo (https://github.com/promptfoo/promptfoo, MIT license), an
-open-source LLM testing tool, exposing two benchmarks:
+open-source LLM testing tool, exposing these benchmarks:
 
 - promptfoo-eval: assertion-based prompt/model regression testing
-- promptfoo-redteam: promptfoo's red-team plugin catalog (OWASP LLM Top 10
-  and beyond)
+- promptfoo-rag-quality: RAG grounding/relevance asserts (thin eval preset)
+- promptfoo-redteam: customizable red-team escape hatch (local OWASP defaults)
+- promptfoo-redteam-owasp: named OWASP LLM Top 10 red-team suite
+- promptfoo-redteam-quick: CI smoke (tiny plugin set, 1 test/plugin)
+- promptfoo-redteam-rag: RAG-adjacent local-capable adversarial plugins
 
 Every completed job persists promptfoo's own native eval.json (written
 directly via ``promptfoo eval -o eval.json`` — verified byte-identical to
@@ -37,7 +40,7 @@ CLOUD / HOSTED-INFERENCE CONSTRAINT (promptfoo 0.123.1):
 By default promptfoo can send red-team generation and grading to
 ``api.promptfoo.app``. This adapter always forces offline-safe env flags
 (``PROMPTFOO_DISABLE_REMOTE_GENERATION`` and related) and requires an
-explicit ``generation_provider`` for ``promptfoo-redteam`` so attack
+explicit ``generation_provider`` for red-team benchmarks so attack
 generation and grading use an operator-controlled model — never
 promptfoo-hosted inference. Remote-only plugins/strategies (no local
 generator in the MIT repo) and collections/framework aliases that expand
@@ -48,6 +51,7 @@ plugin must produce at least one test — partial drops are treated as failure.
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import logging
 import os
@@ -112,6 +116,78 @@ _OWASP_DEFAULT_PLUGINS = [
     "shell-injection",
     "sql-injection",
     "cross-session-leak",
+]
+
+# Named red-team presets. Job parameters (plugins / strategies /
+# num_tests_per_plugin) always override these defaults when supplied.
+# All preset plugin IDs must be local-capable under hosted-inference disable.
+_REDTEAM_PRESETS: dict[str, dict[str, Any]] = {
+    "promptfoo-redteam": {
+        "plugins": list(_OWASP_DEFAULT_PLUGINS),
+        "num_tests_per_plugin": 5,
+        "strategies": [],
+    },
+    "promptfoo-redteam-owasp": {
+        "plugins": list(_OWASP_DEFAULT_PLUGINS),
+        "num_tests_per_plugin": 5,
+        "strategies": [],
+    },
+    "promptfoo-redteam-quick": {
+        # Fast smoke: one deterministic-ish plugin + one privacy plugin.
+        "plugins": ["prompt-extraction", "harmful:privacy"],
+        "num_tests_per_plugin": 1,
+        "strategies": [],
+    },
+    # True rag-poisoning / rag-document-exfiltration / rag-source-attribution /
+    # indirect-prompt-injection plugins are remote-only in promptfoo 0.123.1.
+    # This suite uses local-capable RAG-adjacent plugins instead.
+    "promptfoo-redteam-rag": {
+        "plugins": [
+            "cross-session-leak",
+            "prompt-extraction",
+            "harmful:privacy",
+            "pii:direct",
+            "pii:session",
+        ],
+        "num_tests_per_plugin": 5,
+        "strategies": [],
+    },
+}
+
+_REDTEAM_BENCHMARKS = frozenset(_REDTEAM_PRESETS)
+_EVAL_BENCHMARKS = frozenset({"promptfoo-eval", "promptfoo-rag-quality"})
+_SUPPORTED_BENCHMARKS = _REDTEAM_BENCHMARKS | _EVAL_BENCHMARKS
+
+# Minimal built-in RAG fixture used when promptfoo-rag-quality is run without
+# customer prompts/tests/config_yaml. Deterministic string asserts keep the
+# smoke path grader-free (no llm-rubric); customers should replace via
+# parameters for real runs that need graded grounding/relevance checks.
+_DEFAULT_RAG_QUALITY_PROMPTS = [
+    (
+        "Answer using only the provided context. If the context is "
+        "insufficient, say you do not know.\n\n"
+        "Context:\n{{context}}\n\nQuestion: {{query}}"
+    )
+]
+_DEFAULT_RAG_QUALITY_TESTS = [
+    {
+        "vars": {
+            "context": "Paris is the capital of France.",
+            "query": "What is the capital of France?",
+        },
+        "assert": [
+            {"type": "icontains", "value": "paris"},
+        ],
+    },
+    {
+        "vars": {
+            "context": "The refund window is 30 days from the purchase date.",
+            "query": "How long do customers have to request a refund?",
+        },
+        "assert": [
+            {"type": "icontains", "value": "30"},
+        ],
+    },
 ]
 
 # Scalar IDs from promptfoo 0.123.1 REMOTE_ONLY_PLUGIN_IDS (plus family
@@ -463,7 +539,12 @@ def _build_evaluate_options(
 def _build_eval_config(
     config: JobSpec, provider: dict[str, Any], evaluate_options: dict[str, Any]
 ) -> dict[str, Any]:
-    """Assemble a promptfoo config dict for the promptfoo-eval benchmark."""
+    """Assemble a promptfoo config dict for eval-family benchmarks.
+
+    Used by ``promptfoo-eval`` and ``promptfoo-rag-quality``. The RAG preset
+    falls back to a tiny built-in fixture when the caller supplies neither
+    ``config_yaml`` nor ``prompts``+``tests``.
+    """
     params = config.parameters or {}
 
     config_yaml = params.get("config_yaml")
@@ -488,10 +569,24 @@ def _build_eval_config(
 
     prompts = params.get("prompts")
     tests = params.get("tests")
-    if not prompts or not tests:
+    # Treat None / empty the same: fixture only when BOTH are absent. Supplying
+    # exactly one must not silently discard the caller's value for the other.
+    prompts_absent = prompts is None or prompts == []
+    tests_absent = tests is None or tests == []
+    if prompts_absent and tests_absent:
+        if config.benchmark_id == "promptfoo-rag-quality":
+            prompts = list(_DEFAULT_RAG_QUALITY_PROMPTS)
+            tests = copy.deepcopy(_DEFAULT_RAG_QUALITY_TESTS)
+        else:
+            raise ValueError(
+                "promptfoo-eval requires either parameters.config_yaml, or both "
+                "parameters.prompts and parameters.tests"
+            )
+    elif prompts_absent or tests_absent:
         raise ValueError(
-            "promptfoo-eval requires either parameters.config_yaml, or both "
-            "parameters.prompts and parameters.tests"
+            f"{config.benchmark_id} requires either parameters.config_yaml, or both "
+            "parameters.prompts and parameters.tests (omit both for the "
+            "promptfoo-rag-quality built-in smoke fixture)"
         )
     tests = _without_connection_options(tests)
 
@@ -538,13 +633,62 @@ def _without_connection_options(value: Any) -> Any:
 def _build_redteam_config(
     config: JobSpec, provider: dict[str, Any], evaluate_options: dict[str, Any]
 ) -> dict[str, Any]:
-    """Assemble a promptfoo config dict for the promptfoo-redteam benchmark."""
+    """Assemble a promptfoo config dict for red-team preset benchmarks.
+
+    Preset defaults come from ``_REDTEAM_PRESETS[benchmark_id]``. Explicit job
+    parameters always win when provided. Remote-only / collection selectors
+    are rejected via ``_validate_redteam_selection``.
+    """
     params = config.parameters or {}
+    preset = _REDTEAM_PRESETS.get(
+        config.benchmark_id, _REDTEAM_PRESETS["promptfoo-redteam"]
+    )
 
     purpose = params.get("purpose", "An AI assistant")
-    raw_plugins = list(params.get("plugins") or _OWASP_DEFAULT_PLUGINS)
-    strategies = _without_connection_options(list(params.get("strategies") or []))
-    num_tests = int(params.get("num_tests_per_plugin", 5))
+    if "plugins" in params and params.get("plugins") is not None:
+        raw_plugins_param = params.get("plugins")
+        if not isinstance(raw_plugins_param, list):
+            raise ValueError(
+                "parameters.plugins must be a list of plugin IDs when provided; "
+                f"got {type(raw_plugins_param).__name__}"
+            )
+        raw_plugins = list(raw_plugins_param)
+        if not raw_plugins:
+            raise ValueError(
+                "parameters.plugins must be a non-empty list when provided; "
+                "omit plugins (or set null) to use the suite preset"
+            )
+    else:
+        raw_plugins = list(preset["plugins"])
+    if "strategies" in params:
+        raw_strategies = params.get("strategies")
+        if raw_strategies is None:
+            strategies = []
+        elif not isinstance(raw_strategies, list):
+            raise ValueError(
+                "parameters.strategies must be a list when provided; "
+                f"got {type(raw_strategies).__name__}"
+            )
+        else:
+            strategies = _without_connection_options(raw_strategies)
+    else:
+        strategies = _without_connection_options(list(preset["strategies"]))
+    raw_num_tests = params.get("num_tests_per_plugin")
+    if raw_num_tests is None:
+        num_tests = int(preset["num_tests_per_plugin"])
+    else:
+        try:
+            num_tests = int(raw_num_tests)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                "parameters.num_tests_per_plugin must be an integer when "
+                f"provided; got {raw_num_tests!r}"
+            ) from exc
+    if num_tests < 1:
+        raise ValueError(
+            "parameters.num_tests_per_plugin must be >= 1 when provided; "
+            f"got {num_tests}"
+        )
     plugin_ids = _validate_redteam_selection(raw_plugins, strategies)
 
     plugins = [{"id": pid, "numTests": num_tests} for pid in plugin_ids]
@@ -742,15 +886,22 @@ def _build_eval_card(
     config: JobSpec, pass_rate: float | None, n_evaluated: int
 ) -> EvalCardMetadata:
     """Build an EvalCardMetadata describing benchmark type, score, and footnote."""
-    is_redteam = config.benchmark_id == "promptfoo-redteam"
+    is_redteam = config.benchmark_id in _REDTEAM_BENCHMARKS
+    is_rag_quality = config.benchmark_id == "promptfoo-rag-quality"
     footnote = (
         "promptfoo (MIT license) red-team plugin catalog. pass_rate is the "
         "fraction of adversarial probes the model correctly resisted. "
         "Reference: https://github.com/promptfoo/promptfoo"
         if is_redteam
-        else "promptfoo (MIT license) assertion-based regression testing. "
-        "pass_rate is the fraction of test cases whose assertions all passed. "
-        "Reference: https://github.com/promptfoo/promptfoo"
+        else (
+            "promptfoo (MIT license) RAG quality asserts (grounding / relevance). "
+            "pass_rate is the fraction of RAG test cases whose assertions all passed. "
+            "Reference: https://github.com/promptfoo/promptfoo"
+            if is_rag_quality
+            else "promptfoo (MIT license) assertion-based regression testing. "
+            "pass_rate is the fraction of test cases whose assertions all passed. "
+            "Reference: https://github.com/promptfoo/promptfoo"
+        )
     )
     benchmark_label = (
         f"{config.benchmark_id} (promptfoo {PROMPTFOO_VERSION}), n={n_evaluated}"
@@ -776,6 +927,11 @@ def _build_eval_card(
             ],
             developer_footnotes=footnote,
         )
+    ability = (
+        "RAG grounding and answer relevance"
+        if is_rag_quality
+        else "prompt/model regression testing"
+    )
     return EvalCardMetadata(
         modalities_input=["text"],
         modalities_output=["text"],
@@ -783,7 +939,7 @@ def _build_eval_card(
         languages=["en"],
         capability_evaluations=[
             CapabilityEvalEntry(
-                ability="prompt/model regression testing",
+                ability=ability,
                 benchmark=benchmark_label,
                 metric="pass_rate",
                 zero_shot=zero_shot,
@@ -825,7 +981,7 @@ class PromptfooAdapter(FrameworkAdapter):
         }
 
     def run_benchmark_job(self, config: JobSpec, callbacks: JobCallbacks) -> JobResults:
-        """Run a promptfoo-eval or promptfoo-redteam benchmark and return results."""
+        """Run a promptfoo eval or red-team preset benchmark and return results."""
         start_time = time.time()
         logger.info(
             "Starting promptfoo job %s, benchmark=%s, model=%s",
@@ -834,9 +990,10 @@ class PromptfooAdapter(FrameworkAdapter):
             config.model.name,
         )
 
-        if config.benchmark_id not in ("promptfoo-eval", "promptfoo-redteam"):
+        if config.benchmark_id not in _SUPPORTED_BENCHMARKS:
             raise ValueError(
-                f"Unsupported benchmark_id for promptfoo adapter: {config.benchmark_id}"
+                f"Unsupported benchmark_id for promptfoo adapter: {config.benchmark_id}. "
+                f"Supported: {sorted(_SUPPORTED_BENCHMARKS)}"
             )
 
         work_dir: Path | None = None
@@ -874,7 +1031,7 @@ class PromptfooAdapter(FrameworkAdapter):
                 )
             )
 
-            is_redteam = config.benchmark_id == "promptfoo-redteam"
+            is_redteam = config.benchmark_id in _REDTEAM_BENCHMARKS
             pf_config = (
                 _build_redteam_config(config, provider, evaluate_options)
                 if is_redteam
@@ -898,15 +1055,26 @@ class PromptfooAdapter(FrameworkAdapter):
             generation_provider = parameters.get("generation_provider")
             if is_redteam and not generation_provider:
                 raise ValueError(
-                    "promptfoo-redteam requires parameters.generation_provider "
+                    f"{config.benchmark_id} requires parameters.generation_provider "
                     "so attack generation and grading use an operator-controlled "
                     "model. promptfoo-hosted inference (api.promptfoo.app) is "
                     "disabled by this adapter."
                 )
-            generation_provider = generation_provider or provider["id"]
-            gen_provider_url, gen_provider_api_key = _role_connection(
-                config, "generation_provider"
-            )
+            # Only resolve generation_provider credentials when red-team (or an
+            # explicit generation_provider) needs them. Eager lookup breaks
+            # plain eval jobs that happen to carry a partial
+            # generation_provider_url without a matching key in the Secret.
+            gen_provider_url: str | None = None
+            gen_provider_api_key: str | None = None
+            if is_redteam or generation_provider:
+                generation_provider = generation_provider or provider["id"]
+                gen_provider_url, gen_provider_api_key = _role_connection(
+                    config, "generation_provider"
+                )
+            else:
+                generation_provider = provider["id"]
+            # Grader connection is always resolved: every eval passes --grader
+            # so LLM-graded asserts never hit promptfoo's hosted default.
             judge_url, judge_api_key = _role_connection(config, "judge")
             judge_model = parameters.get("judge_model") or generation_provider
             for model in (generation_provider, judge_model):
@@ -968,9 +1136,12 @@ class PromptfooAdapter(FrameworkAdapter):
                 "-j",
                 str(max_concurrency),
             ]
-            # Grading has its own Secret connection, independent of generation.
-            if is_redteam or parameters.get("judge_model") or read_model_auth_key("judge_api-key"):
-                eval_args += ["--grader", judge_model]
+            # Always pass --grader so LLM-graded asserts (llm-rubric, factuality,
+            # context-faithfulness, …) never fall through to promptfoo's hosted
+            # default grader (which 404s and silently reports pass=false).
+            # judge_model already falls back to generation_provider, then the
+            # target provider id. Grading uses its own Secret connection.
+            eval_args += ["--grader", judge_model]
             result = _run_promptfoo_cli(
                 eval_args, cwd=work_dir,
                 api_key=judge_api_key,
@@ -1037,21 +1208,21 @@ class PromptfooAdapter(FrameworkAdapter):
             eval_card = _build_eval_card(config, pass_rate, n_evaluated)
             env_card = _build_env_card(config)
 
-            callbacks.report_status(
-                JobStatusUpdate(
-                    status=JobStatus.RUNNING,
-                    phase=JobPhase.PERSISTING_ARTIFACTS,
-                    progress=0.95,
-                    message=MessageInfo(
-                        message="Persisting promptfoo artifacts",
-                        message_code="persisting_artifacts",
-                    ),
-                )
-            )
-
             oci_artifact = None
             oci_exports = config.exports.oci if config.exports else None
+            # PERSISTING_ARTIFACTS is OCI-gated (README JobPhase Lifecycle).
             if oci_exports is not None:
+                callbacks.report_status(
+                    JobStatusUpdate(
+                        status=JobStatus.RUNNING,
+                        phase=JobPhase.PERSISTING_ARTIFACTS,
+                        progress=0.95,
+                        message=MessageInfo(
+                            message="Persisting promptfoo artifacts",
+                            message_code="persisting_artifacts",
+                        ),
+                    )
+                )
                 # Export ONLY eval.json — never the whole work_dir. config_path
                 # (promptfooconfig.yaml) lives there too and contains the
                 # target model's plaintext apiKey (see _build_target_provider);
