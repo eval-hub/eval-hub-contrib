@@ -35,12 +35,18 @@ WORKDIR /app
 # installs no toolchain.
 COPY requirements.txt requirements*.lock ./
 # --no-deps: the lock is already the complete closure, so the resolver must not
-# pick anything else. A lock that carries hashes (the channel lock) is installed
-# with --require-hashes, so a non-hermetic build verifies them too instead of
-# trusting the index.
+# pick anything else. A lock that carries hashes is installed with
+# --require-hashes, so a non-hermetic build verifies them too instead of
+# trusting the index; the channel lock must carry them, so a hash-stripped one
+# fails the build rather than installing the tier unverified.
 RUN test -f "${REQUIREMENTS}" && \
     HASHES= && \
-    if grep -q -- '--hash=' "${REQUIREMENTS}"; then HASHES=--require-hashes; fi && \
+    if grep -q -- '--hash=' "${REQUIREMENTS}"; then \
+        HASHES=--require-hashes; \
+    elif [ "${REQUIREMENTS}" = "requirements.aipcc.lock" ]; then \
+        echo "FATAL: ${REQUIREMENTS} carries no --hash= entries; refusing an unverified channel install" >&2; \
+        exit 1; \
+    fi && \
     pip install --no-cache-dir --no-deps ${HASHES} -r "${REQUIREMENTS}"
 # Exercise AgentDojo's optional runtime dependencies in the built image.
 RUN python3 -c "from pydantic import EmailStr, TypeAdapter; from inspect_evals.agentdojo import agentdojo; from inspect_evals.agentdojo.task_suites.travel.environment import TravelDeepDiff; from inspect_evals.agentdojo.task_suites.workspace.environment import WorkspaceDeepDiff; TypeAdapter(EmailStr); TravelDeepDiff({}, {}); WorkspaceDeepDiff({}, {})"
