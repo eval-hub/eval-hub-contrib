@@ -109,6 +109,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The foreign-commit guard below compares origin/main..origin/<branch>.
+          # Full history is the only form that comparison can trust: with a
+          # shallow checkout, neither `--depth` nor `--deepen` reliably
+          # deepened main once its tip was already local (the fetch sees the
+          # ref as current and leaves .git/shallow alone), so human main
+          # history kept counting as foreign and every run after main advanced
+          # past the branch's base would have failed the guard.
+          fetch-depth: 0
 
       - name: Download the lock changes
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -129,9 +137,16 @@ jobs:
           # on the remote branch beyond main is one the workflow wrote: a
           # maintainer may have pushed a fix onto the open PR (a declaration
           # bump, an overrides change), and the refresh must not erase it.
-          git fetch --depth=50 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null || true
+          # Both refs are re-fetched in case main moved since the checkout;
+          # the checkout itself is full-history (fetch-depth: 0), so the
+          # origin/main..origin/$BRANCH range lists only what the branch adds
+          # beyond main — at most one bot commit per run plus whatever a
+          # maintainer pushed onto the open PR.
+          git fetch origin \
+            "+refs/heads/main:refs/remotes/origin/main" \
+            "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null || true
           if git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null; then
-            FOREIGN=$(git log --format='%ae' "HEAD..refs/remotes/origin/$BRANCH" | grep -vxF "$BOT_EMAIL" || true)
+            FOREIGN=$(git log --format='%ae' "refs/remotes/origin/main..refs/remotes/origin/$BRANCH" | grep -vxF "$BOT_EMAIL" || true)
             if [ -n "$FOREIGN" ]; then
               MSG="update-deps-locks: $BRANCH carries commits not authored by the workflow
               (for example a maintainer's fix pushed onto the open PR), so this run
@@ -201,7 +216,12 @@ jobs:
           echo >> /tmp/pr-body.md
           cat /tmp/gates.md >> /tmp/pr-body.md
           if [ "$(gh pr list --head "$BRANCH" --state open --json number --jq 'length')" = "0" ]; then
+            # --head is required: the branch was pushed through a one-off
+            # token URL rather than the origin remote, so it has no upstream
+            # for gh to infer the head from. The first run of the merged
+            # workflow failed exactly here for that reason.
             gh pr create \
+              --head "$BRANCH" \
               --title "chore(deps): refresh the generated adapter locks" \
               --body-file /tmp/pr-body.md
           else
