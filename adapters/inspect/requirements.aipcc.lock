@@ -1,0 +1,883 @@
+# GENERATED FILE — do not edit. Change requirements.txt, then run `make deps`.
+#
+#   adapter      inspect
+#   purpose      AIPCC channel resolution — RHOAI image and Hermeto prefetch
+#   index        https://packages.redhat.com/api/pypi/public-rhai/cpu-torch2.13-el9.8/simple/
+#   python       3.12
+#   platforms    x86_64, aarch64, ppc64le, s390x
+#   declaration  requirements.txt (pins sha256 329510f23b3c3f82)
+#   generator    uv pip compile requirements.txt --python-version 3.12 --python-platform x86_64-manylinux_2_34, aarch64-manylinux_2_34, ppc64le-manylinux_2_34, s390x-manylinux_2_34 --generate-hashes --no-build
+#
+
+--index-url https://packages.redhat.com/api/pypi/public-rhai/cpu-torch2.13-el9.8/simple/
+
+agent-client-protocol==0.12.1 \
+    --hash=sha256:d1f1618573453dc83274787955db48b03cdb78272fe4eb26e2cbd29afc75663f
+    # via
+    #   -r adapters/inspect/requirements.txt
+    #   inspect-ai
+    #   inspect-swe
+aiobotocore==3.10.0 \
+    --hash=sha256:2c62432aa0fd8775beb6cf35b1cc37301efb0fab642e8e7ff81bf1a77d9e7005
+    # via
+    #   inspect-ai
+    #   s3fs
+aiohappyeyeballs==2.7.1 \
+    --hash=sha256:6c06961fde24f3f847939e288b8e6398973752c358a58cdc067115f8fe87a35d
+    # via
+    #   aiohttp
+aiohttp==3.14.5 \
+    --hash=sha256:29a202546033449413394eec897b7c5d78c3d2a1f8f04eefe7ef0a612541b2db \
+    --hash=sha256:4ab516f59c99f77b64159925a070e08952b919aef99d8ead02755639f2a6de7b \
+    --hash=sha256:95553d712c656ca0764d77fe09cd4a19da99dcc9f3c4209e0fc3093c8a7a7075 \
+    --hash=sha256:acdbb632b7d57d1882e12fe2a0ddc9bc021a2dee01e3c1163a75e495c175298c
+    # via
+    #   aiobotocore
+    #   s3fs
+aioitertools==0.13.0 \
+    --hash=sha256:a0a514b4fc5db7b26bbd04ca324f5cdf84dafb2bc3f125506008203fd4180787
+    # via
+    #   aiobotocore
+aiosignal==1.4.0 \
+    --hash=sha256:b26e9244ccbbf6c905df882014bf4f5c8b6922f697b1761e86450c1346592c07
+    # via
+    #   aiohttp
+annotated-doc==0.0.7 \
+    --hash=sha256:232bb774c864be5c99b3424d19d7d0dc2410ae16fa14e989283bffdce05dfefd
+    # via
+    #   fastapi
+annotated-types==0.8.0 \
+    --hash=sha256:20c363a73ef38607a829a6697a8d43dfb355b71bdd2d3f2fe03e0a4f5c53b7be
+    # via
+    #   pydantic
+anthropic==2.20.0 \
+    --hash=sha256:6b4dff11eb507d17e02881a1a79def0dcb8d456f54d393691770e85e33dd4c50
+    # via
+    #   petri-bloom
+antlr4-python3-runtime==4.11.1 \
+    --hash=sha256:deaa4772a1b8a218e10fff0e1174a07ec5cc72a2bc98c3aa4d90660f82eee614
+    # via
+    #   inspect-evals
+anyio==4.16.0 \
+    --hash=sha256:fc71b86c5725b658b4ed7b3c9675c1487c8a09398be78357d3ae3c9bae2c9a97
+    # via
+    #   anthropic
+    #   eval-hub-sdk
+    #   fastapi
+    #   google-genai
+    #   httpx
+    #   httpx2
+    #   inspect-ai
+    #   inspect-petri
+    #   inspect-scout
+    #   inspect-swe
+    #   openai
+    #   petri-bloom
+    #   sse-starlette
+    #   starlette
+attrs==26.1.0 \
+    --hash=sha256:f2ac9d9129b0cef2fdf5859ac82adab26cc17475ea99701bf8934afa4db157d8
+    # via
+    #   aiohttp
+    #   jsonlines
+    #   jsonschema
+    #   referencing
+backoff==2.2.1 \
+    --hash=sha256:bf6889e626374c61cb8e651fcbcda8a7368407ade84ebff6420852ad1fbf568e
+    # via
+    #   inspect-evals
+beautifulsoup4==4.15.0 \
+    --hash=sha256:77680c0dcb3dcd496c20ced477582e2f9c307ec5b9b73dcc8e5acc7e8f65d8ee
+    # via
+    #   inspect-ai
+boto3==1.43.117 \
+    --hash=sha256:2ebfa6bf99396c7317106c6e94e3975142a2aba0721265ddfc364cda752de4d2
+    # via
+    #   inspect-ai
+botocore==1.43.117 \
+    --hash=sha256:396feefbe5034235cefd4430950b8494ebdd7a0ee312bb4c2cac3d282c0e6e1b
+    # via
+    #   aiobotocore
+    #   boto3
+    #   s3transfer
+certifi==2026.11.20 \
+    --hash=sha256:d5fce327220d9254c16d7d87f51c62f5a4e4a89bc99a199b087837179ca907f8
+    # via
+    #   -r adapters/inspect/requirements.txt
+    #   httpcore
+    #   httpx
+    #   requests
+cffi==2.1.1 \
+    --hash=sha256:01cb95e51c71957cc17c2b71a6bea76a8a9fd5c4e444e6f69e69aacd100910f6 \
+    --hash=sha256:7123bebb7e015332260e23440f5dbf77da6a21fd386855ef304c368047209e8b \
+    --hash=sha256:ae0ee3bab20eda5bac76b79b440dbdced94f012a7d451e36c014d1e21a1845f8 \
+    --hash=sha256:e3f14bab9c26b799565e7f7c9dba5b03d4bb8ba4e9e0752d6b691f3cea26e696
+    # via
+    #   cryptography
+charset-normalizer==3.5.3 \
+    --hash=sha256:a4eea72fbab349658f7dcd0433dc7ce358e0649224d5fb753eaf0f1afe3828ca
+    # via
+    #   requests
+click==8.5.1 \
+    --hash=sha256:78e321eca9b64e3feab6295a7844d76c7b69f10a4049163c8013b1524e7322e2
+    # via
+    #   huggingface-hub
+    #   inspect-ai
+    #   inspect-petri
+    #   inspect-scout
+    #   nltk
+    #   olot
+    #   petri-bloom
+    #   uvicorn
+cloudpickle==3.1.3 \
+    --hash=sha256:57a4026c6412bf90202df570d84f98c430e39e6edcf58a08549d4a38446ac92d
+    # via
+    #   inspect-scout
+    #   joblib
+cryptography==51.0.1 \
+    --hash=sha256:59f2289c118d3483281f9e60fd2117d95dd20d6ec1a2e1db776473db842cde14 \
+    --hash=sha256:7ca44a06e56d42050d562ae8872a2f22b73e06c2c29cd6c003e92f6781f0691b \
+    --hash=sha256:c6110d62267ef70f7efae550d5a3212ad67e74eff947e3a6e498ef9d701ea75b \
+    --hash=sha256:c6c267504311521b585fe0f05fb61e3c9fc2d6fdb56db5601d67b71b5866e1f7
+    # via
+    #   google-auth
+datasets==5.2.0 \
+    --hash=sha256:a913e604397330187a44b1ed524dd2a5f76bf5b7a006c53b3c2b0c12a7d2c2dd
+    # via
+    #   inspect-evals
+debugpy==1.8.22 \
+    --hash=sha256:0a2e12206d6e552dc8dfddb45466fba108e516b0911b4316c386f15303f2e52c \
+    --hash=sha256:275842cbb877101497ef56db76cd49736d979ed70e89725a118518ec11bcee8b \
+    --hash=sha256:67f1df2ffa126ae599b0f0857f7823ffca3d9b360c3d3af63a6f11cf69c184df \
+    --hash=sha256:6f7e6f01e07861ffbd2d178e96f174541798150e8ac6ae8b2c72d6b049873872
+    # via
+    #   inspect-ai
+deepdiff==9.3.0 \
+    --hash=sha256:9f55d59651e35bc5951ac8970aaf3bc10e67fc81c61040229b587631cfc91af0
+    # via
+    #   inspect-evals
+defusedxml==0.7.1 \
+    --hash=sha256:f0df5a6bb3f3bc85596668ed85141d72b65bde258167f1bdb693cac929691fc0
+    # via
+    #   nltk
+dill==0.4.1 \
+    --hash=sha256:d7c6e083084c144e25b3db984a8255658c3b5937ca9a7e7a6bc7d0deee09336a
+    # via
+    #   datasets
+    #   multiprocess
+distro==1.9.0 \
+    --hash=sha256:683556d8f500bcf962c012ddf7e526b7beea6e010df5e0d9f056bec0b4b835de
+    # via
+    #   google-genai
+dnspython==2.9.2 \
+    --hash=sha256:cd4a8fa8aed4e43855dced081a7e7caf08ae57daf75e561ec99f1112d8603bc2
+    # via
+    #   email-validator
+docstring-parser==0.18.0 \
+    --hash=sha256:670b98f396abd42e66b2c76f5920ead3a09350476a00cde57ae97b86c84bb220
+    # via
+    #   anthropic
+    #   inspect-ai
+duckdb==2.0.1 \
+    --hash=sha256:0833375570ed7aa7792e4a582694263bcbc0f9cbc25513806e3f7f19c1168221 \
+    --hash=sha256:26fff774d2ae65dab79cb2976e11cacc4ddebd324e5820c84a577f85b05addbc \
+    --hash=sha256:27193c8eb9393d24513053ee6f4863a15c270116e622fa0bf974789f1f9c2530 \
+    --hash=sha256:94098cbe9347ec6b838fb48ed60e1ab7039155b54170e424ba8b247bbe9200f4
+    # via
+    #   inspect-scout
+email-validator==2.4.0 \
+    --hash=sha256:a970d2d25a61818f85bd036fa1401b88217a307c443c6b8ea71a390d14785f9c
+    # via
+    #   pydantic
+eval-hub-sdk==1.0.7 \
+    --hash=sha256:ffafdbeaf1c3eb4418e50a2467525f816bac46860b90c804347879bef86ad7a6
+    # via
+    #   -r adapters/inspect/requirements.txt
+fastapi==0.168.0 \
+    --hash=sha256:7143467fdf2d28c3c0f7feeca443dafdc76f951eccdf9729f3f03627ef6d85ea
+    # via
+    #   inspect-ai
+    #   inspect-scout
+filelock==4.5.3 \
+    --hash=sha256:157751915e7bba6c57b53433d5fe8c1f661d0bbc7d3d53c0c57ab630a61a2439
+    # via
+    #   datasets
+    #   huggingface-hub
+frozenlist==1.8.0 \
+    --hash=sha256:0587167d1466b423985fa29ab853c521248684cb316bf7f95ea4a30d541638aa \
+    --hash=sha256:3b732efa0871a39f0dc8591f59fee9467a3d6676933a024efd979a5d00bb2fab \
+    --hash=sha256:712214e38d96867f2da5ceac6a1c6cb5652e01e4f398f63c1bffdfe7262c4edb \
+    --hash=sha256:c324ccd09f5a78025c7d4b3af24bb906bb911c9d8d84d06f443932018676c365
+    # via
+    #   aiohttp
+    #   aiosignal
+fsspec==2026.6.0 \
+    --hash=sha256:cd6a0f1e08c3f5b9278b58c59341d8ed77564436fb77b927abfcc63215567a55
+    # via
+    #   datasets
+    #   huggingface-hub
+    #   inspect-ai
+    #   s3fs
+    #   universal-pathlib
+google-auth==2.63.5 \
+    --hash=sha256:6c617d7512739b31d7ce4d0a687996a7de90bd6e36cf54a2c103af5cbaf8255c
+    # via
+    #   google-genai
+google-genai==3.9.0 \
+    --hash=sha256:17e0362b235fd6a638ceb18ac651c4080fde5944bddc397e84b12dcfe8f08ad1
+    # via
+    #   petri-bloom
+googleapis-common-protos==1.76.0 \
+    --hash=sha256:6486c1374148ca704e166f4e25044c2d6af4bcf50914f361bbe154db613d8615
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+grpcio==1.86.0 \
+    --hash=sha256:02917c53673cc8574a9327f789f896b54382e8c5ef5a00b9ba7a4be3c192f8cf \
+    --hash=sha256:78d9e0d645d1942fcc0d53212d6f11bbfc1b9d205cda8c63a3bb89909b1e9cf7 \
+    --hash=sha256:8905fccbe711ed5bf1083577d3ecdac6520fbef8627ef3c68d8e3e52437b70df \
+    --hash=sha256:eee76377c2a9305b9796e45e13cffe657cde6c639a497b34ba2f134182fdbfc3
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+h11==0.16.0 \
+    --hash=sha256:5909426ffeaf28506962b9a6c1bc923f6a00865dc35f6168dabe9a5d65267ed4
+    # via
+    #   httpcore
+    #   httpcore2
+    #   uvicorn
+hf-xet==1.8.2 \
+    --hash=sha256:78cc2062a29d03f216d1c25931b0ca1a175bd5785a9c6fc8b47554404af5cb02 \
+    --hash=sha256:b5eca3391ed50525d36cacf7addafc2de79e587b3469b5859e7f337cf68de56b \
+    --hash=sha256:c02223e382830371384c6ccb9b92b481fa2f7492b546d157f080148a26767888 \
+    --hash=sha256:d3ba3ecbd578061939bd6d3ad927bd8d9c4c22ea5bd0f78677401531a2325f79
+    # via
+    #   huggingface-hub
+    #   inspect-evals
+httpcore==1.0.9 \
+    --hash=sha256:b59e28c75717c4fcae87682302106837ff0b75ed1c598445cf21e50068bea322
+    # via
+    #   httpx
+httpcore2==2.18.1 \
+    --hash=sha256:654399401eabc78e662501705434b4039850ffe07d69d589308b4d59ccd4f2fc
+    # via
+    #   httpx2
+httpx==0.29.0 \
+    --hash=sha256:fd6b01b0e100daa0fcf6917576b427ba0684d1d08702e96ab709a9d4412dcba4
+    # via
+    #   eval-hub-sdk
+    #   inspect-ai
+    #   inspect-evals
+    #   inspect-swe
+httpx2==2.18.1 \
+    --hash=sha256:d6782542af9e024c434b09d4f526be65520af2b4c8c445017810467bd39fcc62
+    # via
+    #   anthropic
+    #   google-genai
+    #   huggingface-hub
+    #   openai
+huggingface-hub==2.7.0 \
+    --hash=sha256:005ed30fa5e05bd1f2ce1a6c3ec1ead1840e4b3b1edae8183ca535340933bbf6
+    # via
+    #   datasets
+    #   inspect-evals
+idna==3.22 \
+    --hash=sha256:13144c6970edda6e37817f6a082e09d356d061d4f1c8170ffce794b29e2ed402
+    # via
+    #   anyio
+    #   email-validator
+    #   httpx
+    #   httpx2
+    #   requests
+    #   yarl
+ijson==3.6.0 \
+    --hash=sha256:1cfc00ea2517800d7a666563b999e21bfb47408b7c550bd194e8e50a5f3ee383
+    # via
+    #   inspect-ai
+    #   inspect-scout
+importlib-metadata==10.2.0 \
+    --hash=sha256:63875aac33b66451854f3417f0a10b4cde99a2a8cf1b3354e72f2c5d54e190d7
+    # via
+    #   eval-hub-sdk
+    #   inspect-scout
+inspect-ai==0.3.278 \
+    --hash=sha256:b83ee5500c313bb80b406d42c6dbceb39d6c624e42c7727f05559a7a373557bd
+    # via
+    #   -r adapters/inspect/requirements.txt
+    #   inspect-evals
+    #   inspect-petri
+    #   inspect-scout
+    #   inspect-swe
+    #   petri-bloom
+inspect-evals==0.26.0 \
+    --hash=sha256:6d2e96b8008152e1926c2155ad1779dd1b61adb0bf99e758d5fb3dba378fcc3a
+    # via
+    #   -r adapters/inspect/requirements.txt
+inspect-petri==3.1.1 \
+    --hash=sha256:3dff72a00ee431f83ccc8163a3dcab7e34739aee66180a58e6d0f0e025677956
+    # via
+    #   -r adapters/inspect/requirements.txt
+    #   petri-bloom
+inspect-scout==0.5.5 \
+    --hash=sha256:5bd59b3a010fd84ae383fc76f2de43452c5e4ddac40854b9b1c0f35cf543e0e0
+    # via
+    #   inspect-petri
+inspect-swe==0.2.72 \
+    --hash=sha256:2bd0917df4c03ffe5406d6cfc58c8dfccef58cc344178ba87948e8eae7b4e622
+    # via
+    #   inspect-scout
+jinja2==3.1.6 \
+    --hash=sha256:f3610ab9c1e7c93cb3b1ee55afb34bc4cf3115954444b2b1bd8846d5d08ea9f1
+    # via
+    #   inspect-evals
+    #   inspect-scout
+jiter==0.19.0 \
+    --hash=sha256:0156faf04f49f426548fda3758a5f484595488deef12697002a01d8667b4a082 \
+    --hash=sha256:7b05f8e168d5ea8ba2a30eea5c1d6853026e0298b541d2a7694f7b4d7153f3f6 \
+    --hash=sha256:987729901dc0d01d15dedf35dc267e9c90ef07626cbc75293f1356d34e03c6ac \
+    --hash=sha256:d922eefd27bbad1d1c846e6049658433122e25f835c8ba4e1d121e1eb3310d36
+    # via
+    #   anthropic
+    #   openai
+jmespath==1.1.0 \
+    --hash=sha256:6586d1eae0ee70b9146554755f80858520de0044db25fe6d5bb7daa487ed6fcb
+    # via
+    #   aiobotocore
+    #   boto3
+    #   botocore
+joblib==1.6.0 \
+    --hash=sha256:53e5065c037fa756f073f98ba71a66861260e8efbdd0131ea1b6d4c78a088ce0
+    # via
+    #   nltk
+jsonlines==4.0.0 \
+    --hash=sha256:249c87e882f8795f4ce70be86d131f343379dd9ccc4fc3aacd56a4b0c202cb37
+    # via
+    #   inspect-ai
+    #   inspect-scout
+jsonpatch==1.48 \
+    --hash=sha256:fb3982c9dd2d675010e60e9b3e07bda72b6a113e31804c2ee07489a064f3758f
+    # via
+    #   inspect-ai
+jsonpath-ng==1.17.0 \
+    --hash=sha256:21fc48933f1e3af953669721eb64574caa206fc62a3fc4b6cd39b60f2ba74866
+    # via
+    #   inspect-ai
+jsonpointer==3.12 \
+    --hash=sha256:d3b6356c4c64a97f5da4ec28c43b7f3a2d68641f75e3eee8fcdb758d206b06ca
+    # via
+    #   jsonpatch
+jsonref==1.1.0 \
+    --hash=sha256:0083f53bae4b8961c2e588d08db77dc20fc43513886c645c8cd5fb6ff433d579
+    # via
+    #   inspect-ai
+jsonschema==4.26.0 \
+    --hash=sha256:75147fff44127f10012be008a9e16e857d3ac7671aa8a80c61e8995cd149e811
+    # via
+    #   inspect-ai
+    #   inspect-scout
+    #   oras
+jsonschema-specifications==2025.9.1 \
+    --hash=sha256:b7e8d9e31ac4eb1d0534fc8f53ea4688bee48820dfc9d07b7ad71ef0c274cfae
+    # via
+    #   jsonschema
+lazy-importer==0.1.0 \
+    --hash=sha256:116a0ce34327e21a9850144234c983a12c45be751c6582ac8b31097510e8ba4e
+    # via
+    #   importlib-metadata
+libcst==1.9.0 \
+    --hash=sha256:3c40dd8731023f33d9609eba2f34a5b40b61b610512f35fcff70f7b76df48ce8 \
+    --hash=sha256:6c12818b1790c31e5cbae1f15c91661be969afae174ef2146c23a695f585f1f2 \
+    --hash=sha256:95cb32d5a67e3bb74e238e1f5f583fa83d7bc7690a3b7b57b270d6446568a874 \
+    --hash=sha256:a1563f12b66102ca1263f580ebf574524752dc027509fe52b39c9d640fda175f
+    # via
+    #   inspect-scout
+linkify-it-py==2.2.1 \
+    --hash=sha256:c7f6f4227d1792bf6896b63a05dc2116464ae163cb6732569baf25c56c0cd6b9
+    # via
+    #   markdown-it-py
+markdown-it-py==4.3.0 \
+    --hash=sha256:365842b7facc3a9228ad7f85d272c32b1df7eaf971237142b5aa0347dc69e540
+    # via
+    #   inspect-ai
+    #   mdit-py-plugins
+    #   rich
+    #   textual
+markupsafe==3.0.4 \
+    --hash=sha256:2732e9ad81a2dc720f2eda72cf4ad3b56fb0bf9883521b515c9cf4af1e079d29 \
+    --hash=sha256:5903c48a58b73aed097d9bf0ae7cb3ee3c05173fc8d27491a5d67035f3347b72 \
+    --hash=sha256:cce374b320525b49306dce3c5534188d4c08c8be2d69bc8b1d654813e0e4c691 \
+    --hash=sha256:d7a0e73fb7225a400054e5081ae93360a6f12d74585f89ab5206752275e81cbd
+    # via
+    #   jinja2
+mdit-py-plugins==0.7.0 \
+    --hash=sha256:67c3c7efda6c8e5a531b20993390c53aabe9e6d46474e87fc12a01017b078f1b
+    # via
+    #   textual
+mdurl==0.1.2 \
+    --hash=sha256:8f201a35189614c10f7c6b10fde1724b6bbcfba586b454c00c3c400c92c3ecd0
+    # via
+    #   markdown-it-py
+mmh3==5.3.2 \
+    --hash=sha256:076294c8428cb64e42aa5bab3bdf391494023676a3d0c187c6895b4d42d3c7b9 \
+    --hash=sha256:950e755c5ad83a1dd2c49c794854f1a73c9b059078d3147afb4b94d5476e9955 \
+    --hash=sha256:b870f4e396ac1c34e13e2774e38ec67b677855ea13409d24d8ac20320927348b \
+    --hash=sha256:ba5237347589c22936b8e6f92db8d97595db907a4f385b426892ac321eb05a75
+    # via
+    #   inspect-ai
+    #   inspect-scout
+mpmath==1.3.0 \
+    --hash=sha256:6b77d46449d40fe3686e4638e599412b20ba2fc91f1a3eff008b15f233b464b4
+    # via
+    #   inspect-evals
+    #   sympy
+multidict==7.2.1 \
+    --hash=sha256:bf27ac2d83d8d3b7a6ca83133c7a545a46255da3c3d1b90a52c4fd2c5337095c \
+    --hash=sha256:cf5a1195140c613e560391a0fffdd4e6d8985b15ea5708402065a50ec473f3fa \
+    --hash=sha256:e17c0576d5a2d426785be641a12d88ff506bdc2a09416eda52d8727ba56b2e1d \
+    --hash=sha256:ec0d396169a699c54940e7610f8d5c77440b12b0859dbcf4e113fcd03e19a497
+    # via
+    #   aiobotocore
+    #   aiohttp
+    #   yarl
+multiprocess==0.70.16 \
+    --hash=sha256:15930e23ae04b910aee1b3dcbefa702abfd31f376a1c12159064b7b09cdb0788
+    # via
+    #   datasets
+nest-asyncio==1.6.0 \
+    --hash=sha256:37feb3b1d516f4a9321a62fd1466b5823e7b4b20483ad7e73a364b9f203e97c2
+    # via
+    #   inspect-swe
+nest-asyncio2==1.7.4 \
+    --hash=sha256:25b3fd825acff0661305d4f0d784d880c9c43dd2b6ddcfc0fab5fc5f1de7cb96
+    # via
+    #   inspect-ai
+    #   petri-bloom
+nltk==3.10.4 \
+    --hash=sha256:2b01e240bce14c2404ff4d4efab1e9442e95ea5ed392750342b35f034169827b
+    # via
+    #   -r adapters/inspect/requirements.txt
+numpy==2.5.5 \
+    --hash=sha256:046ea43d3a689b0ff1459b5cd140e152de0c2ee529bb74ab46283c10bc2fd43d \
+    --hash=sha256:2fc934ce413eabf795703578250a06cca93f1c98be00bf80e802f8dfc08d6c39 \
+    --hash=sha256:9e3356f1fcb5222a6f8abf4a5f437c87a4b46f75459560f2a5b5add636edcab8 \
+    --hash=sha256:efd68bee3c44fbfca780ee602f47e9596ad7939b98b2fec80d5b1c8970f63bdf
+    # via
+    #   datasets
+    #   inspect-ai
+    #   inspect-evals
+    #   pandas
+olot==1.2.2 \
+    --hash=sha256:052f531b002cec7ed296c529aa4dd97592d170cf73edc49ec8c6a24a11c6de7a
+    # via
+    #   eval-hub-sdk
+openai==3.24.0 \
+    --hash=sha256:0dac82c49598c2b82ab04c989ff5a13be466cd6645791ea96a4cd2c064615218
+    # via
+    #   -r adapters/inspect/requirements.txt
+    #   petri-bloom
+opentelemetry-api==1.46.1 \
+    --hash=sha256:e7198c06a53a92cc76ef4ad7769f7260088aa86a1be8346f70c6d9bb4b7d3815
+    # via
+    #   anthropic
+    #   eval-hub-sdk
+    #   fastapi
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-otlp-common==0.67b1 \
+    --hash=sha256:bf40f9891085dbb263d578a04d30fe79251ad3eeff0642a236f90fc6a372947d
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-exporter-otlp-proto-common==1.46.1 \
+    --hash=sha256:85736643836df8ea1df45a641c6139006d23a421b828590aa22a6fd7f3c7ad4f
+    # via
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-exporter-otlp-proto-grpc==1.46.1 \
+    --hash=sha256:9fafa892de5586f82d1ede308c18fb8639e6e25142dd4e925864408a0288c5a0
+    # via
+    #   eval-hub-sdk
+opentelemetry-proto==1.46.1 \
+    --hash=sha256:3226787af5994b79abe5d7cf30ada8b77a6aec286eaca9de998f9c9c8a6d2f44
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-sdk==1.46.1 \
+    --hash=sha256:3fc9e8402995fa4298876d85e6e61e5462c4ee947c45bde5e94527d6f675a164
+    # via
+    #   eval-hub-sdk
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-semantic-conventions==0.67b1 \
+    --hash=sha256:e789b3e3c33498ce6e95f61e3456628b93e308277086d963f6e8e3d656672b7b
+    # via
+    #   opentelemetry-sdk
+oras==0.2.44 \
+    --hash=sha256:72105b78b0d7248940a7501b199ed4befc2aa59112225d77d0e8ca11bfe5c59d
+    # via
+    #   eval-hub-sdk
+orderly-set==5.5.0 \
+    --hash=sha256:103b4868a92b7a86c91ae9b9766398c8245a0de1fd9c08ef20db29be2d728c16
+    # via
+    #   deepdiff
+packaging==26.4 \
+    --hash=sha256:a535b3411906ee269d941b6e43a3e167d3dd6746929802fb287f9d1f5acccb09
+    # via
+    #   datasets
+    #   huggingface-hub
+pandas==3.1.2 \
+    --hash=sha256:427a3442aa0dce34fc00177cd7253ec88b1a1019f95b051b65d1318a85e8974b \
+    --hash=sha256:7a5ca65da1820b0652f5806b3f88811e4788b35e2949dd34f1f9c920cd072854 \
+    --hash=sha256:a0f1436511dc191bc29c5e6952430bba530c7d464553e9d60a23c1c066d04d4d \
+    --hash=sha256:b00cde973cd67a5e71eb96a07e95d9b31ef7cd3efd552f5aa80b6c6288bf043c
+    # via
+    #   datasets
+    #   inspect-scout
+pathlib-abc==0.5.2 \
+    --hash=sha256:77eb228a7b9b050ad948f6bf601f3350c5bebab0b63565353d6081dd97a494ec
+    # via
+    #   universal-pathlib
+petri-bloom==0.2.6 \
+    --hash=sha256:d12cb90c8ea49c801dd0244c05dfa5d3ac1f577a344d64ba5190e01cbd37dadd
+    # via
+    #   -r adapters/inspect/requirements.txt
+pillow==13.0.0 \
+    --hash=sha256:5583e7ed4a49a3581e8a025394977d56f3c1f8ef8fbf7c7292eb6d810c286ee6 \
+    --hash=sha256:8a5b2fbafce70de75904e1131054a4e1d243af35ad6f9872d25cccc037a9939f \
+    --hash=sha256:924a539f8b3011b03f7c8352d4c3ce0bd9c9e331f282225245e03a7f4a7dab4f \
+    --hash=sha256:c6127cba777a0e3a8df92ac40ae416273defd4dd15c1afce6b3e0a2cbbfc4108
+    # via
+    #   inspect-evals
+pip==26.3.1 \
+    --hash=sha256:4faea523325d28a8f242c049b720119a449aa6f6802b688731bdb9c779962d83
+    # via
+    #   -r adapters/inspect/requirements.txt
+platformdirs==4.14.10 \
+    --hash=sha256:32ca2a09156f8159959cdece8671e21d623309a3be193b3fd60f34c869bda764
+    # via
+    #   inspect-ai
+    #   inspect-swe
+    #   textual
+propcache==0.5.4 \
+    --hash=sha256:5221ad0242906a2af1cbe1390712d0787e49baebad464c58777076a5f020398f \
+    --hash=sha256:af063bfdf5d59db346915782f4755557999e127d8d77dd30c1ff2a230e6f5da8 \
+    --hash=sha256:c802c9ec4cac51ab35506c5aec5c9118faf4fccb89bdbfe5cfc2dcdc5cb72a5e \
+    --hash=sha256:c9d102a19412c2e9fa97f0cc4f303978ed0246244735dacebffbb57ff507a79e
+    # via
+    #   aiohttp
+    #   yarl
+protobuf==7.37.0 \
+    --hash=sha256:6f464fc435bac2f2a92fc9d64d7bd0af94c34d4881350de98470bebf4eb6f39f \
+    --hash=sha256:9091e2cf0e17cc014738c2014a20aabc859fd253ba737ba55f033d3acb2b649b \
+    --hash=sha256:b58eebabf5f88ed15698d41f79db31af485fdb94636cbc5b7c25a884b01d8eec \
+    --hash=sha256:e9054b2a5099c8b4deea11a2a150cdb5f18ab20a94b37f4d3937052c2f286f49
+    # via
+    #   googleapis-common-protos
+    #   opentelemetry-proto
+psutil==7.2.2 \
+    --hash=sha256:24342b272b6e40d92484003175946e40a5bdc815ccba0e5736ec519e7e8eb551 \
+    --hash=sha256:3dec6868a4e4aa9aa83bbcf9d9140e5d7311e026528a350893265cf018559f4d \
+    --hash=sha256:432980ba8b20af49dffe26a095733fc3ded37a90f12d4544de29bb78ce2f3dae \
+    --hash=sha256:5b681aedc7dea1552392e5dbacc1459ff4cbafcf6c8800a35f327a7953cc6ad9
+    # via
+    #   inspect-ai
+    #   inspect-scout
+pyarrow==26.0.1 \
+    --hash=sha256:24e84b985646b859441c2e55353d62477100046b5c9fb5e3d6435ee77a22bf3c \
+    --hash=sha256:3bc1e5dfb2ce7d0172c1de956d3d0495fd79b43b62a2c40b07d91fe5db62a0ad \
+    --hash=sha256:4deeed46fe18d4ce4113c3cb112d71e61096e03e4010ac8daae296d647e6b603 \
+    --hash=sha256:af4a68d0c98f57dc33b19b9bff1c67a687a868991a1a6c4fcf2d6fa0413aa7f8
+    # via
+    #   datasets
+    #   inspect-scout
+pyasn1==0.6.5 \
+    --hash=sha256:6735be94c6591189cbead6ddc345236ef88f212e062941f4394382b56370058b
+    # via
+    #   pyasn1-modules
+pyasn1-modules==0.4.2 \
+    --hash=sha256:2797cbeecc67dcad8618013f9685a8705c863cddc553c3271703bcef736eb67f
+    # via
+    #   google-auth
+pycparser==3.12 \
+    --hash=sha256:4d9e76c9a9bb4ff0cc899113045b8c35810f70dee6cc979abbe6edfa73bca1a8
+    # via
+    #   cffi
+pydantic==2.14.4 \
+    --hash=sha256:f73b0e7b90e30d7e455a0efaab81765f3abc22b27f3c963d0a684eb9c0e91159
+    # via
+    #   agent-client-protocol
+    #   anthropic
+    #   eval-hub-sdk
+    #   fastapi
+    #   google-genai
+    #   inspect-ai
+    #   inspect-evals
+    #   inspect-petri
+    #   inspect-scout
+    #   inspect-swe
+    #   olot
+    #   openai
+    #   petri-bloom
+    #   pydantic-settings
+pydantic-core==2.50.5 \
+    --hash=sha256:02d99f8bc3b6a838d0a0ddf7898327cdb1e351ff54d5a6d5f4a5d3fa48397256 \
+    --hash=sha256:056c1895e80096fa081ba5ef173f22e78a70693cd9e005049308feeded40d392 \
+    --hash=sha256:a87710fa49f4bf1dfe2cb7703d30f5a3174f83d3f013493581d8e98147eec531 \
+    --hash=sha256:ef14c5db3c51fc712a0a0c0c7c04a72af4f8e9da5e4b2effee11250bebbcb99a
+    # via
+    #   pydantic
+pydantic-settings==2.16.4 \
+    --hash=sha256:8e52b72e8b2c06ecf22332731cdef5288a1670306fe2cd69889940895530ec8a
+    # via
+    #   eval-hub-sdk
+pygments==2.21.0 \
+    --hash=sha256:6c00fcce5ee73d4c60c6741b93e15f99bc21a3e9c38d278215a3d874feeec550
+    # via
+    #   rich
+    #   textual
+python-dateutil==2.9.0.post0 \
+    --hash=sha256:21ac874bb106a90ff80ef341dd135141d989618b441d0e51a82f32fb075b6b4c
+    # via
+    #   aiobotocore
+    #   botocore
+    #   pandas
+python-dotenv==1.2.4 \
+    --hash=sha256:9aced3d11822fc2dbb9db1bffc1decd0564c838f3dff136992e1aa883baf9561
+    # via
+    #   inspect-ai
+    #   inspect-scout
+    #   petri-bloom
+    #   pydantic-settings
+pyyaml==6.0.4 \
+    --hash=sha256:1f43160f950096ddbf797545277a57c89a3ed4e69912cc7a80763077a20e6b84 \
+    --hash=sha256:53e25fcb67bc0e05c7db6e98f95b4dc72907982b6f35314da5952f6b33cf7895 \
+    --hash=sha256:a81386d68fa1c48b0e93f28558477bc1ff466822033b0658524d59a5d5a507a1 \
+    --hash=sha256:fe0d761bfd8eff7aa4c52ea4d7dff2682ddf9fac140861b3a74919e2c3fea854
+    # via
+    #   datasets
+    #   huggingface-hub
+    #   inspect-ai
+    #   inspect-evals
+    #   inspect-petri
+    #   inspect-swe
+    #   libcst
+    #   petri-bloom
+referencing==0.37.0 \
+    --hash=sha256:4685ef55bf2b588041511c2da78baf592391aabbc86a4b58d60f9891b2c7a113
+    # via
+    #   jsonschema
+    #   jsonschema-specifications
+regex==2026.12.10 \
+    --hash=sha256:2100e503d9cf0d2829c3f0fff1cda69523cd1f8f05366986e9cfd34ff4228727 \
+    --hash=sha256:26a317da4ed0356218ab8b2e1709594a464b3b8f740ac6539c868588e8fef45a \
+    --hash=sha256:569e3ad3c80a5ece044038c5a1d0ec482e995d03aa41039d9092fbf7961b06d9 \
+    --hash=sha256:ae44d502e4b94f7df2e87299a866bf43886b457eee50bea9674f47eba86d9018
+    # via
+    #   nltk
+    #   tiktoken
+requests==2.34.2 \
+    --hash=sha256:9cda5eb390499b4264a44d85e3287e9e0632c7c1d7edfb8cd26b0d0379de4ba2
+    # via
+    #   google-auth
+    #   google-genai
+    #   inspect-evals
+    #   oras
+    #   tiktoken
+rich==15.0.0 \
+    --hash=sha256:9561ff3595dfd3f86bd04524894ed9e1042faa8fb0d73e785103ce9a7acbc4b7
+    # via
+    #   inspect-ai
+    #   inspect-scout
+    #   petri-bloom
+    #   textual
+rpds-py==2026.9.1 \
+    --hash=sha256:5b831dd8841a3fbe043267d3e39e36f000383a8a3389361c5b7fc998bd00e231 \
+    --hash=sha256:5bab0bbd4cc2fdb9a698d5295aad48dc988e1607b5fbbf3e9090208d3a995044 \
+    --hash=sha256:a5a7ba76c6c0b6e2cb5090fcfe5e6a01dff0c275a53386f474563457867bdf1f \
+    --hash=sha256:f7cfec7304886cab35bbcec6539eaefd8a84af1b1e4bb97e387fe947116009aa
+    # via
+    #   jsonschema
+    #   referencing
+ruamel-yaml==0.19.1 \
+    --hash=sha256:8c79eb6d39c11bfa54d636185f2259356e2deff0baa4b3ee6b380e6ea8ff9d2d
+    # via
+    #   inspect-scout
+s3fs==2026.6.0 \
+    --hash=sha256:8b35739ac2c97aa01b9acdc10c8aa938aabbfd5a57911b9a1e5d47ea6304e55a
+    # via
+    #   inspect-ai
+s3transfer==0.19.3 \
+    --hash=sha256:a41f253d73b84f62c47f60a893402de2dcb5208ef5a58e008b286d24ea8a23f8
+    # via
+    #   boto3
+semver==3.2.1 \
+    --hash=sha256:10519645921f89097e630532d74f10038b48e831b410639a977247d3d1f2668b
+    # via
+    #   inspect-ai
+send2trash==2.2.0 \
+    --hash=sha256:616ea907487fdf11a18e3819250dca4835b676fa55f7cbac8fd76cdd9ab3aba7
+    # via
+    #   inspect-scout
+shortuuid==1.0.13 \
+    --hash=sha256:0fd178b2e0681494b1d6c75f7ef33a8b74cb458b0696c31c446399944bbf3857
+    # via
+    #   inspect-ai
+    #   inspect-petri
+    #   inspect-scout
+six==1.17.0 \
+    --hash=sha256:d0fea194c3813bd785de9ec350864656a5566f5be278f314794963f831649051
+    # via
+    #   python-dateutil
+sniffio==1.3.1 \
+    --hash=sha256:9555de26e08b8b92348ba58da34d1000e8788871a58c50f475e3d6a3b74aec58
+    # via
+    #   anthropic
+    #   google-genai
+    #   inspect-ai
+    #   inspect-swe
+    #   openai
+soupsieve==4.1.5 \
+    --hash=sha256:c8a709807ad793157a8ff65669e51d69f46a71b791b2677b726ab3b3da2d563e
+    # via
+    #   beautifulsoup4
+sse-starlette==3.7.3 \
+    --hash=sha256:6ed09adfc22ba128a4d473ee41f9b9e53d3fb105349f1225c9a4841d3118be52
+    # via
+    #   inspect-scout
+starlette==1.10.0 \
+    --hash=sha256:eb469c1350344a5732ad0094fab503e12e1fe4aa70237a7797e64d3299604bc4
+    # via
+    #   fastapi
+    #   sse-starlette
+sympy==1.14.0 \
+    --hash=sha256:81dbea23f327bb7d1eeee8331d441a023a7cb718ebdbda97a25a22c93b31025d
+    # via
+    #   inspect-evals
+tenacity==9.1.4 \
+    --hash=sha256:53fc771bae4546fe9e46f23c12b60aa38556d335ff01cb2357582be3e45c0d33
+    # via
+    #   google-genai
+    #   inspect-ai
+    #   inspect-scout
+textual==8.2.8 \
+    --hash=sha256:16cf6dd3ee815e7b7417f73f3eb24aa6cd74490fe9010fd038e7017a5d48ab04
+    # via
+    #   inspect-ai
+tiktoken==0.14.0 \
+    --hash=sha256:8ba3d931d993919909d9bc1cb0a1a432f678a2de5c3ff2901aa12cf170e08212 \
+    --hash=sha256:9fb0f952ad3f2a67cfc7682bcb4211c0dba4134daa833875e90a420ff874e4ce \
+    --hash=sha256:bbad00c3ce56bc7e404343a59ff8398a6dd7c7100ce961e3913f948dfbdd508d \
+    --hash=sha256:ce40e21c7b5ac5b9b610e3effbd7dd9e2f6fef7732134e2416c3df9a8162cbd5
+    # via
+    #   -r adapters/inspect/requirements.txt
+    #   inspect-ai
+    #   inspect-evals
+toml==0.10.2 \
+    --hash=sha256:964ede40ad481eb96b827ccb1ba490694a586132145c2ade72cf54c781024954
+    # via
+    #   inspect-evals
+tqdm==4.70.1 \
+    --hash=sha256:3a5758ef148f07ea4a5f62214371fd035c44d0ddf4e2403555003aaeb2499370
+    # via
+    #   datasets
+    #   huggingface-hub
+    #   nltk
+truststore==0.10.5 \
+    --hash=sha256:9445a25aba9a475d42caa76f196e18f30433b8f0d01a372ae6f74ed54b6d113c
+    # via
+    #   httpcore2
+    #   httpx2
+typing-extensions==4.16.0 \
+    --hash=sha256:cb0d89f2664e5ae94b951d7e2e51d22607d5c78d2867763243f13e2b7c5f3a54
+    # via
+    #   aiohttp
+    #   aiosignal
+    #   anthropic
+    #   anyio
+    #   beautifulsoup4
+    #   fastapi
+    #   google-genai
+    #   grpcio
+    #   httpx2
+    #   huggingface-hub
+    #   inspect-ai
+    #   inspect-scout
+    #   inspect-swe
+    #   openai
+    #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-grpc
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+    #   pydantic
+    #   pydantic-core
+    #   pydantic-settings
+    #   referencing
+    #   starlette
+    #   textual
+    #   typing-inspection
+typing-inspection==0.4.5 \
+    --hash=sha256:415132ec4513cb1df2c041d6ac7b5a9540b8f1a8c53a83df4518a9bed7c96ca7
+    # via
+    #   fastapi
+    #   pydantic
+    #   pydantic-settings
+universal-pathlib==0.3.11 \
+    --hash=sha256:cd02c9fe34959547bfa6dcbdb9915fcffa68586fd9633c06659177765d06a988
+    # via
+    #   inspect-ai
+    #   inspect-scout
+urllib3==2.8.0 \
+    --hash=sha256:82ee533e8a49f8239e310d9926b4330470208f844e7a0fa6e1da2001185cc1b7
+    # via
+    #   botocore
+    #   eval-hub-sdk
+    #   requests
+uvicorn==0.56.0 \
+    --hash=sha256:ae9fde8ed4dd52f7c95bba1e9bec6149a044ee3e3aaf90094aabcd444a48935b
+    # via
+    #   inspect-ai
+    #   inspect-scout
+websockets==17.4 \
+    --hash=sha256:6d0f75eaab83e2af0a4d7c54a00d0489cef7e83f036bffdf05285aec41a892f9 \
+    --hash=sha256:812e81bd95bc7df91095668958f0ec7ca5e7fc3aefe789a495a62c4629aa0364 \
+    --hash=sha256:d08bb27f4003639df1281c21b459896168ab0d75c24347bd837c24c32427bb89 \
+    --hash=sha256:db011a9c3a93d597d3fc4b9c2e01dc8ce329f7580480fbb112f63eb768856884
+    # via
+    #   google-genai
+wrapt==2.5.2 \
+    --hash=sha256:28dcefe3b9a70e2abd6334e0de943ce815c3fc29add1d07114307927b1e1198d \
+    --hash=sha256:a15176415d4db00acfe6cbe2f96f351e66e92db5909afab74b967d0e5586712b \
+    --hash=sha256:dcd34a5819a62cb809c32683c7361013b8c1e8571bdaf3553042735da4aeaa8f \
+    --hash=sha256:fee4041b1d0567efcd98f6ee5d27366241129948746a2d36cf844a3e1a6b4e46
+    # via
+    #   aiobotocore
+    #   inspect-scout
+xxhash==4.1.0 \
+    --hash=sha256:2cb215e1fa0ed795f4c028e1725390f17fca46935254d73c27f9dd8e24162a72 \
+    --hash=sha256:2eaaffc780fe88f11d199b5f47eafef23c2311f61903ea4e3736ee95e31d7d71 \
+    --hash=sha256:b9119f14768eadfbf066cd5aee4d651f24e965ab1828b837ad72339c9f132e73 \
+    --hash=sha256:bb2026eb5a030514bdd046231bf1af0196607d603384626630f75631d91aff8a
+    # via
+    #   datasets
+yarl==1.25.1 \
+    --hash=sha256:069576fa26443978d5d7744f48a5ae0a192945f00f75cc8941a631d98f7de0c3 \
+    --hash=sha256:21b8b5af63bb30900eb537d3f8503feb761bbb8216af40e4bd377e949b185b7c \
+    --hash=sha256:4bab4682e60b3f10095bcf98d0545c0e1156480db48cc84f8a0f77774678f5c8 \
+    --hash=sha256:7ed7a23a71123c566393068331379494d1a90d84ce3702b8ca78c8a679b2acd2
+    # via
+    #   aiohttp
+zipfile-zstd==0.0.4 \
+    --hash=sha256:9941e1339c469d6c52f0675b2a0a723ab78b4d64818b387a17a3adccc32d13ba
+    # via
+    #   inspect-ai
+zipp==4.1.2 \
+    --hash=sha256:27dc6dd853280d0868759f9d63274f3c825a8533d3eff3f4b0dc8097d4e7230c
+    # via
+    #   importlib-metadata
+    #   inspect-ai
+zstandard==0.26.0 \
+    --hash=sha256:4d93713b56d2d11bb91d60080e3ef319b1076ec91dc2d2fdf576844a6e711063 \
+    --hash=sha256:51a94fdf4e666ffbe7f43db613c956fe57d89e9c793a15fab44fe70154684520 \
+    --hash=sha256:c10d753aba450af391aacc284d294b5831e16097a248cd2083b2916f3459e14f \
+    --hash=sha256:dba4383f776f296f0463b1d07726239455d319378a018b1e125bc3326db26805
+    # via
+    #   inspect-ai
+    #   inspect-scout
+    #   zipfile-zstd

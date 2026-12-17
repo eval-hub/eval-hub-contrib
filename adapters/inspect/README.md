@@ -423,54 +423,38 @@ make push-inspect REGISTRY=quay.io/your-org VERSION=v1.0.0
 
 ## Requirements
 
-Direct dependencies are pinned in `requirements.txt` (`inspect-ai`,
-`inspect-evals`, `inspect-petri`, `petri-bloom`, `openai`, `nltk`; `eval-hub-sdk[adapter]`
-is a compatible-release pin). The one dependency not published on PyPI
-(`evals`) is pinned to an upstream Git commit there.
-`constraints.txt` pins the full transitive tree, and the Containerfile installs
-with both, so an image rebuild reproduces the same dependency set.
+Dependencies are declared once in `requirements.txt` (`inspect-ai`,
+`inspect-evals`, `inspect-petri`, `petri-bloom`, `openai`, `nltk`;
+`eval-hub-sdk[adapter]` is a compatible-release pin) and resolved into two
+generated locks (`aipcc.yaml` + `make deps`, see docs/dependencies.md):
+`requirements.lock` for the community image and `requirements.aipcc.lock` —
+hashed across all four architectures — for the RHOAI image. Every direct pin
+resolves to the same version on both indexes.
 
 The `ifeval` task from `inspect-evals` is not available in this image: it needs
 `instruction_following_eval`, which is not on PyPI and is no longer installed.
 
 ### Updating dependencies
 
-Bump or add direct dependencies in `requirements.txt`, then regenerate and audit
-the transitive pins. For a focused dependency change, constrain the compile to
-the versions already used on `main`; this avoids unrelated upgrades. To do an
-intentional full refresh, omit the `-c` constraint and review all resulting
-version changes. Run from `adapters/inspect/`:
+Bump or add direct dependencies in `requirements.txt`, then regenerate and
+verify both locks. `make deps` resolves each index on its own at the newest
+versions the declaration allows; `make deps-verify` fails in CI when a
+committed lock is not what the generator writes. Run from the repository root:
 
 ```bash
-# 1. Start from the pins currently used on main.
-git show origin/main:adapters/inspect/constraints.txt > /tmp/inspect-main-constraints.txt
-# 2. Remove the old pin for each direct dependency being bumped. Otherwise,
-#    the old constraint conflicts with the new version in requirements.txt.
-#    Example for openai; substitute the package being changed.
-sed '/^openai==/d' /tmp/inspect-main-constraints.txt > /tmp/inspect-main-constraints.filtered
-mv /tmp/inspect-main-constraints.filtered /tmp/inspect-main-constraints.txt
+make deps ADAPTERS=inspect     # regenerate requirements.lock + requirements.aipcc.lock
+make deps-verify               # both locks must be current
 
-# 3. Regenerate the transitive pins (git lines are excluded because pip does
-#    not accept URLs in constraints files).
-{ echo "# Transitive dependency pins for the Inspect adapter image, applied with: pip install -r requirements.txt -c constraints.txt"
-  echo "# Generated; do not edit by hand. Regenerate (and re-audit) with the command in README.md → Updating dependencies."
-  uv pip compile requirements.txt \
-    -c /tmp/inspect-main-constraints.txt \
-    --index https://packages.redhat.com/api/pypi/public-rhai/cpu-torch2.13-el9.8/simple/ \
-    --default-index https://pypi.org/simple \
-    --index-strategy first-index \
-    --universal --python-version 3.12 --no-header --no-annotate | grep -v " @ git"
-} > constraints.txt
-
-# 4. Audit every pinned version for known vulnerabilities
-grep -E '^[A-Za-z0-9_.-]+==' constraints.txt | sed -E 's/ *;.*//' | sort -u > /tmp/inspect-pins.txt
+# Audit every pinned version for known vulnerabilities
+grep '^[-A-Za-z0-9_.]*==' adapters/inspect/requirements.lock | sed 's/ *\\.*//' > /tmp/inspect-pins.txt
 pip-audit -r /tmp/inspect-pins.txt --no-deps --disable-pip
 ```
 
 The repository's Trivy filesystem scan only sees versions that are pinned, which
-is why the pins matter: with open-ended `>=` ranges it cannot see what actually
-lands in the image. `evals` is not on PyPI and cannot be audited by name; its
-Git URL is pinned to a specific upstream commit in `requirements.txt`.
+is why the locks matter: with open-ended `>=` ranges it cannot see what actually
+lands in the image. Every dependency of this image — including the former
+Git-archive pins `evals` and `instruction_following_eval`, both now dropped —
+resolves from an index, so every installed version is auditable by name.
 
 This image pins `nltk` 3.10.4 to pick up the fix for GHSA-8mgp-746c-j5xp
 (CVE-2026-81726), reported against 3.10.3. It affects nltk's parser and perceptron

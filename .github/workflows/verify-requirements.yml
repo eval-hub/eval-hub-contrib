@@ -34,7 +34,7 @@ jobs:
       matrix:
         include:
           - adapter: inspect
-            file: adapters/inspect/constraints.txt
+            file: adapters/inspect/requirements.txt
             python-version: '3.12'
             index-url: https://packages.redhat.com/api/pypi/public-rhai/cpu-torch2.13-el9.8/simple/
           - adapter: lighteval

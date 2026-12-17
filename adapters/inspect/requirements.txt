@@ -1,7 +1,9 @@
-# Direct dependencies are pinned to exact, tested versions; constraints.txt pins the
-# full transitive tree. Both are applied at image build time (see Containerfile), so a
-# rebuild reproduces the same dependency set instead of picking up whatever is newest.
-# Refresh both together — see "Updating dependencies" in README.md.
+# Direct dependencies are pinned to exact, tested versions; the generated locks
+# (requirements.lock / requirements.aipcc.lock, see docs/dependencies.md) pin the
+# full transitive tree for each index, so an image rebuild reproduces the same
+# dependency set instead of picking up whatever is newest.
+# Regenerate both with `make deps ADAPTERS=inspect` — see "Updating dependencies"
+# in README.md.
 eval-hub-sdk[adapter]~=1.0.7
 inspect-ai==0.3.278
 # Inspect's ACP integration imports acp.helpers, which was removed in 1.x.
@@ -19,6 +21,6 @@ tiktoken==0.14.0
 nltk==3.10.4
 # CA bundle and installer floors. requests/httpx trust certifi's cacert.pem rather than
 # the system store, and pip verifies through truststore on 3.12; both are pinned in
-# constraints.txt for the image and floated here for upstream consumers.
+# the generated locks for the image and floated here for upstream consumers.
 certifi>=2026.10.23
 pip>=26.2.2
