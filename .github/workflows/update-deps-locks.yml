@@ -201,7 +201,12 @@ jobs:
           echo >> /tmp/pr-body.md
           cat /tmp/gates.md >> /tmp/pr-body.md
           if [ "$(gh pr list --head "$BRANCH" --state open --json number --jq 'length')" = "0" ]; then
+            # --head is required: the branch was pushed through a one-off
+            # token URL rather than the origin remote, so it has no upstream
+            # for gh to infer the head from. The first run of the merged
+            # workflow failed exactly here for that reason.
             gh pr create \
+              --head "$BRANCH" \
               --title "chore(deps): refresh the generated adapter locks" \
               --body-file /tmp/pr-body.md
           else
