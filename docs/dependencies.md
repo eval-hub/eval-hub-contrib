@@ -42,6 +42,12 @@ make deps-verify               # fail if a committed lock is not what the genera
 make deps-report               # print the PyPI/channel diff for the converted adapters
 ```
 
+The `update-deps-locks` workflow runs `make deps` for every converted adapter
+weekly (and on maintainer dispatch) and opens a pull request with whatever
+moved, carrying the `make deps-report` diff in its body. A failure fails the
+run rather than producing a partial PR. It proposes; it never merges: moving a
+version stays an explicit, reviewed decision.
+
 `make deps-verify` regenerates into a temporary directory and compares bytes. It
 fails on a declaration changed without regenerating, on a lock whose bytes differ
 from the generator output (including line endings), and on a committed **direct**
