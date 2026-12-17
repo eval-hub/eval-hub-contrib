@@ -129,9 +129,18 @@ jobs:
           # on the remote branch beyond main is one the workflow wrote: a
           # maintainer may have pushed a fix onto the open PR (a declaration
           # bump, an overrides change), and the refresh must not erase it.
-          git fetch --depth=50 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null || true
+          # The checkout is a single commit (fetch-depth: 1), so HEAD has no
+          # parents for a range comparison and `HEAD..origin/$BRANCH` would list
+          # the human-authored main history the branch was cut from as foreign.
+          # Fetch both tips to a depth that comfortably covers how far the
+          # branch can sit behind main, and compare tip against tip: the branch
+          # accumulates at most one bot commit per run plus whatever a
+          # maintainer pushes onto the open PR.
+          git fetch --depth=50 origin \
+            "+refs/heads/main:refs/remotes/origin/main" \
+            "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null || true
           if git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null; then
-            FOREIGN=$(git log --format='%ae' "HEAD..refs/remotes/origin/$BRANCH" | grep -vxF "$BOT_EMAIL" || true)
+            FOREIGN=$(git log --format='%ae' "refs/remotes/origin/main..refs/remotes/origin/$BRANCH" | grep -vxF "$BOT_EMAIL" || true)
             if [ -n "$FOREIGN" ]; then
               MSG="update-deps-locks: $BRANCH carries commits not authored by the workflow
               (for example a maintainer's fix pushed onto the open PR), so this run
