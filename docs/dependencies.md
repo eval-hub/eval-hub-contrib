@@ -14,6 +14,7 @@ two drift apart.
 | File | Written by | What it is |
 |---|---|---|
 | `requirements.txt` | a human | the declaration: direct pins and why they are there |
+| `requirements-overrides.txt` | a human | optional: pins a normal resolve cannot express (see below) |
 | `aipcc.yaml` | a human | the adapter's AIPCC identity: channel, Python, architectures, base image |
 | `requirements.lock` | `make deps` | PyPI resolution — community image and tests |
 | `requirements.aipcc.lock` | `make deps` | channel resolution, hashes across every architecture — RHOAI image and Hermeto prefetch |
@@ -21,8 +22,19 @@ two drift apart.
 An adapter is **converted** once it has `aipcc.yaml`; that file is the opt-in
 marker, so converting one adapter never rewrites another's files. Naming an
 adapter that was never converted on the command line is refused rather than
-generated: its hand-maintained lock (which may use overrides the declaration does
-not carry) is not something this generator can reproduce.
+generated: its hand-maintained lock is not something this generator can
+reproduce.
+
+### `requirements-overrides.txt`
+
+A pin a dependency's own metadata forbids — lighteval 0.13.0 declares
+`nltk==3.9.1`, whose resolution has 42 advisories, and no declaration can raise
+it without a conflict — goes in `requirements-overrides.txt` instead. The
+generator passes the file to uv as `--override` for **both** flavours, so the
+raise applies to the channel lock exactly as it does to the PyPI one; the
+lock's banner names it, and its pins are folded into the declaration digest, so
+editing it invalidates a lock the way editing `requirements.txt` does. The file
+is opt-in like the manifest: an adapter without it resolves as before.
 
 An adapter whose pin the channel does not publish yet is converted **as far as the
 channel allows**: `aipcc.yaml` carries `blocked_by: <name>==<version>`, the PyPI
@@ -173,7 +185,9 @@ pending until the product pipeline runs it.
 ## Converting another adapter
 
 1. Add `adapters/<name>/aipcc.yaml` with the channel, Python version, platforms
-   and base image (`adapters/clear/aipcc.yaml` is the template).
+   and base image (`adapters/clear/aipcc.yaml` is the template). An adapter whose
+   pins a normal resolve cannot express also carries
+   `adapters/<name>/requirements-overrides.txt` (see the section above).
 2. Switch the `Containerfile` to install from `$(REQUIREMENTS)` instead of
    `requirements.txt`, with `ARG BASE_IMAGE` / `ARG REQUIREMENTS` and the
    build-toolchain switch if the PyPI resolution needs one. Name the AIPCC base

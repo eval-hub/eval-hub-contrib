@@ -1,12 +1,20 @@
 # LightEval adapter: dependency security notes
 
-Scan date: 2026-10-26. Tool: `pip-audit` (PyPI/OSV advisories) on the universal lock
-(`requirements.lock`), which covers every platform: 183 package versions, including
-the Linux-only CUDA packages (`nvidia-*`, `cuda-*`, `triton`) that torch pulls into
-the x86_64 and aarch64 images. Environment markers are stripped before auditing,
-because `pip-audit` otherwise evaluates them for the machine it runs on and silently
-skips the Linux-only packages. `lighteval` 0.13.0 is a normal PyPI release and is
-audited with the rest.
+Scan date: 2026-10-26. Tool: `pip-audit` (PyPI/OSV advisories) on the fully pinned lock
+(`requirements.lock`): 183 package versions in the universal lock that existed
+then, including the Linux-only CUDA packages (`nvidia-*`, `cuda-*`, `triton`)
+that torch pulls into the x86_64 and aarch64 images. Environment markers were
+stripped before auditing, because `pip-audit` otherwise evaluates them for the
+machine it runs on and silently skips the Linux-only packages. `lighteval`
+0.13.0 is a normal PyPI release and is audited with the rest.
+
+The adapter has since been converted to the generated-lock flow
+(`aipcc.yaml` + `make deps`, see docs/dependencies.md): `requirements.lock` is
+now the x86_64 PyPI resolution (180 packages, still including the CUDA packages
+torch pulls in, as the community images are single-arch) and
+`requirements.aipcc.lock` is the cpu-torch2.13-el9.8 channel resolution (161
+packages, CPU torch, no CUDA packages). Re-run the audit below against the
+current lock and record the new counts when they move.
 
 Not covered: operating-system packages in the UBI9 base image (the Trivy workflow
 covers those) and anything outside Python.
@@ -15,9 +23,8 @@ Re-run:
 
 ```sh
 cd adapters/lighteval
-uv pip compile requirements.txt --override requirements-overrides.txt \
-    --universal --python-version 3.12 --no-header --no-annotate -o requirements.lock
-grep -v '^#' requirements.lock | grep '==' | sed 's/ ;.*//' | sort -u > /tmp/audit-in.txt   # strip markers
+make deps ADAPTERS=lighteval   # regenerate; make deps-verify confirms currency
+grep '^[-A-Za-z0-9_.]*==' requirements.lock | sed 's/ *\\.*//' > /tmp/audit-in.txt
 pip-audit -r /tmp/audit-in.txt --no-deps --disable-pip
 ```
 

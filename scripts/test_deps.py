@@ -422,6 +422,80 @@ class UvEnvironmentTest(unittest.TestCase):
         self.assertIn("--default-index", argv)
 
 
+class OverridesTest(unittest.TestCase):
+    """An adapter's requirements-overrides.txt takes part in every resolution."""
+
+    def make_adapter_with_overrides(self, tmp: Path, overrides: str) -> deps.Adapter:
+        adapter = make_adapter(tmp, "pkg-a>=1.0\n")
+        (tmp / deps.OVERRIDES).write_text(overrides)
+        return adapter
+
+    def test_the_override_file_reaches_uv(self) -> None:
+        seen: dict[str, str] = {}
+
+        def fake_run(cmd, capture_output, text, env):
+            seen["--argv"] = "\n".join(cmd)
+            Path(cmd[cmd.index("--output-file") + 1]).write_text("pkg-a==1.0\n")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = self.make_adapter_with_overrides(Path(tmp), "pkg-b==2.0\n")
+            expected = str(adapter.overrides)
+            with mock.patch.object(deps, "uv", return_value="uv"):
+                with mock.patch.object(deps.subprocess, "run", fake_run):
+                    deps.uv_compile(
+                        adapter,
+                        deps.PYPI_INDEX,
+                        "x86_64",
+                        Path(tmp) / "out.txt",
+                        hashes=False,
+                        no_build=False,
+                    )
+        argv = seen["--argv"].splitlines()
+        self.assertIn("--override", argv)
+        self.assertEqual(argv[argv.index("--override") + 1], expected)
+
+    def test_no_override_flag_without_the_file(self) -> None:
+        seen: dict[str, str] = {}
+
+        def fake_run(cmd, capture_output, text, env):
+            seen["--argv"] = "\n".join(cmd)
+            Path(cmd[cmd.index("--output-file") + 1]).write_text("pkg-a==1.0\n")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            with mock.patch.object(deps, "uv", return_value="uv"):
+                with mock.patch.object(deps.subprocess, "run", fake_run):
+                    deps.uv_compile(
+                        adapter,
+                        deps.PYPI_INDEX,
+                        "x86_64",
+                        Path(tmp) / "out.txt",
+                        hashes=False,
+                        no_build=False,
+                    )
+        self.assertNotIn("--override", seen["--argv"].splitlines())
+
+    def test_an_overrides_pin_is_part_of_the_declaration_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            before = self.make_adapter_with_overrides(Path(tmp), "pkg-b==2.0\n")
+            digest = deps.declaration_digest(before)
+            # a comment edit changes nothing
+            (Path(tmp) / deps.OVERRIDES).write_text("# why\npkg-b==2.0\n")
+            self.assertEqual(deps.declaration_digest(before), digest)
+            # a pin edit is an edit of the declaration
+            (Path(tmp) / deps.OVERRIDES).write_text("pkg-b==2.1\n")
+            self.assertNotEqual(deps.declaration_digest(before), digest)
+
+    def test_the_banner_records_the_override_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = self.make_adapter_with_overrides(Path(tmp), "pkg-b==2.0\n")
+            text = deps.banner(adapter, "channel", deps.CHANNEL_URL.format(channel="cpu-test"), ["x86_64"], True)
+        self.assertIn(f"#   overrides    {deps.OVERRIDES}", text.splitlines())
+        self.assertIn(f"--override {deps.OVERRIDES}", text)
+
+
 class PlatformTest(unittest.TestCase):
     def test_short_name_is_expanded(self) -> None:
         self.assertEqual(deps.uv_platform("aarch64"), "aarch64-manylinux_2_34")
