@@ -22,8 +22,8 @@ covers those) and anything outside Python.
 Re-run:
 
 ```sh
+make -C .. deps ADAPTERS=lighteval   # regenerate; make deps-verify confirms currency
 cd adapters/lighteval
-make deps ADAPTERS=lighteval   # regenerate; make deps-verify confirms currency
 grep '^[-A-Za-z0-9_.]*==' requirements.lock | sed 's/ *\\.*//' > /tmp/audit-in.txt
 pip-audit -r /tmp/audit-in.txt --no-deps --disable-pip
 ```
