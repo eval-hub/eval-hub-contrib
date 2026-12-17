@@ -1,0 +1,26 @@
+# AIPCC build identity for the NeMo Guardrails adapter.
+#
+# Read by scripts/deps.py (see docs/dependencies.md). Deliberately flat key/value
+# pairs so the generator needs no YAML library; see docs/dependencies.md before
+# adding keys.
+#
+# The channel is the AIPCC CPU channel the RHOAI build of this adapter resolves
+# against. It is also the identity of the base image: the image publishes the
+# matching single-index pip.conf, so nothing in the build needs an extra index.
+# The adapter drives NeMo's own guardrail server, which does the model work, so
+# it needs no accelerator; the channel is shared with CLEAR because that is the
+# curated index AIPCC publishes.
+channel: cpu-torch2.13-el9.8
+python: "3.12"
+platforms: [x86_64, aarch64, ppc64le, s390x]
+# Base image tag. The productised build pins tag@digest through Renovate; the
+# digest is added when the Konflux component is created.
+base_image: quay.io/aipcc/base-images/cpu-torch2.13-el9.8
+# The channel publishes nemoguardrails 0.21.0, which predates the /v1/checks
+# endpoint this adapter evaluates against (its only checks route is the older
+# /v1/guardrail/checks, which cannot return the redacted content masking
+# benchmarks score). The pin therefore stays on the release the adapter supports
+# and the RHOAI tier waits for the channel: no requirements.aipcc.lock is
+# written, the community image builds from requirements.lock, and
+# `make deps-verify` fails as soon as the channel serves this version.
+blocked_by: nemoguardrails==0.25.0

@@ -200,13 +200,36 @@ Masking benchmarks report `masking_accuracy` (mean score across all individual v
 
 ## Running Tests
 
+`make test-nemo-guardrails` installs `requirements.lock` (the exact closure the
+community image ships) plus the test dependencies, then runs the adapter tests.
+For an existing virtual environment, run this in the adapter directory:
+
 ```bash
-cd adapters/nemo-guardrails
-make test-nemo-guardrails
-# or
-pytest tests/ -v
+python -m pytest tests/ -v
 ```
 
+## Dependency locks
+
+The image installs from a generated lock rather than resolving `requirements.txt`
+at build time, so one Containerfile builds both tiers:
+
+| Tier | `BASE_IMAGE` | `REQUIREMENTS` |
+|------|--------------|----------------|
+| community (PyPI) | `ubi9/python-312:latest` (default) | `requirements.lock` (default) |
+| RHOAI (AIPCC channel) | `quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest>` | `requirements.aipcc.lock` |
+
+The declaration pins the released `nemoguardrails==0.25.0`, the version that
+serves the `/v1/checks` endpoint this adapter evaluates against. The AIPCC channel
+publishes only `0.21.0`, which predates that endpoint, so `aipcc.yaml` records
+`blocked_by: nemoguardrails==0.25.0`: `requirements.lock` is the PyPI resolution
+the community image installs, and there is no `requirements.aipcc.lock` until the
+channel serves the pin. `make deps-verify` fails as soon as it does, so the
+recorded blocker cannot outlive its cause.
+
+After changing `requirements.txt`, run `make deps ADAPTERS=nemo-guardrails` from
+the repo root and commit the lock. `make deps-report` prints the PyPI/channel
+difference. See [`docs/dependencies.md`](../../docs/dependencies.md) for what the
+locks guarantee.
 
 ## Per-sample CI artifacts
 

@@ -498,7 +498,7 @@ test-nemo-guardrails:
 	@echo "Running NeMo Guardrails adapter tests..."
 	cd adapters/nemo-guardrails && \
 	test -d .venv || uv venv --python $(PYTHON_VERSION) .venv && \
-	uv pip install --quiet --python .venv/bin/python -r requirements.txt -r requirements-test.txt && \
+	uv pip install --quiet --python .venv/bin/python -r requirements.lock -r requirements-test.txt && \
 	PATH="$$(pwd)/.venv/bin:$$PATH" .venv/bin/pytest tests/ -v
 	@echo "✅ NeMo Guardrails tests passed"
 
