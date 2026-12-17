@@ -36,6 +36,11 @@ lock's banner names it, and its pins are folded into the declaration digest, so
 editing it invalidates a lock the way editing `requirements.txt` does. The file
 is opt-in like the manifest: an adapter without it resolves as before.
 
+The override must not name a dependency the declaration pins directly — such a
+pin belongs in `requirements.txt`, where a reader expects to find it and where
+the drift check looks for it; the generator rejects the configuration in both
+`lock` and `verify` instead of writing a lock its own verification reports.
+
 An adapter whose pin the channel does not publish yet is converted **as far as the
 channel allows**: `aipcc.yaml` carries `blocked_by: <name>==<version>`, the PyPI
 lock is written and verified, and no channel lock exists. Verification resolves

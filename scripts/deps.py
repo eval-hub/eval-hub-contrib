@@ -712,6 +712,26 @@ def manifest_problems(adapter: Adapter) -> list[str]:
     return problems
 
 
+def override_problems(adapter: Adapter) -> list[str]:
+    """An override that names a direct requirement is a configuration error.
+
+    The declaration is where a direct pin belongs: an override of it hides the
+    pin a reader of ``requirements.txt`` would expect to govern the resolution,
+    and ``direct_drift`` compares committed pins against the declaration alone,
+    so a lock generated from such an override would fail its own verification.
+    Overriding a *transitive* pin — the documented use, where a dependency's own
+    metadata forbids the raise — is fine.
+    """
+    if not adapter.overrides:
+        return []
+    return [
+        f"{OVERRIDES} overrides {name}, which {DECLARATION} declares directly; "
+        f"move the pin into {DECLARATION}"
+        for name in parse_direct(adapter.overrides)
+        if name in adapter.direct
+    ]
+
+
 def configuration_problems(adapter: Adapter) -> list[str]:
     """Why the generator must not touch this adapter, if it must not."""
     problems = []
@@ -723,6 +743,7 @@ def configuration_problems(adapter: Adapter) -> list[str]:
     elif not adapter.channel:
         problems.append(f"{MANIFEST} has no channel")
     problems.extend(manifest_problems(adapter))
+    problems.extend(override_problems(adapter))
     return problems
 
 
@@ -830,7 +851,7 @@ def cmd_verify(adapters: list[Adapter]) -> int:
                 print(f"[CONFIG] {adapter.name}: {MANIFEST} has no channel", file=sys.stderr)
                 stale += 1
                 continue
-            problems = manifest_problems(adapter)
+            problems = manifest_problems(adapter) + override_problems(adapter)
             if problems:
                 for problem in problems:
                     print(f"[CONFIG] {adapter.name}: {problem}", file=sys.stderr)

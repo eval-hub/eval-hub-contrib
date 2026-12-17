@@ -495,6 +495,21 @@ class OverridesTest(unittest.TestCase):
         self.assertIn(f"#   overrides    {deps.OVERRIDES}", text.splitlines())
         self.assertIn(f"--override {deps.OVERRIDES}", text)
 
+    def test_an_override_of_a_direct_pin_is_rejected(self) -> None:
+        """`make deps` and `make deps-verify` must agree on such an override."""
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            (Path(tmp) / deps.OVERRIDES).write_text("pkg-a==1.1\n")
+            problems = deps.override_problems(adapter)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("pkg-a", problems[0])
+
+    def test_a_transitive_override_is_not_a_problem(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            (Path(tmp) / deps.OVERRIDES).write_text("pkg-b==2.0\n")
+            self.assertEqual(deps.override_problems(adapter), [])
+
 
 class PlatformTest(unittest.TestCase):
     def test_short_name_is_expanded(self) -> None:
