@@ -317,11 +317,12 @@ One Containerfile builds both tiers (see [docs/dependencies.md](../../docs/depen
 
 ```bash
 # community image — PyPI
-docker build -t lighteval-adapter:latest .
+docker build -f Containerfile -t lighteval-adapter:latest .
 
 # RHOAI image — AIPCC channel, Hermeto prefetch from requirements.aipcc.lock
 AIPCC_BASE_IMAGE='quay.io/aipcc/base-images/cpu-torch2.13-el9.8:<tag>@sha256:<digest>'
-docker build --build-arg BASE_IMAGE="${AIPCC_BASE_IMAGE}" \
+docker build -f Containerfile \
+    --build-arg BASE_IMAGE="${AIPCC_BASE_IMAGE}" \
     --build-arg REQUIREMENTS=requirements.aipcc.lock \
     -t quay.io/rhoai/odh-eval-hub-lighteval-rhel9:latest .
 ```
