@@ -445,9 +445,14 @@ committed lock is not what the generator writes. Run from the repository root:
 make deps ADAPTERS=inspect     # regenerate requirements.lock + requirements.aipcc.lock
 make deps-verify               # both locks must be current
 
-# Audit every pinned version for known vulnerabilities
-grep '^[-A-Za-z0-9_.]*==' adapters/inspect/requirements.lock | sed 's/ *\\.*//' > /tmp/inspect-pins.txt
-pip-audit -r /tmp/inspect-pins.txt --no-deps --disable-pip
+# Audit every pinned version for known vulnerabilities. The two locks resolve
+# transitives independently (the channel serves older releases than PyPI), so
+# each is audited: a version only the channel lock pins is what the RHOAI image
+# installs, and must not go unaudited.
+for LOCK in adapters/inspect/requirements.lock adapters/inspect/requirements.aipcc.lock; do
+    grep '^[-A-Za-z0-9_.]*==' "${LOCK}" | sed 's/ *\\.*//' > "/tmp/inspect-$(basename "${LOCK}" .lock)-pins.txt"
+    pip-audit -r "/tmp/inspect-$(basename "${LOCK}" .lock)-pins.txt" --no-deps --disable-pip
+done
 ```
 
 The repository's Trivy filesystem scan only sees versions that are pinned, which

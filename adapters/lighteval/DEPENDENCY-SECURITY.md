@@ -13,8 +13,12 @@ The adapter has since been converted to the generated-lock flow
 now the x86_64 PyPI resolution (180 packages, still including the CUDA packages
 torch pulls in, as the community images are single-arch) and
 `requirements.aipcc.lock` is the cpu-torch2.13-el9.8 channel resolution (161
-packages, CPU torch, no CUDA packages). Re-run the audit below against the
-current lock and record the new counts when they move.
+packages, CPU torch, no CUDA packages). Both locks pin the same direct
+dependencies but resolve transitives independently (the channel serves older
+releases than PyPI), so each lock is audited separately below — a version that
+appears only in the channel resolution must be audited too, because that is
+what the RHOAI image installs. Re-run the audit against the current locks and
+record the new counts when they move.
 
 Not covered: operating-system packages in the UBI9 base image (the Trivy workflow
 covers those) and anything outside Python.
@@ -24,8 +28,11 @@ Re-run:
 ```sh
 make -C .. deps ADAPTERS=lighteval   # regenerate; make deps-verify confirms currency
 cd adapters/lighteval
-grep '^[-A-Za-z0-9_.]*==' requirements.lock | sed 's/ *\\.*//' > /tmp/audit-in.txt
-pip-audit -r /tmp/audit-in.txt --no-deps --disable-pip
+for LOCK in requirements.lock requirements.aipcc.lock; do
+    grep '^[-A-Za-z0-9_.]*==' "${LOCK}" | sed 's/ *\\.*//' > "/tmp/audit-$(basename "${LOCK}" .lock).txt"
+done
+pip-audit -r /tmp/audit-requirements.txt --no-deps --disable-pip       # PyPI resolution
+pip-audit -r /tmp/audit-requirements.aipcc.txt --no-deps --disable-pip  # channel resolution
 ```
 
 ## Result
