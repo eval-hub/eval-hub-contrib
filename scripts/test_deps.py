@@ -430,17 +430,25 @@ class OverridesTest(unittest.TestCase):
         (tmp / deps.OVERRIDES).write_text(overrides)
         return adapter
 
-    def test_the_override_file_reaches_uv(self) -> None:
-        seen: dict[str, str] = {}
+    def compile_argv(self, overrides: str | None) -> list[str]:
+        """The uv argv for a declaration compiled with optional overrides.
+
+        The mirror of UvEnvironmentTest.compile_env: same mocked subprocess,
+        but it returns the command line so these tests assert on its flags.
+        """
+        argv: list[str] = []
 
         def fake_run(cmd, capture_output, text, env):
-            seen["--argv"] = "\n".join(cmd)
+            argv.extend(cmd)
             Path(cmd[cmd.index("--output-file") + 1]).write_text("pkg-a==1.0\n")
             return mock.Mock(returncode=0, stdout="", stderr="")
 
         with tempfile.TemporaryDirectory() as tmp:
-            adapter = self.make_adapter_with_overrides(Path(tmp), "pkg-b==2.0\n")
-            expected = str(adapter.overrides)
+            adapter = (
+                self.make_adapter_with_overrides(Path(tmp), overrides)
+                if overrides is not None
+                else make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            )
             with mock.patch.object(deps, "uv", return_value="uv"):
                 with mock.patch.object(deps.subprocess, "run", fake_run):
                     deps.uv_compile(
@@ -451,31 +459,15 @@ class OverridesTest(unittest.TestCase):
                         hashes=False,
                         no_build=False,
                     )
-        argv = seen["--argv"].splitlines()
+        return argv
+
+    def test_the_override_file_reaches_uv(self) -> None:
+        argv = self.compile_argv("pkg-b==2.0\n")
         self.assertIn("--override", argv)
-        self.assertEqual(argv[argv.index("--override") + 1], expected)
+        self.assertTrue(argv[argv.index("--override") + 1].endswith(deps.OVERRIDES))
 
     def test_no_override_flag_without_the_file(self) -> None:
-        seen: dict[str, str] = {}
-
-        def fake_run(cmd, capture_output, text, env):
-            seen["--argv"] = "\n".join(cmd)
-            Path(cmd[cmd.index("--output-file") + 1]).write_text("pkg-a==1.0\n")
-            return mock.Mock(returncode=0, stdout="", stderr="")
-
-        with tempfile.TemporaryDirectory() as tmp:
-            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
-            with mock.patch.object(deps, "uv", return_value="uv"):
-                with mock.patch.object(deps.subprocess, "run", fake_run):
-                    deps.uv_compile(
-                        adapter,
-                        deps.PYPI_INDEX,
-                        "x86_64",
-                        Path(tmp) / "out.txt",
-                        hashes=False,
-                        no_build=False,
-                    )
-        self.assertNotIn("--override", seen["--argv"].splitlines())
+        self.assertNotIn("--override", self.compile_argv(None))
 
     def test_an_overrides_pin_is_part_of_the_declaration_digest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
