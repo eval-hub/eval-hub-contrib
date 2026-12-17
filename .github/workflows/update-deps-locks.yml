@@ -1,0 +1,209 @@
+name: Update adapter dependency locks
+
+# Regenerates the PyPI and AIPCC locks of every converted adapter
+# (adapters/<name>/aipcc.yaml) with `make deps`, and opens a pull request with
+# the result when anything moved. See docs/dependencies.md: moving a version is
+# an explicit decision, so this is a proposal (a PR to review), never a direct
+# push to main.
+#
+# Scheduled weekly (scheduled workflows only run on the default branch and are
+# disabled on forks by GitHub). workflow_dispatch needs write access to the
+# repository, so only maintainers can trigger it by hand; the repository guard
+# below keeps a fork's maintainer from opening the PR against their fork.
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'  # Mondays 04:23 UTC, off the top of the hour
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-deps-locks
+  cancel-in-progress: false
+
+jobs:
+  # Read-only: resolves every converted adapter's declaration against both
+  # indexes. This job runs uv over the full dependency tree, which may build
+  # source distributions to read their metadata — arbitrary build-backend code
+  # from the resolved packages — so it holds no token a leaked build could use.
+  resolve:
+    if: github.repository == 'eval-hub/eval-hub-contrib'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Regenerate every converted adapter's locks
+        # Fails the run when any resolution fails: `make deps` exits non-zero
+        # on a declaration that no longer resolves or a channel gap.
+        run: make deps
+
+      - name: Verify the regenerated locks
+        run: make deps-verify
+
+      - name: Collect the review diff
+        # The per-package PyPI/channel diff a lock PR reviewer reads; the run
+        # already failed above if any adapter were blocked.
+        run: make deps-report > /tmp/deps-report.md
+
+      - name: Capture the lock changes
+        id: changes
+        run: |
+          # -N (intent to add) so a lock the generator newly creates is part of
+          # the patch too, not just a modified one.
+          git add -N .
+          git diff > /tmp/locks.patch
+          if [ ! -s /tmp/locks.patch ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing moved; all locks are current."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "--- patch stat ---"
+            git diff --stat
+          fi
+
+      - name: Upload the lock changes
+        if: steps.changes.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lock-changes
+          path: |
+            /tmp/locks.patch
+            /tmp/deps-report.md
+          if-no-files-found: error
+
+  # Write-scoped: commits the resolved locks and proposes them. Runs no
+  # dependency resolution at all, so nothing here executes third-party build
+  # code while holding the write token.
+  publish:
+    needs: resolve
+    if: needs.resolve.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      # To dispatch the PR gates against the bot branch: GitHub's recursion
+      # guard keeps a token-opened PR from triggering pull_request workflows,
+      # and workflow_dispatch (which the guard exempts) needs this permission.
+      actions: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the lock changes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lock-changes
+          path: /tmp/lock-changes
+
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BRANCH="chore/update-deps-locks"
+          BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          # A stable branch name keeps one open PR: while it is open, the
+          # force-push below brings it up to date instead of stacking a second
+          # PR on top of an unreviewed one. That is only safe while every commit
+          # on the remote branch beyond main is one the workflow wrote: a
+          # maintainer may have pushed a fix onto the open PR (a declaration
+          # bump, an overrides change), and the refresh must not erase it.
+          git fetch --depth=50 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null || true
+          if git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null; then
+            FOREIGN=$(git log --format='%ae' "HEAD..refs/remotes/origin/$BRANCH" | grep -vxF "$BOT_EMAIL" || true)
+            if [ -n "$FOREIGN" ]; then
+              MSG="update-deps-locks: $BRANCH carries commits not authored by the workflow
+              (for example a maintainer's fix pushed onto the open PR), so this run
+              refused to force-push over them. Merge or rebase the open PR, or delete
+              the branch, then re-run the workflow."
+              PR_NUMBER=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+              if [ -n "${PR_NUMBER:-}" ]; then
+                gh pr comment "$PR_NUMBER" --body "$MSG"
+              fi
+              echo "$MSG" >&2
+              exit 1
+            fi
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          # --index stages exactly what the patch carries, nothing else.
+          git apply --index /tmp/lock-changes/locks.patch
+          git commit -m "chore(deps): refresh the generated adapter locks"
+          # The token reaches this one git invocation only; the checkout does
+          # not persist credentials into the repo config.
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
+          # GitHub's recursion guard keeps a PR opened with the workflow token
+          # from triggering the repository's pull_request workflows, so the run
+          # dispatches the gates against the branch itself: workflow_dispatch
+          # runs are exempt from the guard. `make deps-verify` in the resolve
+          # job proved the locks current; these dispatched runs give the moved
+          # versions the same CI any other PR gets (verify-deps for lock
+          # currency, the changed adapters' test suites for behaviour).
+          gh workflow run verify-deps.yml --ref "$BRANCH"
+          CHANGED=$(grep -o '^diff --git a/adapters/[^/]*' /tmp/lock-changes/locks.patch \
+            | cut -d/ -f3 | sort -u)
+          for name in $CHANGED; do
+            wf="test-${name}.yml"
+            if [ -f ".github/workflows/$wf" ]; then
+              gh workflow run "$wf" --ref "$BRANCH"
+            else
+              echo "no ${wf} in this checkout; skipping its dispatch"
+            fi
+          done
+          # The dispatched runs take a moment to register; link them on the PR
+          # so a reviewer does not have to hunt through the Actions tab.
+          sleep 15
+          {
+            echo "## Dispatched gates"
+            gh run list --branch "$BRANCH" --limit 15 --json workflowName,url,status \
+              --jq '.[] | "- [\(.workflowName)](\(.url)) — \(.status)"' \
+              || echo "- (run list unavailable; see the branch's Actions runs)"
+          } > /tmp/gates.md
+          cat > /tmp/pr-body.md <<'EOF'
+          Generated by the weekly `update-deps-locks` workflow (or a maintainer
+          dispatch of it): `make deps` re-resolved every converted adapter's
+          `requirements.txt` against PyPI and the AIPCC channel, and these pins
+          moved. `make deps-verify` passed in the run that produced this PR — it
+          proves the locks are current, not that the adapters behave.
+
+          A pull request opened with the workflow's token does not trigger the
+          repository's pull_request workflows (GitHub's recursion guard), so the
+          run dispatched verify-deps.yml and each changed adapter's test workflow
+          against this branch; their results are linked below and in the branch's
+          Actions runs.
+
+          ## Resolution report
+
+          EOF
+          cat /tmp/lock-changes/deps-report.md >> /tmp/pr-body.md
+          echo >> /tmp/pr-body.md
+          cat /tmp/gates.md >> /tmp/pr-body.md
+          if [ "$(gh pr list --head "$BRANCH" --state open --json number --jq 'length')" = "0" ]; then
+            gh pr create \
+              --title "chore(deps): refresh the generated adapter locks" \
+              --body-file /tmp/pr-body.md
+          else
+            gh pr edit "$BRANCH" --body-file /tmp/pr-body.md
+          fi
