@@ -70,6 +70,11 @@ PYPI_LOCK = "requirements.lock"
 CHANNEL_LOCK = "requirements.aipcc.lock"
 MANIFEST = "aipcc.yaml"
 DECLARATION = "requirements.txt"
+#: Optional pins a normal resolve cannot express (a pin that conflicts with a
+#: dependency's own metadata, such as lighteval's nltk raise). Passed to uv as
+#: ``--override`` for both flavours, so the two locks stay one declaration's
+#: two resolutions rather than drifting into two hand-maintained files.
+OVERRIDES = "requirements-overrides.txt"
 
 # `pkg==1.2.3` at the start of a line, optionally followed by a hash block.
 BLOCK_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;]+)")
@@ -237,6 +242,12 @@ class Adapter:
     def has_lock(self, filename: str) -> bool:
         return (self.path / filename).is_file()
 
+    @property
+    def overrides(self) -> Path | None:
+        """The adapter's override file, if it has one."""
+        path = self.path / OVERRIDES
+        return path if path.is_file() else None
+
 
 # --------------------------------------------------------------------------- #
 # manifest and declaration parsing
@@ -373,6 +384,8 @@ def uv_compile(adapter: Adapter, index: str, platform: str, dest: Path, *, hashe
         cmd.append("--generate-hashes")
     if no_build:
         cmd.append("--no-build")
+    if adapter.overrides:
+        cmd += ["--override", str(adapter.overrides)]
     result = subprocess.run(cmd, capture_output=True, text=True, env=resolution_env())
     if result.returncode != 0:
         raise Blocker(channel_cause(result.stderr) or result.stderr.strip())
@@ -475,12 +488,21 @@ def resolve(
 # emission
 # --------------------------------------------------------------------------- #
 def declaration_digest(adapter: Adapter) -> str:
-    """Hash of the pins themselves, so a comment edit does not invalidate a lock."""
-    pins = [
-        line.split("#", 1)[0].strip()
-        for line in adapter.declaration.read_text().splitlines()
-        if line.split("#", 1)[0].strip()
-    ]
+    """Hash of the pins themselves, so a comment edit does not invalidate a lock.
+
+    The overrides file's pins are folded into the same digest: they take part in
+    every resolution, so editing them is editing the declaration.
+    """
+    files = [adapter.declaration]
+    if adapter.overrides:
+        files.append(adapter.overrides)
+    pins: list[str] = []
+    for path in files:
+        pins.extend(
+            line.split("#", 1)[0].strip()
+            for line in path.read_text().splitlines()
+            if line.split("#", 1)[0].strip()
+        )
     return hashlib.sha256("\n".join(pins).encode()).hexdigest()[:16]
 
 
@@ -492,26 +514,31 @@ def banner(adapter: Adapter, flavour: str, index: str, platforms: list[str], has
         purpose = "AIPCC channel resolution — RHOAI image and Hermeto prefetch"
     triples = ", ".join(uv_platform(platform) for platform in platforms)
     flags = [f"--python-platform {triples}"]
+    if adapter.overrides:
+        flags.append(f"--override {OVERRIDES}")
     if hashes:
         flags.append("--generate-hashes")
     if flavour != "pypi":
         flags.append("--no-build")
-    return "\n".join(
-        [
-            "# GENERATED FILE — do not edit. Change requirements.txt, then run `make deps`.",
-            "#",
-            f"#   adapter      {adapter.name}",
-            f"#   purpose      {purpose}",
-            f"#   index        {index}",
-            f"#   python       {adapter.python}",
-            f"#   platforms    {', '.join(platforms)}",
-            f"#   declaration  {DECLARATION} (pins sha256 {digest})",
-            f"#   generator    uv pip compile {DECLARATION} --python-version {adapter.python} "
-            + " ".join(flags),
-            "#",
-            "",
-        ]
-    )
+    lines = [
+        "# GENERATED FILE — do not edit. Change requirements.txt, then run `make deps`.",
+        "#",
+        f"#   adapter      {adapter.name}",
+        f"#   purpose      {purpose}",
+        f"#   index        {index}",
+        f"#   python       {adapter.python}",
+    ]
+    if adapter.overrides:
+        lines.append(f"#   overrides    {OVERRIDES}")
+    lines.extend([
+        f"#   platforms    {', '.join(platforms)}",
+        f"#   declaration  {DECLARATION} (pins sha256 {digest})",
+        f"#   generator    uv pip compile {DECLARATION} --python-version {adapter.python} "
+        + " ".join(flags),
+        "#",
+        "",
+    ])
+    return "\n".join(lines)
 
 
 def coverage_marker(name: str, dist: Resolved, platforms: list[str]) -> str:
@@ -685,6 +712,26 @@ def manifest_problems(adapter: Adapter) -> list[str]:
     return problems
 
 
+def override_problems(adapter: Adapter) -> list[str]:
+    """An override that names a direct requirement is a configuration error.
+
+    The declaration is where a direct pin belongs: an override of it hides the
+    pin a reader of ``requirements.txt`` would expect to govern the resolution,
+    and ``direct_drift`` compares committed pins against the declaration alone,
+    so a lock generated from such an override would fail its own verification.
+    Overriding a *transitive* pin — the documented use, where a dependency's own
+    metadata forbids the raise — is fine.
+    """
+    if not adapter.overrides:
+        return []
+    return [
+        f"{OVERRIDES} overrides {name}, which {DECLARATION} declares directly; "
+        f"move the pin into {DECLARATION}"
+        for name in parse_direct(adapter.overrides)
+        if name in adapter.direct
+    ]
+
+
 def configuration_problems(adapter: Adapter) -> list[str]:
     """Why the generator must not touch this adapter, if it must not."""
     problems = []
@@ -696,6 +743,7 @@ def configuration_problems(adapter: Adapter) -> list[str]:
     elif not adapter.channel:
         problems.append(f"{MANIFEST} has no channel")
     problems.extend(manifest_problems(adapter))
+    problems.extend(override_problems(adapter))
     return problems
 
 
@@ -803,7 +851,7 @@ def cmd_verify(adapters: list[Adapter]) -> int:
                 print(f"[CONFIG] {adapter.name}: {MANIFEST} has no channel", file=sys.stderr)
                 stale += 1
                 continue
-            problems = manifest_problems(adapter)
+            problems = manifest_problems(adapter) + override_problems(adapter)
             if problems:
                 for problem in problems:
                     print(f"[CONFIG] {adapter.name}: {problem}", file=sys.stderr)

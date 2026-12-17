@@ -422,6 +422,87 @@ class UvEnvironmentTest(unittest.TestCase):
         self.assertIn("--default-index", argv)
 
 
+class OverridesTest(unittest.TestCase):
+    """An adapter's requirements-overrides.txt takes part in every resolution."""
+
+    def make_adapter_with_overrides(self, tmp: Path, overrides: str) -> deps.Adapter:
+        adapter = make_adapter(tmp, "pkg-a>=1.0\n")
+        (tmp / deps.OVERRIDES).write_text(overrides)
+        return adapter
+
+    def compile_argv(self, overrides: str | None) -> list[str]:
+        """The uv argv for a declaration compiled with optional overrides.
+
+        The mirror of UvEnvironmentTest.compile_env: same mocked subprocess,
+        but it returns the command line so these tests assert on its flags.
+        """
+        argv: list[str] = []
+
+        def fake_run(cmd, capture_output, text, env):
+            argv.extend(cmd)
+            Path(cmd[cmd.index("--output-file") + 1]).write_text("pkg-a==1.0\n")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = (
+                self.make_adapter_with_overrides(Path(tmp), overrides)
+                if overrides is not None
+                else make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            )
+            with mock.patch.object(deps, "uv", return_value="uv"):
+                with mock.patch.object(deps.subprocess, "run", fake_run):
+                    deps.uv_compile(
+                        adapter,
+                        deps.PYPI_INDEX,
+                        "x86_64",
+                        Path(tmp) / "out.txt",
+                        hashes=False,
+                        no_build=False,
+                    )
+        return argv
+
+    def test_the_override_file_reaches_uv(self) -> None:
+        argv = self.compile_argv("pkg-b==2.0\n")
+        self.assertIn("--override", argv)
+        self.assertTrue(argv[argv.index("--override") + 1].endswith(deps.OVERRIDES))
+
+    def test_no_override_flag_without_the_file(self) -> None:
+        self.assertNotIn("--override", self.compile_argv(None))
+
+    def test_an_overrides_pin_is_part_of_the_declaration_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            before = self.make_adapter_with_overrides(Path(tmp), "pkg-b==2.0\n")
+            digest = deps.declaration_digest(before)
+            # a comment edit changes nothing
+            (Path(tmp) / deps.OVERRIDES).write_text("# why\npkg-b==2.0\n")
+            self.assertEqual(deps.declaration_digest(before), digest)
+            # a pin edit is an edit of the declaration
+            (Path(tmp) / deps.OVERRIDES).write_text("pkg-b==2.1\n")
+            self.assertNotEqual(deps.declaration_digest(before), digest)
+
+    def test_the_banner_records_the_override_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = self.make_adapter_with_overrides(Path(tmp), "pkg-b==2.0\n")
+            text = deps.banner(adapter, "channel", deps.CHANNEL_URL.format(channel="cpu-test"), ["x86_64"], True)
+        self.assertIn(f"#   overrides    {deps.OVERRIDES}", text.splitlines())
+        self.assertIn(f"--override {deps.OVERRIDES}", text)
+
+    def test_an_override_of_a_direct_pin_is_rejected(self) -> None:
+        """`make deps` and `make deps-verify` must agree on such an override."""
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            (Path(tmp) / deps.OVERRIDES).write_text("pkg-a==1.1\n")
+            problems = deps.override_problems(adapter)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("pkg-a", problems[0])
+
+    def test_a_transitive_override_is_not_a_problem(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = make_adapter(Path(tmp), "pkg-a>=1.0\n")
+            (Path(tmp) / deps.OVERRIDES).write_text("pkg-b==2.0\n")
+            self.assertEqual(deps.override_problems(adapter), [])
+
+
 class PlatformTest(unittest.TestCase):
     def test_short_name_is_expanded(self) -> None:
         self.assertEqual(deps.uv_platform("aarch64"), "aarch64-manylinux_2_34")
