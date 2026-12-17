@@ -37,7 +37,9 @@ problems="$(jq -r --arg allow "$allow_incomplete" '
             (if $allow == "1" then "WARN \($id): scan incomplete, not scanned" else "\($id): scan incomplete, not scanned" end)
           else empty end ),
         ( if ($m.gate_score // 1) < 1 then "\($id): gate failed" else empty end ),
-        ( if $m.meets_min_score == false then "\($id): quality below min_score" else empty end ) ),
+        ( if ($m.dedup_gate_score // 1) < 1 then "\($id): dedup gate failed" else empty end ),
+        ( if $m.meets_min_score == false then "\($id): quality below min_score" else empty end ),
+        ( if $m.rubric_passed == false then "\($id): rubric judge rejected the skill" else empty end ) ),
     ( if (($job.results.benchmarks // []) | length) == 0 then "no benchmark results" else empty end )
 ' <<<"$doc")"
 

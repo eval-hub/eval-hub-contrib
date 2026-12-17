@@ -119,3 +119,77 @@ def test_empty_or_invalid_input_fails_closed(tmp_path):
         )
         assert run.returncode == 1, content
         assert "no job result" in run.stderr
+
+
+def test_failed_dedup_gate_fails(tmp_path):
+    """A zero ``dedup_gate_score`` is reported like any other gate failure."""
+    job = _job(
+        [("skill-dedup", "completed", None)],
+        [
+            (
+                "skill-dedup",
+                {"dedup_gate_score": 0.0, "scan_complete": True, "duplicate_count": 1},
+            )
+        ],
+    )
+    run = _gate(tmp_path, job)
+    assert run.returncode == 1
+    assert "skill-dedup: dedup gate failed" in run.stderr
+
+
+def test_rubric_below_min_score_fails(tmp_path):
+    """A rubric report below ``meets_min_score`` fails the gate via the shared rule."""
+    job = _job(
+        [("skill-rubric", "completed", None)],
+        [("skill-rubric", {"rubric_passed": False, "meets_min_score": False})],
+    )
+    run = _gate(tmp_path, job)
+    assert run.returncode == 1
+    assert "skill-rubric: quality below min_score" in run.stderr
+
+
+def test_rubric_judge_rejection_fails_even_above_min_score(tmp_path):
+    """The judge's verdict decides: rubric_passed=false fails even when meets_min_score is true."""
+    job = _job(
+        [("skill-rubric", "completed", None)],
+        [
+            (
+                "skill-rubric",
+                {"rubric_passed": False, "meets_min_score": True, "rubric_score": 0.8},
+            )
+        ],
+    )
+    run = _gate(tmp_path, job)
+    assert run.returncode == 1
+    assert "rubric judge rejected the skill" in run.stderr
+    assert "quality below min_score" not in run.stderr
+
+
+def test_all_five_benchmarks_passing_exits_zero(tmp_path):
+    """A realistic all-five-benchmarks green job passes."""
+    job = _job(
+        [
+            (b, "completed", None)
+            for b in [
+                "skill-quality",
+                "skill-security",
+                "skill-pii",
+                "skill-rubric",
+                "skill-dedup",
+            ]
+        ],
+        [
+            ("skill-quality", {"quality_score": 0.94, "meets_min_score": True}),
+            ("skill-security", {"gate_score": 1.0, "scan_complete": True}),
+            ("skill-pii", {"gate_score": 1.0, "scan_complete": True}),
+            (
+                "skill-rubric",
+                {"rubric_score": 0.92, "meets_min_score": True, "rubric_passed": True},
+            ),
+            (
+                "skill-dedup",
+                {"dedup_gate_score": 1.0, "scan_complete": True, "duplicate_count": 0},
+            ),
+        ],
+    )
+    assert _gate(tmp_path, job).returncode == 0

@@ -1,6 +1,11 @@
-# NVIDIA SkillEvaluator v1.0.1 (Apache-2.0, Experimental). It is also published on PyPI; it is installed
-# from the release commit so it is pinned and installed the same way as SkillSpector (which is not on PyPI).
-# Bump together with tests/fixtures/ (see docs/development.md, "Upgrading").
-# Installed into its own venv in the Containerfile and driven through its CLI only, so its
-# dependency stack never constrains the adapter's.
-skillevaluator @ git+https://github.com/NVIDIA/SkillEvaluator.git@914c15cb3f31562ccffdc9a7166002a87ed2ce1e
+# NVIDIA SkillEvaluator v1.4.0 (Apache-2.0, Experimental), with the Tier 2 extra
+# ([tier2] pulls in [llm]: openai, anthropic, litellm, boto3) so rubric-eval and
+# the Tier 2 dedup checks can call a judge and an embeddings endpoint. The base
+# install is LLM-free; Tier 1 static checks (quality/security/pii) stay offline
+# even in this image.
+# Installed from the release commit (the package is also on PyPI) so the install is
+# pinned and handled the same way as SkillSpector, which is not on PyPI. Bump
+# together with tests/fixtures/ (see docs/development.md, "Upgrading").
+# v1.4.0 is the release that accepts SkillSpector >= 2.13.4 complete_with_caveats
+# reports (missing references only) as a warning instead of an incomplete scan.
+skillevaluator[tier2] @ git+https://github.com/NVIDIA/SkillEvaluator.git@38ff45ea3e78c87f7f55db996a69ad239ee9cc88  # v1.4.0

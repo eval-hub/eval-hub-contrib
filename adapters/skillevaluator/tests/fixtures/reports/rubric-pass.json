@@ -1,0 +1,889 @@
+{
+ "version": "1.4.0",
+ "target_path": null,
+ "overall_passed": true,
+ "overall_status": "passed",
+ "incomplete_scans": [],
+ "total_validators": 1,
+ "total_skipped": 0,
+ "total_advisory_skipped": 0,
+ "total_errors": 0,
+ "total_warnings": 9,
+ "severity_counts": {
+  "critical": 0,
+  "high": 0,
+  "medium": 0,
+  "low": 9
+ },
+ "finding_counts": {
+  "raw_occurrences": 9,
+  "distinct_occurrences": 9,
+  "unique_findings": 9,
+  "duplicates_removed": 0,
+  "occurrences_grouped": 0,
+  "raw_by_severity": {
+   "critical": 0,
+   "high": 0,
+   "medium": 0,
+   "low": 9,
+   "info": 0
+  },
+  "unique_by_severity": {
+   "critical": 0,
+   "high": 0,
+   "medium": 0,
+   "low": 9,
+   "info": 0
+  }
+ },
+ "finding_groups": [
+  {
+   "finding_id": "SEF-0aa6d45d2087d5474778",
+   "category": "RUBRIC_EVAL",
+   "severity": "low",
+   "check_name": "rubric_trigger_simulation",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "score": 9,
+    "pass": true,
+    "judge_pass": true,
+    "id": "trigger_simulation"
+   },
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-9dd8bac56c88b3b3b2e7",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  },
+  {
+   "finding_id": "SEF-3b283bd52fe181aa5c15",
+   "category": "RUBRIC_EVAL",
+   "severity": "low",
+   "check_name": "rubric_example_quality",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "score": 7,
+    "pass": true,
+    "judge_pass": true,
+    "id": "example_quality"
+   },
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-d6257e7288241887459e",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  },
+  {
+   "finding_id": "SEF-42c0c7af646c6866e40d",
+   "category": "RUBRIC_EVAL",
+   "severity": "low",
+   "check_name": "rubric_error_handling_quality",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "score": 9,
+    "pass": true,
+    "judge_pass": true,
+    "id": "error_handling_quality"
+   },
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-570d840c6f84660b2c6d",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  },
+  {
+   "finding_id": "SEF-4a756d1cfb035e98dc39",
+   "category": "RUBRIC_EVAL",
+   "severity": "low",
+   "check_name": "rubric_scope_definition",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "score": 10,
+    "pass": true,
+    "judge_pass": true,
+    "id": "scope_definition"
+   },
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-2a25593f0045f654be78",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  },
+  {
+   "finding_id": "SEF-843dc9274e2e13132ac6",
+   "category": "RUBRIC_EVAL",
+   "severity": "low",
+   "check_name": "rubric_documentation_completeness",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "score": 8,
+    "pass": true,
+    "judge_pass": true,
+    "id": "documentation_completeness"
+   },
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-5f96a9e82da745a7f955",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  },
+  {
+   "finding_id": "SEF-8b35854acce14dbfd3c3",
+   "category": "RUBRIC_EVAL",
+   "severity": "low",
+   "check_name": "rubric_workflow_completeness",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "score": 10,
+    "pass": true,
+    "judge_pass": true,
+    "id": "workflow_completeness"
+   },
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-8f4c62004cbf841dfba1",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  },
+  {
+   "finding_id": "SEF-b6126662a5dc29ef4fad",
+   "category": "RUBRIC_EVAL",
+   "severity": "low",
+   "check_name": "rubric_description_clarity",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "score": 10,
+    "pass": true,
+    "judge_pass": true,
+    "id": "description_clarity"
+   },
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-9c963c29497a436f37bb",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  },
+  {
+   "finding_id": "SEF-d630ae78dad384050e32",
+   "category": "RUBRIC_EVAL",
+   "severity": "low",
+   "check_name": "rubric_instruction_clarity",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "score": 10,
+    "pass": true,
+    "judge_pass": true,
+    "id": "instruction_clarity"
+   },
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-bf818f05da1853d708a0",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  },
+  {
+   "finding_id": "SEF-ea493a8bcb5a8f5852d8",
+   "category": "RUBRIC_EVAL",
+   "severity": "low",
+   "check_name": "rubric_professional_tone",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "score": 10,
+    "pass": true,
+    "judge_pass": true,
+    "id": "professional_tone"
+   },
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-446a789ca538d2b30fdb",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  }
+ ],
+ "message_counts": {
+  "informational": 0,
+  "independent_errors": 0,
+  "independent_warnings": 0
+ },
+ "skills": [
+  {
+   "name": "good-skill",
+   "passed": true,
+   "issue_count": 9
+  }
+ ],
+ "contributors": [
+  {
+   "author": "Unknown",
+   "items": [
+    {
+     "name": "good-skill",
+     "passed": true,
+     "issue_count": 9
+    }
+   ],
+   "total_items": 1,
+   "passed_count": 1,
+   "failed_count": 0,
+   "total_issues": 9
+  }
+ ],
+ "top_issues": [
+  {
+   "message": "[REDACTED]",
+   "severity": "low",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "The description clearly states the purpose and provides specific use cases."
+  },
+  {
+   "message": "[REDACTED]",
+   "severity": "low",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "Steps are numbered, imperative, and easy to follow."
+  },
+  {
+   "message": "[REDACTED]",
+   "severity": "low",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "The example is clear, but it only covers a single simple case and lacks a breaking change example."
+  },
+  {
+   "message": "[REDACTED]",
+   "severity": "low",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "Covers purpose, instructions, and examples, though lacks formal parameter definitions."
+  },
+  {
+   "message": "[REDACTED]",
+   "severity": "low",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "The scope is well-defined around changelog formatting."
+  },
+  {
+   "message": "[REDACTED]",
+   "severity": "low",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "Tone is professional and formatting is consistent."
+  },
+  {
+   "message": "[REDACTED]",
+   "severity": "low",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "The description is specific enough to avoid false positives like general git help."
+  },
+  {
+   "message": "[REDACTED]",
+   "severity": "low",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "Covers the full transformation from input to output."
+  },
+  {
+   "message": "[REDACTED]",
+   "severity": "low",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "Provides a specific fallback strategy for non-conforming input."
+  }
+ ],
+ "results": [
+  {
+   "validator": "RUBRIC_EVAL",
+   "description": "LLM-as-Judge qualitative evaluation across 9 criteria (description clarity, instruction quality, trigger simulation, etc.)",
+   "passed": true,
+   "status": "passed",
+   "skipped": false,
+   "skip_reason": null,
+   "incomplete_scans": [],
+   "summary": {
+    "files_scanned": 0,
+    "checks_performed": 1,
+    "errors": 0,
+    "warnings": 9,
+    "critical_count": 0,
+    "high_count": 0,
+    "medium_count": 0,
+    "low_count": 9
+   },
+   "finding_counts": {
+    "raw_occurrences": 9,
+    "distinct_occurrences": 9,
+    "unique_findings": 9,
+    "duplicates_removed": 0,
+    "occurrences_grouped": 0,
+    "raw_by_severity": {
+     "critical": 0,
+     "high": 0,
+     "medium": 0,
+     "low": 9,
+     "info": 0
+    },
+    "unique_by_severity": {
+     "critical": 0,
+     "high": 0,
+     "medium": 0,
+     "low": 9,
+     "info": 0
+    }
+   },
+   "findings": [
+    {
+     "finding_id": "SEF-b6126662a5dc29ef4fad",
+     "occurrence_id": "SEO-9c963c29497a436f37bb",
+     "category": "RUBRIC_EVAL",
+     "severity": "low",
+     "check_name": "rubric_description_clarity",
+     "message": "[10/10] Description is clear, specific, and explains WHEN to use the skill",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "The description clearly states the purpose and provides specific use cases.",
+     "metadata": {
+      "score": 10,
+      "pass": true,
+      "judge_pass": true,
+      "id": "description_clarity"
+     }
+    },
+    {
+     "finding_id": "SEF-d630ae78dad384050e32",
+     "occurrence_id": "SEO-bf818f05da1853d708a0",
+     "category": "RUBRIC_EVAL",
+     "severity": "low",
+     "check_name": "rubric_instruction_clarity",
+     "message": "[10/10] Instructions are easy to follow with clear action steps",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "Steps are numbered, imperative, and easy to follow.",
+     "metadata": {
+      "score": 10,
+      "pass": true,
+      "judge_pass": true,
+      "id": "instruction_clarity"
+     }
+    },
+    {
+     "finding_id": "SEF-3b283bd52fe181aa5c15",
+     "occurrence_id": "SEO-d6257e7288241887459e",
+     "category": "RUBRIC_EVAL",
+     "severity": "low",
+     "check_name": "rubric_example_quality",
+     "message": "[7/10] Examples are helpful, relevant, show proper usage, AND cover sufficient query variations for robust skill detection",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "The example is clear, but it only covers a single simple case and lacks a breaking change example.",
+     "metadata": {
+      "score": 7,
+      "pass": true,
+      "judge_pass": true,
+      "id": "example_quality"
+     }
+    },
+    {
+     "finding_id": "SEF-843dc9274e2e13132ac6",
+     "occurrence_id": "SEO-5f96a9e82da745a7f955",
+     "category": "RUBRIC_EVAL",
+     "severity": "low",
+     "check_name": "rubric_documentation_completeness",
+     "message": "[8/10] All necessary information is present (purpose, scripts, parameters)",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "Covers purpose, instructions, and examples, though lacks formal parameter definitions.",
+     "metadata": {
+      "score": 8,
+      "pass": true,
+      "judge_pass": true,
+      "id": "documentation_completeness"
+     }
+    },
+    {
+     "finding_id": "SEF-4a756d1cfb035e98dc39",
+     "occurrence_id": "SEO-2a25593f0045f654be78",
+     "category": "RUBRIC_EVAL",
+     "severity": "low",
+     "check_name": "rubric_scope_definition",
+     "message": "[10/10] Skill scope is well-defined (clear boundaries, not too broad/narrow)",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "The scope is well-defined around changelog formatting.",
+     "metadata": {
+      "score": 10,
+      "pass": true,
+      "judge_pass": true,
+      "id": "scope_definition"
+     }
+    },
+    {
+     "finding_id": "SEF-ea493a8bcb5a8f5852d8",
+     "occurrence_id": "SEO-446a789ca538d2b30fdb",
+     "category": "RUBRIC_EVAL",
+     "severity": "low",
+     "check_name": "rubric_professional_tone",
+     "message": "[10/10] Documentation uses professional, consistent tone and formatting",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "Tone is professional and formatting is consistent.",
+     "metadata": {
+      "score": 10,
+      "pass": true,
+      "judge_pass": true,
+      "id": "professional_tone"
+     }
+    },
+    {
+     "finding_id": "SEF-0aa6d45d2087d5474778",
+     "occurrence_id": "SEO-9dd8bac56c88b3b3b2e7",
+     "category": "RUBRIC_EVAL",
+     "severity": "low",
+     "check_name": "rubric_trigger_simulation",
+     "message": "[9/10] Mentally test the skill description against 5 plausible user queries that SHOULD trigger it and 3 that should NOT. Does the description enable correct routing without false positives or false negatives?",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "The description is specific enough to avoid false positives like general git help.",
+     "metadata": {
+      "score": 9,
+      "pass": true,
+      "judge_pass": true,
+      "id": "trigger_simulation"
+     }
+    },
+    {
+     "finding_id": "SEF-8b35854acce14dbfd3c3",
+     "occurrence_id": "SEO-8f4c62004cbf841dfba1",
+     "category": "RUBRIC_EVAL",
+     "severity": "low",
+     "check_name": "rubric_workflow_completeness",
+     "message": "[10/10] Do the instructions cover a complete end-to-end workflow? Identify any steps where the user or agent would need to figure out what to do next without guidance.",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "Covers the full transformation from input to output.",
+     "metadata": {
+      "score": 10,
+      "pass": true,
+      "judge_pass": true,
+      "id": "workflow_completeness"
+     }
+    },
+    {
+     "finding_id": "SEF-42c0c7af646c6866e40d",
+     "occurrence_id": "SEO-570d840c6f84660b2c6d",
+     "category": "RUBRIC_EVAL",
+     "severity": "low",
+     "check_name": "rubric_error_handling_quality",
+     "message": "[9/10] Are the documented error scenarios realistic and actionable? Would the solutions actually help resolve the issues, or are they generic boilerplate?",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "Provides a specific fallback strategy for non-conforming input.",
+     "metadata": {
+      "score": 9,
+      "pass": true,
+      "judge_pass": true,
+      "id": "error_handling_quality"
+     }
+    }
+   ],
+   "success_details": [
+    {
+     "check": "rubric_eval",
+     "message": "LLM Rubric Score: 91.8/100",
+     "metadata": {
+      "overall_score": 91.8,
+      "overall_pass": true,
+      "llm_provider": "openai-compatible",
+      "llm_model_used": "publishers/prelude-maas/models/gemma4",
+      "judge_attempts": 1
+     }
+    }
+   ],
+   "legacy": {
+    "errors": [],
+    "warnings": [
+     "[REDACTED]",
+     "[REDACTED]",
+     "[REDACTED]",
+     "[REDACTED]",
+     "[REDACTED]",
+     "[REDACTED]",
+     "[REDACTED]",
+     "[REDACTED]",
+     "[REDACTED]"
+    ],
+    "messages": [
+     "[OK] rubric_eval: LLM Rubric Score: 91.8/100"
+    ]
+   },
+   "tier1_required_checks": [
+    "code-integrity",
+    "license",
+    "lint",
+    "pii",
+    "quality",
+    "schema",
+    "security",
+    "unicode",
+    "version"
+   ],
+   "tier1_unscanned_paths": [],
+   "rubric_eval": {
+    "execution_status": "succeeded",
+    "overall_score": 91.8,
+    "overall_pass": true,
+    "summary": "[REDACTED]",
+    "judge_score": 92,
+    "judge_overall_pass": true,
+    "skill_name": "good-skill",
+    "checks": [
+     {
+      "id": "description_clarity",
+      "criterion": "Description is clear, specific, and explains WHEN to use the skill",
+      "importance": "high",
+      "pass": true,
+      "judge_pass": true,
+      "score": 10,
+      "notes": "[REDACTED]"
+     },
+     {
+      "id": "instruction_clarity",
+      "criterion": "Instructions are easy to follow with clear action steps",
+      "importance": "high",
+      "pass": true,
+      "judge_pass": true,
+      "score": 10,
+      "notes": "[REDACTED]"
+     },
+     {
+      "id": "example_quality",
+      "criterion": "Examples are helpful, relevant, show proper usage, AND cover sufficient query variations for robust skill detection",
+      "importance": "high",
+      "pass": true,
+      "judge_pass": true,
+      "score": 7,
+      "notes": "[REDACTED]"
+     },
+     {
+      "id": "documentation_completeness",
+      "criterion": "All necessary information is present (purpose, scripts, parameters)",
+      "importance": "medium",
+      "pass": true,
+      "judge_pass": true,
+      "score": 8,
+      "notes": "[REDACTED]"
+     },
+     {
+      "id": "scope_definition",
+      "criterion": "Skill scope is well-defined (clear boundaries, not too broad/narrow)",
+      "importance": "medium",
+      "pass": true,
+      "judge_pass": true,
+      "score": 10,
+      "notes": "[REDACTED]"
+     },
+     {
+      "id": "professional_tone",
+      "criterion": "Documentation uses professional, consistent tone and formatting",
+      "importance": "low",
+      "pass": true,
+      "judge_pass": true,
+      "score": 10,
+      "notes": "[REDACTED]"
+     },
+     {
+      "id": "trigger_simulation",
+      "criterion": "Mentally test the skill description against 5 plausible user queries that SHOULD trigger it and 3 that should NOT. Does the description enable correct routing without false positives or false negatives?",
+      "importance": "high",
+      "pass": true,
+      "judge_pass": true,
+      "score": 9,
+      "notes": "[REDACTED]"
+     },
+     {
+      "id": "workflow_completeness",
+      "criterion": "Do the instructions cover a complete end-to-end workflow? Identify any steps where the user or agent would need to figure out what to do next without guidance.",
+      "importance": "high",
+      "pass": true,
+      "judge_pass": true,
+      "score": 10,
+      "notes": "[REDACTED]"
+     },
+     {
+      "id": "error_handling_quality",
+      "criterion": "Are the documented error scenarios realistic and actionable? Would the solutions actually help resolve the issues, or are they generic boilerplate?",
+      "importance": "medium",
+      "pass": true,
+      "judge_pass": true,
+      "score": 9,
+      "notes": "[REDACTED]"
+     }
+    ],
+    "aggregation": {
+     "method": "importance_weighted_mean",
+     "importance_weights": {
+      "high": 3,
+      "medium": 2,
+      "low": 1
+     },
+     "min_score": 70,
+     "criterion_pass_score": 7,
+     "requires_all_criteria_pass": true
+    },
+    "llm_provider": "openai-compatible",
+    "llm_model_used": "judge-model",
+    "judge_attempts": 1
+   },
+   "publication_target": {
+    "skill_name": "good-skill",
+    "skill_digest": "sha256:0a874a0df74094bf639df0491b683d8bc86317d9b0a342c58828aadf764630cd",
+    "skill_digest_algorithm": "skill-evaluator-source-tree/2"
+   },
+   "publication_evidence": {
+    "schema_version": 1,
+    "producer": "skillevaluator.tier1",
+    "tier": 1,
+    "check_id": "rubric"
+   }
+  }
+ ],
+ "benchmark_policy": {
+  "tier2_required": true,
+  "tier3_required": true
+ },
+ "publication_status": "incomplete",
+ "publication": {
+  "status": "incomplete",
+  "eligible": false,
+  "reasons": [
+   "Tier 1 did not run every required check: code-integrity, license, lint, pii, quality, schema, security, unicode, version.",
+   "Required recognized built-in Tier 2 evidence is missing.",
+   "Tier 3 lacks publication-complete execution evidence."
+  ],
+  "tier3": {
+   "status": "not_run",
+   "evidence_complete": false,
+   "execution_status": "not_run",
+   "verdict": "not_run",
+   "reason": "Tier 3 lacks publication-complete execution evidence."
+  }
+ },
+ "evaluated_source": null,
+ "rubric_eval": {
+  "execution_status": "succeeded",
+  "overall_score": 91.8,
+  "overall_pass": true,
+  "summary": "An excellent, concise skill document that provides clear instructions and a well-defined scope for a specific task.",
+  "judge_score": 92,
+  "judge_overall_pass": true,
+  "skill_name": "good-skill",
+  "checks": [
+   {
+    "id": "description_clarity",
+    "criterion": "Description is clear, specific, and explains WHEN to use the skill",
+    "importance": "high",
+    "pass": true,
+    "judge_pass": true,
+    "score": 10,
+    "notes": "The description clearly states the purpose and provides specific use cases."
+   },
+   {
+    "id": "instruction_clarity",
+    "criterion": "Instructions are easy to follow with clear action steps",
+    "importance": "high",
+    "pass": true,
+    "judge_pass": true,
+    "score": 10,
+    "notes": "Steps are numbered, imperative, and easy to follow."
+   },
+   {
+    "id": "example_quality",
+    "criterion": "Examples are helpful, relevant, show proper usage, AND cover sufficient query variations for robust skill detection",
+    "importance": "high",
+    "pass": true,
+    "judge_pass": true,
+    "score": 7,
+    "notes": "The example is clear, but it only covers a single simple case and lacks a breaking change example."
+   },
+   {
+    "id": "documentation_completeness",
+    "criterion": "All necessary information is present (purpose, scripts, parameters)",
+    "importance": "medium",
+    "pass": true,
+    "judge_pass": true,
+    "score": 8,
+    "notes": "Covers purpose, instructions, and examples, though lacks formal parameter definitions."
+   },
+   {
+    "id": "scope_definition",
+    "criterion": "Skill scope is well-defined (clear boundaries, not too broad/narrow)",
+    "importance": "medium",
+    "pass": true,
+    "judge_pass": true,
+    "score": 10,
+    "notes": "The scope is well-defined around changelog formatting."
+   },
+   {
+    "id": "professional_tone",
+    "criterion": "Documentation uses professional, consistent tone and formatting",
+    "importance": "low",
+    "pass": true,
+    "judge_pass": true,
+    "score": 10,
+    "notes": "Tone is professional and formatting is consistent."
+   },
+   {
+    "id": "trigger_simulation",
+    "criterion": "Mentally test the skill description against 5 plausible user queries that SHOULD trigger it and 3 that should NOT. Does the description enable correct routing without false positives or false negatives?",
+    "importance": "high",
+    "pass": true,
+    "judge_pass": true,
+    "score": 9,
+    "notes": "The description is specific enough to avoid false positives like general git help."
+   },
+   {
+    "id": "workflow_completeness",
+    "criterion": "Do the instructions cover a complete end-to-end workflow? Identify any steps where the user or agent would need to figure out what to do next without guidance.",
+    "importance": "high",
+    "pass": true,
+    "judge_pass": true,
+    "score": 10,
+    "notes": "Covers the full transformation from input to output."
+   },
+   {
+    "id": "error_handling_quality",
+    "criterion": "Are the documented error scenarios realistic and actionable? Would the solutions actually help resolve the issues, or are they generic boilerplate?",
+    "importance": "medium",
+    "pass": true,
+    "judge_pass": true,
+    "score": 9,
+    "notes": "Provides a specific fallback strategy for non-conforming input."
+   }
+  ],
+  "aggregation": {
+   "method": "importance_weighted_mean",
+   "importance_weights": {
+    "high": 3,
+    "medium": 2,
+    "low": 1
+   },
+   "min_score": 70,
+   "criterion_pass_score": 7,
+   "requires_all_criteria_pass": true
+  },
+  "llm_provider": "openai-compatible",
+  "llm_model_used": "publishers/prelude-maas/models/gemma4",
+  "judge_attempts": 1
+ },
+ "generated_at": "2026-12-12T06:04:17.166953+00:00"
+}

@@ -7,6 +7,7 @@ report through the real subprocess path; the evalhub-sdk layer is not mocked.
 import copy
 
 import pytest
+from conftest import read_stub_log
 from evalhub.adapter import JobPhase, JobStatus
 
 import main
@@ -39,7 +40,13 @@ def _metrics(results):
 
 def test_every_benchmark_has_a_spec_with_command_and_card_metadata():
     """Each benchmark defines its command and card metadata, and only the scans are safety benchmarks."""
-    assert set(BENCHMARKS) == {"skill-quality", "skill-security", "skill-pii"}
+    assert set(BENCHMARKS) == {
+        "skill-quality",
+        "skill-security",
+        "skill-pii",
+        "skill-rubric",
+        "skill-dedup",
+    }
     for spec in BENCHMARKS.values():
         assert spec["command"] and spec["feature"] and spec["metric"]
     assert {"skill-security", "skill-pii"} == main._SAFETY_BENCHMARKS
@@ -302,3 +309,226 @@ def test_skillevaluator_local_only_skips_sidecar(monkeypatch, adapter_for):
     adapter = adapter_for("skill-quality")
     callbacks = main._callbacks_for_adapter(adapter)
     assert callbacks.sidecar_url is None
+
+
+# ── judge-backed benchmarks ────────────────────────────────────────────────────
+
+
+def test_rubric_happy_path(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch, tmp_path
+):
+    """A passing rubric report scores via the job model as judge."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    stub = stub_cli_router({"rubric-eval": "rubric-pass"})
+    results = _run(adapter_for("skill-rubric"), mock_callbacks)
+
+    m = _metrics(results)
+    assert results.overall_score == pytest.approx(0.918, abs=1e-6)
+    assert m["rubric_passed"] is True
+    assert m["checks_passed"] == 9
+    assert results.evaluation_metadata["prompting_strategy"] == "llm-judge (job model)"
+    assert results.evaluation_metadata["judge_model"] == "judge-model"
+    assert results.env_card.model_id == "judge-model"
+    assert results.env_card.model_provider == "openai-compatible"
+    assert len(results.eval_card.capability_evaluations) == 1
+
+    invocations = read_stub_log(stub)
+    assert ["rubric-eval"] == invocations[0]["argv"][:1]
+    env_keys = invocations[0]["_env_keys"]
+    assert "SKILL_EVAL_LLM_API_KEY" in env_keys
+    assert "SKILL_EVAL_LLM_MODEL" in env_keys
+    assert "OPENAI_API_KEY" not in env_keys  # only the namespaced copy reaches the CLI
+    assert "EVALHUB_CALLBACK_TOKEN" not in env_keys
+
+
+def test_rubric_judge_unavailable_fails_with_distinct_code(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """A judge that cannot run fails the job as judge_unavailable, never as a score."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    stub_cli_router(
+        {"rubric-eval": "rubric-judge-unavailable"}, exit_codes={"rubric-eval": 1}
+    )
+    with pytest.raises(main.JudgeUnavailableError):
+        _run(adapter_for("skill-rubric"), mock_callbacks)
+    failed = [s for s in _statuses(mock_callbacks) if s.status == JobStatus.FAILED]
+    assert failed, "expected a FAILED status"
+    assert failed[0].error_message.message_code == "judge_unavailable"
+
+
+def test_rubric_requires_judge_credentials(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """Without judge credentials the job fails before the CLI is invoked."""
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("SKILL_EVAL_LLM_API_KEY", raising=False)
+    stub_cli_router({"rubric-eval": "rubric-pass"})
+    with pytest.raises(ValueError, match="judge credentials"):
+        _run(adapter_for("skill-rubric"), mock_callbacks)
+
+
+def test_rubric_min_score_only_drives_the_metric(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """``min_score`` drives meets_min_score but not the score or the verdict."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    stub_cli_router({"rubric-eval": "rubric-pass"})
+    results = _run(adapter_for("skill-rubric", {"min_score": 95}), mock_callbacks)
+    assert _metrics(results)["meets_min_score"] is False
+    assert results.overall_score == pytest.approx(0.918, abs=1e-6)
+
+
+def test_dedup_happy_path_without_catalog(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """A clean within-skill scan passes without a catalog, and no catalog check runs."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    stub = stub_cli_router({"context-optimization-check": "dedup-pass"})
+    results = _run(
+        adapter_for("skill-dedup", {"embedding_model": "bge-m3"}),
+        mock_callbacks,
+    )
+
+    m = _metrics(results)
+    assert results.overall_score == 1.0
+    assert m["dedup_gate_score"] == 1.0
+    assert m["catalog_checked"] is False
+    assert m["duplicate_count"] == 0
+    assert "similarity_gate_score" not in m
+    assert results.evaluation_metadata["prompting_strategy"] == "llm-judge (job model)"
+
+    invocations = read_stub_log(stub)
+    assert [i["argv"][0] for i in invocations] == ["context-optimization-check"]
+
+
+def test_dedup_detects_intra_skill_duplicates(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """A redundancy cluster in the skill itself fails the dedup gate."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    stub_cli_router(
+        {"context-optimization-check": "dedup-fail"},
+        exit_codes={"context-optimization-check": 1},
+    )
+    results = _run(
+        adapter_for("skill-dedup", {"embedding_model": "bge-m3"}),
+        mock_callbacks,
+    )
+    m = _metrics(results)
+    assert results.overall_score == 0.0
+    assert m["dedup_gate_score"] == 0.0
+    assert m["duplicate_count"] == 1
+
+
+def test_dedup_with_catalog_detects_exact_duplicate(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch, tmp_path
+):
+    """A skill duplicating a catalog entry fails the combined gate and reports the match."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    catalog = staged_skill.parent / "catalog.json"
+    catalog.write_text('{"schema_version": 1, "entries": []}')
+    stub_cli_router(
+        {
+            "context-optimization-check": "dedup-pass",
+            "similarity-check": "similarity-fail",
+        },
+        exit_codes={"similarity-check": 1},
+    )
+    results = _run(
+        adapter_for(
+            "skill-dedup",
+            {"embedding_model": "bge-m3", "catalog_path": "my-skill/../catalog.json"},
+        ),
+        mock_callbacks,
+    )
+    m = _metrics(results)
+    assert results.overall_score == 0.0
+    assert m["catalog_checked"] is True
+    assert m["similarity_gate_score"] == 0.0
+    assert m["duplicate_match_count"] == 1
+    assert m["max_similarity_score"] == pytest.approx(1.0)
+
+
+def test_dedup_requires_embedding_model(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """Without an embeddings model the job fails fast with a named parameter error."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    stub_cli_router({"context-optimization-check": "dedup-pass"})
+    with pytest.raises(ValueError, match="embedding_model"):
+        _run(adapter_for("skill-dedup"), mock_callbacks)
+
+
+def test_dedup_embedding_base_url_rejected_in_cluster_mode(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """Cluster jobs reject embedding_base_url: the runtime sidecar-routes only model.url."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    monkeypatch.setenv("EVALHUB_MODE", "k8s")
+    stub_cli_router({"context-optimization-check": "dedup-pass"})
+    with pytest.raises(ValueError, match="embedding_base_url"):
+        _run(
+            adapter_for(
+                "skill-dedup",
+                {
+                    "embedding_model": "bge-m3",
+                    "embedding_base_url": "https://embed.example.com/v1",
+                },
+            ),
+            mock_callbacks,
+        )
+
+
+def test_dedup_embedding_base_url_accepted_in_local_mode(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """Local jobs connect directly with the real credential, so the override is honoured."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    monkeypatch.setenv("EVALHUB_MODE", "local")
+    stub = stub_cli_router({"context-optimization-check": "dedup-pass"})
+    _run(
+        adapter_for(
+            "skill-dedup",
+            {
+                "embedding_model": "bge-m3",
+                "embedding_base_url": "https://embed.example.com/v1",
+            },
+        ),
+        mock_callbacks,
+    )
+    env_keys = read_stub_log(stub)[0]["_env_keys"]
+    assert "SKILL_EVAL_EMBEDDING_BASE_URL" in env_keys
+
+
+def test_dedup_catalog_path_escape_is_rejected(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """A catalog path escaping /test_data fails the job before anything runs."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    stub = stub_cli_router({"context-optimization-check": "dedup-pass"})
+    with pytest.raises(main._skill_source.SkillSourceError, match="catalog"):
+        _run(
+            adapter_for(
+                "skill-dedup",
+                {"embedding_model": "bge-m3", "catalog_path": "../catalog.json"},
+            ),
+            mock_callbacks,
+        )
+    assert read_stub_log(stub) == []
+
+
+def test_dedup_missing_catalog_fails_before_running(
+    adapter_for, mock_callbacks, staged_skill, stub_cli_router, monkeypatch
+):
+    """A catalog path pointing at nothing fails the job before the CLI runs."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-judge-key")
+    stub = stub_cli_router({"context-optimization-check": "dedup-pass"})
+    with pytest.raises(main._skill_source.SkillSourceError, match="not a regular file"):
+        _run(
+            adapter_for(
+                "skill-dedup",
+                {"embedding_model": "bge-m3", "catalog_path": "absent-catalog.json"},
+            ),
+            mock_callbacks,
+        )
+    assert read_stub_log(stub) == []

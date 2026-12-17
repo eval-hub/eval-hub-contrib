@@ -1,0 +1,256 @@
+{
+ "version": "1.0.1",
+ "target_path": null,
+ "overall_passed": false,
+ "overall_status": "failed",
+ "incomplete_scans": [],
+ "total_validators": 1,
+ "total_skipped": 0,
+ "total_advisory_skipped": 0,
+ "total_errors": 1,
+ "total_warnings": 0,
+ "severity_counts": {
+  "critical": 1,
+  "high": 0,
+  "medium": 0,
+  "low": 0
+ },
+ "finding_counts": {
+  "raw_occurrences": 1,
+  "distinct_occurrences": 1,
+  "unique_findings": 1,
+  "duplicates_removed": 0,
+  "occurrences_grouped": 0,
+  "raw_by_severity": {
+   "critical": 1,
+   "high": 0,
+   "medium": 0,
+   "low": 0,
+   "info": 0
+  },
+  "unique_by_severity": {
+   "critical": 1,
+   "high": 0,
+   "medium": 0,
+   "low": 0,
+   "info": 0
+  }
+ },
+ "finding_groups": [
+  {
+   "finding_id": "SEF-0043a3c69462040bb844",
+   "category": "SIMILARITY",
+   "severity": "critical",
+   "check_name": "EXACT_DUPLICATE",
+   "message": "[REDACTED]",
+   "suggestion": null,
+   "metadata": {
+    "score": 1.0,
+    "classification": "EXACT_DUPLICATE",
+    "entry_a": "skill-a",
+    "entry_b": "skill-b",
+    "path_a": "skill-a",
+    "path_b": "skill-b",
+    "comparison_mode": "target-vs-catalog"
+   },
+   "validators": [
+    "Similarity Check"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-a91cc588314155a58326",
+     "validator": "Similarity Check",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  }
+ ],
+ "message_counts": {
+  "informational": 0,
+  "independent_errors": 0,
+  "independent_warnings": 0
+ },
+ "skills": [
+  {
+   "name": "catalog_compared",
+   "passed": true,
+   "issue_count": 0
+  },
+  {
+   "name": "catalog_loaded",
+   "passed": true,
+   "issue_count": 0
+  },
+  {
+   "name": "good-skill",
+   "passed": false,
+   "issue_count": 1
+  }
+ ],
+ "contributors": [
+  {
+   "author": "Unknown",
+   "items": [
+    {
+     "name": "good-skill",
+     "passed": false,
+     "issue_count": 1
+    },
+    {
+     "name": "catalog_compared",
+     "passed": true,
+     "issue_count": 0
+    },
+    {
+     "name": "catalog_loaded",
+     "passed": true,
+     "issue_count": 0
+    }
+   ],
+   "total_items": 3,
+   "passed_count": 2,
+   "failed_count": 1,
+   "total_issues": 1
+  }
+ ],
+ "top_issues": [
+  {
+   "message": "[REDACTED]",
+   "severity": "critical",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "SIMILARITY",
+   "suggestion": null
+  }
+ ],
+ "results": [
+  {
+   "validator": "Similarity Check",
+   "description": "Detect duplicate content via embedding similarity",
+   "passed": false,
+   "status": "failed",
+   "skipped": false,
+   "skip_reason": null,
+   "incomplete_scans": [],
+   "summary": {
+    "files_scanned": 0,
+    "checks_performed": 2,
+    "errors": 1,
+    "warnings": 0,
+    "critical_count": 1,
+    "high_count": 0,
+    "medium_count": 0,
+    "low_count": 0
+   },
+   "finding_counts": {
+    "raw_occurrences": 1,
+    "distinct_occurrences": 1,
+    "unique_findings": 1,
+    "duplicates_removed": 0,
+    "occurrences_grouped": 0,
+    "raw_by_severity": {
+     "critical": 1,
+     "high": 0,
+     "medium": 0,
+     "low": 0,
+     "info": 0
+    },
+    "unique_by_severity": {
+     "critical": 1,
+     "high": 0,
+     "medium": 0,
+     "low": 0,
+     "info": 0
+    }
+   },
+   "findings": [
+    {
+     "finding_id": "SEF-0043a3c69462040bb844",
+     "occurrence_id": "SEO-a91cc588314155a58326",
+     "category": "SIMILARITY",
+     "severity": "critical",
+     "check_name": "EXACT_DUPLICATE",
+     "message": "Target skill 'good-skill' matches catalog skill 'good-skill' as EXACT_DUPLICATE (score: 1.000)",
+     "file_path": "good-skill",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": null,
+     "metadata": {
+      "score": 1.0,
+      "classification": "EXACT_DUPLICATE",
+      "entry_a": "good-skill",
+      "entry_b": "good-skill",
+      "path_a": "good-skill",
+      "path_b": "good-skill-copy",
+      "comparison_mode": "target-vs-catalog"
+     }
+    }
+   ],
+   "success_details": [
+    {
+     "check": "catalog_loaded",
+     "message": "Loaded 3 entries from catalog",
+     "metadata": null
+    },
+    {
+     "check": "catalog_compared",
+     "message": "Compared 'good-skill' against 2 other catalog entries; skipped its own entry 'good-skill' (same path and content in the catalog's tree)",
+     "metadata": {
+      "catalog_entry_count": 3,
+      "target_name": "good-skill",
+      "self_matches_excluded": 1,
+      "excluded_catalog_paths": [
+       "good-skill"
+      ]
+     }
+    }
+   ],
+   "legacy": {
+    "errors": [
+     "[REDACTED]"
+    ],
+    "warnings": [],
+    "messages": [
+     "[OK] catalog_loaded: Loaded 3 entries from catalog",
+     "[OK] catalog_compared: Compared 'good-skill' against 2 other catalog entries; skipped its own entry 'good-skill' (same path and content in the catalog's tree)"
+    ]
+   },
+   "publication_target": {
+    "skill_name": "good-skill",
+    "skill_digest": "sha256:0a874a0df74094bf639df0491b683d8bc86317d9b0a342c58828aadf764630cd",
+    "skill_digest_algorithm": "skill-evaluator-source-tree/2"
+   },
+   "publication_evidence": {
+    "schema_version": 1,
+    "producer": "skillevaluator.tier2",
+    "tier": 2,
+    "check_id": "similarity"
+   }
+  }
+ ],
+ "benchmark_policy": {
+  "tier2_required": true,
+  "tier3_required": true
+ },
+ "publication_status": "fail",
+ "publication": {
+  "status": "fail",
+  "eligible": false,
+  "reasons": [
+   "A validator failed."
+  ],
+  "tier3": {
+   "status": "not_run",
+   "evidence_complete": false,
+   "execution_status": "not_run",
+   "verdict": "not_run",
+   "reason": "Tier 3 lacks publication-complete execution evidence."
+  }
+ },
+ "evaluated_source": null,
+ "generated_at": "2026-12-12T06:00:45.806337+00:00"
+}

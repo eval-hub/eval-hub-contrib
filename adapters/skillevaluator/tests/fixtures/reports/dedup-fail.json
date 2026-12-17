@@ -1,0 +1,245 @@
+{
+ "version": "1.4.0",
+ "target_path": null,
+ "overall_passed": false,
+ "overall_status": "failed",
+ "incomplete_scans": [],
+ "total_validators": 1,
+ "total_skipped": 0,
+ "total_advisory_skipped": 0,
+ "total_errors": 1,
+ "total_warnings": 0,
+ "severity_counts": {
+  "critical": 0,
+  "high": 1,
+  "medium": 0,
+  "low": 0
+ },
+ "finding_counts": {
+  "raw_occurrences": 1,
+  "distinct_occurrences": 1,
+  "unique_findings": 1,
+  "duplicates_removed": 0,
+  "occurrences_grouped": 0,
+  "raw_by_severity": {
+   "critical": 0,
+   "high": 1,
+   "medium": 0,
+   "low": 0,
+   "info": 0
+  },
+  "unique_by_severity": {
+   "critical": 0,
+   "high": 1,
+   "medium": 0,
+   "low": 0,
+   "info": 0
+  }
+ },
+ "finding_groups": [
+  {
+   "finding_id": "SEF-4c7e6397a8e3d7b8fccf",
+   "category": "DUPLICATE",
+   "severity": "high",
+   "check_name": "duplicate",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": {
+    "reasoning": "[REDACTED]",
+    "confidence": 1.0,
+    "source_files": [
+     "SKILL.md"
+    ],
+    "llm_provider": "openai-compatible",
+    "llm_model_used": "judge-model"
+   },
+   "validators": [
+    "Context Deduplication"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-d506fc58aa8c380178af",
+     "validator": "Context Deduplication",
+     "file_path": "SKILL.md",
+     "line_number": 8
+    }
+   ],
+   "occurrence_count": 1
+  }
+ ],
+ "message_counts": {
+  "informational": 0,
+  "independent_errors": 0,
+  "independent_warnings": 0
+ },
+ "skills": [
+  {
+   "name": "redundant-skill",
+   "passed": false,
+   "issue_count": 1
+  }
+ ],
+ "contributors": [
+  {
+   "author": "Unknown",
+   "items": [
+    {
+     "name": "redundant-skill",
+     "passed": false,
+     "issue_count": 1
+    }
+   ],
+   "total_items": 1,
+   "passed_count": 0,
+   "failed_count": 1,
+   "total_issues": 1
+  }
+ ],
+ "top_issues": [
+  {
+   "message": "[REDACTED]",
+   "severity": "high",
+   "total_count": 1,
+   "skills_affected": [
+    "redundant-skill"
+   ],
+   "category": "DUPLICATE",
+   "suggestion": "Remove the repeated text from the Configuration and Troubleshooting sections. Replace them with content specific to those headings, or consolidate the prerequisite checklist into a single 'Prerequisites' section."
+  }
+ ],
+ "results": [
+  {
+   "validator": "Context Deduplication",
+   "description": "Detect redundant content within a skill directory",
+   "passed": false,
+   "status": "failed",
+   "skipped": false,
+   "skip_reason": null,
+   "incomplete_scans": [],
+   "summary": {
+    "files_scanned": 0,
+    "checks_performed": 2,
+    "errors": 1,
+    "warnings": 0,
+    "critical_count": 0,
+    "high_count": 1,
+    "medium_count": 0,
+    "low_count": 0
+   },
+   "finding_counts": {
+    "raw_occurrences": 1,
+    "distinct_occurrences": 1,
+    "unique_findings": 1,
+    "duplicates_removed": 0,
+    "occurrences_grouped": 0,
+    "raw_by_severity": {
+     "critical": 0,
+     "high": 1,
+     "medium": 0,
+     "low": 0,
+     "info": 0
+    },
+    "unique_by_severity": {
+     "critical": 0,
+     "high": 1,
+     "medium": 0,
+     "low": 0,
+     "info": 0
+    }
+   },
+   "findings": [
+    {
+     "finding_id": "SEF-4c7e6397a8e3d7b8fccf",
+     "occurrence_id": "SEO-d506fc58aa8c380178af",
+     "category": "DUPLICATE",
+     "severity": "high",
+     "check_name": "duplicate",
+     "message": "Duplicate content found within SKILL.md:\n  \"## Usage\" in SKILL.md (lines 8-11)\n  vs \"## Configuration\" in SKILL.md (lines 12-15)\n  vs \"## Troubleshooting\" in SKILL.md (lines 16-18)",
+     "file_path": "SKILL.md",
+     "line_number": 8,
+     "line_content": null,
+     "suggestion": "Remove the repeated text from the Configuration and Troubleshooting sections. Replace them with content specific to those headings, or consolidate the prerequisite checklist into a single 'Prerequisites' section.",
+     "metadata": {
+      "reasoning": "The exact same paragraph is repeated verbatim across three different sections (Usage, Configuration, and Troubleshooting) within the same file. This provides no unique value to any of the specific sections and creates significant context bloat.",
+      "confidence": 1.0,
+      "source_files": [
+       "SKILL.md"
+      ],
+      "llm_provider": "openai-compatible",
+      "llm_model_used": "publishers/prelude-maas/models/gemma4"
+     }
+    }
+   ],
+   "success_details": [
+    {
+     "check": "file_collection",
+     "message": "Collected 1 file(s)",
+     "metadata": {
+      "file_count": 1
+     }
+    },
+    {
+     "check": "chunking",
+     "message": "Extracted 3 chunk(s)",
+     "metadata": {
+      "chunk_count": 3
+     }
+    }
+   ],
+   "legacy": {
+    "errors": [
+     "[REDACTED]"
+    ],
+    "warnings": [],
+    "messages": [
+     "[OK] file_collection: Collected 1 file(s)",
+     "[OK] chunking: Extracted 3 chunk(s)"
+    ]
+   },
+   "publication_target": {
+    "skill_name": "redundant-skill",
+    "skill_digest": "sha256:78ab70da38cd269a2d3e07cc4c40e18961d314c56be7bdf75b89cfe4d5f44d3b",
+    "skill_digest_algorithm": "skill-evaluator-source-tree/2"
+   },
+   "publication_evidence": {
+    "schema_version": 1,
+    "producer": "skillevaluator.tier2",
+    "tier": 2,
+    "check_id": "context-optimization"
+   },
+   "llm_analysis": {
+    "provider": "openai-compatible",
+    "model": "publishers/prelude-maas/models/gemma4",
+    "clusters_total": 1,
+    "clusters_completed": 1,
+    "clusters_refused": 0,
+    "clusters_failed": 0,
+    "failures": [],
+    "models_used": [
+     "publishers/prelude-maas/models/gemma4"
+    ]
+   }
+  }
+ ],
+ "benchmark_policy": {
+  "tier2_required": true,
+  "tier3_required": true
+ },
+ "publication_status": "fail",
+ "publication": {
+  "status": "fail",
+  "eligible": false,
+  "reasons": [
+   "A validator failed."
+  ],
+  "tier3": {
+   "status": "not_run",
+   "evidence_complete": false,
+   "execution_status": "not_run",
+   "verdict": "not_run",
+   "reason": "Tier 3 lacks publication-complete execution evidence."
+  }
+ },
+ "evaluated_source": null,
+ "generated_at": "2026-12-12T06:05:11.306275+00:00"
+}

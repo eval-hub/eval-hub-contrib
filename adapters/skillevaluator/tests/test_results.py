@@ -216,3 +216,221 @@ def test_skill_digest_is_extracted_and_validated(report):
     bad["results"][0]["publication_target"]["skill_digest"] = "sha256:short"
     assert res.skill_digest(bad) is None
     assert res.skill_digest({}) is None
+
+
+# ── rubric ─────────────────────────────────────────────────────────────────────
+
+
+def test_rubric_golden_report(report):
+    """A recorded rubric-eval report maps to score, pass flag and criterion counts."""
+    mapped = res.map_rubric(report("rubric-pass"), min_score=70)
+    m = _by_name(mapped)
+    assert mapped.overall_score == pytest.approx(0.918, abs=1e-6)
+    assert m["rubric_score"] == pytest.approx(0.918, abs=1e-6)
+    assert m["rubric_passed"] is True
+    assert m["judge_score"] == pytest.approx(0.92, abs=1e-6)
+    assert m["checks_passed"] == 9
+    assert m["checks_total"] == 9
+    assert m["meets_min_score"] is True
+    assert mapped.outcome.status == res.OUTCOME_PASSED
+    assert mapped.metadata["judge_model"] == "judge-model"
+
+
+def test_rubric_min_score_only_drives_the_metric(report):
+    """``min_score`` drives ``meets_min_score`` but never the score or the verdict."""
+    mapped = res.map_rubric(report("rubric-pass"), min_score=95)
+    m = _by_name(mapped)
+    assert m["meets_min_score"] is False
+    assert mapped.overall_score == pytest.approx(0.918, abs=1e-6)
+
+
+def test_rubric_judge_unavailable_raises_not_scores(report):
+    """A judge that cannot run raises JudgeUnavailableError; nothing is scored."""
+    with pytest.raises(res.JudgeUnavailableError):
+        res.map_rubric(report("rubric-judge-unavailable"), min_score=70)
+
+
+def test_rubric_invalid_judge_reply_raises_not_scores(report):
+    """A judge reply that fails criteria validation is a judge failure too (llm_invalid_response)."""
+    data = report("rubric-judge-unavailable")
+    for result in data.get("results") or []:
+        for finding in result.get("findings") or []:
+            if (
+                isinstance(finding, dict)
+                and finding.get("check_name") == "llm_unavailable"
+            ):
+                finding["check_name"] = "llm_invalid_response"
+    with pytest.raises(res.JudgeUnavailableError):
+        res.map_rubric(data, min_score=70)
+
+
+def test_rubric_schema_drift_fails_loudly(report):
+    """Unexpected rubric report shapes raise ReportSchemaError, never a guessed score."""
+    data = report("rubric-pass")
+    data["results"][0]["rubric_eval"]["overall_score"] = 101
+    with pytest.raises(res.ReportSchemaError, match="overall_score"):
+        res.map_rubric(data, min_score=70)
+
+
+def test_rubric_execution_status_must_be_succeeded(report):
+    """Execution status other than ``succeeded`` fails loudly instead of scoring."""
+    data = report("rubric-pass")
+    data["results"][0]["rubric_eval"]["execution_status"] = "failed"
+    with pytest.raises(res.ReportSchemaError, match="execution_status"):
+        res.map_rubric(data, min_score=70)
+
+
+def test_rubric_checks_must_be_a_list(report):
+    """A missing or malformed checks list fails schema validation."""
+    data = report("rubric-pass")
+    data["results"][0]["rubric_eval"]["checks"] = None
+    with pytest.raises(res.ReportSchemaError, match="checks"):
+        res.map_rubric(data, min_score=70)
+
+
+# ── dedup ──────────────────────────────────────────────────────────────────────
+
+
+def test_dedup_golden_pass(report):
+    """A clean context-optimization report passes with no catalog and no metrics for it."""
+    mapped = res.map_dedup(report("dedup-pass"))
+    m = _by_name(mapped)
+    assert mapped.overall_score == 1.0
+    assert m["dedup_gate_score"] == 1.0
+    assert m["scan_complete"] is True
+    assert m["catalog_checked"] is False
+    assert m["duplicate_count"] == 0
+    assert "similarity_gate_score" not in m
+    assert mapped.outcome.status == res.OUTCOME_PASSED
+    assert mapped.metadata["chunk_count"] >= 0
+
+
+def test_dedup_intra_skill_duplicate_fails_the_gate(report):
+    """A redundancy cluster in the skill itself fails the gate with the count exposed."""
+    mapped = res.map_dedup(report("dedup-fail"))
+    m = _by_name(mapped)
+    assert mapped.overall_score == 0.0
+    assert m["dedup_gate_score"] == 0.0
+    assert m["duplicate_count"] == 1
+    assert m["catalog_checked"] is False
+    assert mapped.outcome.status == res.OUTCOME_FAILED
+
+
+def test_dedup_with_catalog_duplicate_fails_both_metrics(report):
+    """An exact duplicate in the catalog fails the combined gate and surfaces the match."""
+    mapped = res.map_dedup(report("dedup-pass"), report("similarity-fail"))
+    m = _by_name(mapped)
+    assert mapped.overall_score == 0.0
+    assert m["dedup_gate_score"] == 0.0
+    assert m["catalog_checked"] is True
+    assert m["similarity_gate_score"] == 0.0
+    assert m["duplicate_match_count"] == 1
+    assert m["match_count"] == 1
+    assert m["max_similarity_score"] == pytest.approx(1.0)
+    assert mapped.outcome.status == res.OUTCOME_FAILED
+
+
+def test_dedup_with_catalog_unique_skill_passes(report):
+    """A skill absent from the catalog passes with the catalog checked and no matches."""
+    mapped = res.map_dedup(report("dedup-pass"), report("similarity-pass"))
+    m = _by_name(mapped)
+    assert mapped.overall_score == 1.0
+    assert m["catalog_checked"] is True
+    assert m["similarity_gate_score"] == 1.0
+    assert m["duplicate_match_count"] == 0
+    assert "max_similarity_score" not in m
+
+
+def test_dedup_context_incomplete_has_no_score(report):
+    """An incomplete within-skill check produces no score and says why."""
+    data = report("dedup-pass")
+    data["overall_status"] = "incomplete"
+    data["incomplete_scans"] = ["context-optimization"]
+    mapped = res.map_dedup(data)
+    m = _by_name(mapped)
+    assert mapped.overall_score is None
+    assert m["scan_complete"] is False
+    assert "dedup_gate_score" not in m
+    assert mapped.outcome.status == res.OUTCOME_INCOMPLETE
+    assert mapped.outcome.incomplete_scans == ["context-optimization"]
+
+
+def test_dedup_similarity_incomplete_has_no_score(report):
+    """An incomplete catalog check also produces no score, never a clean bill."""
+    data = report("similarity-pass")
+    data["overall_status"] = "incomplete"
+    data["incomplete_scans"] = ["similarity"]
+    mapped = res.map_dedup(report("dedup-pass"), data)
+    assert mapped.overall_score is None
+    assert mapped.outcome.status == res.OUTCOME_INCOMPLETE
+    assert "similarity" in mapped.outcome.incomplete_scans
+
+
+def test_dedup_failed_report_with_incomplete_scans_is_incomplete(report):
+    """A blocking duplicate plus a failed judge call is incomplete, not a clean gate failure.
+
+    The pinned CLI reports overall_status='failed' (blocking findings take priority)
+    while retaining the failed scan in incomplete_scans; completeness must be read
+    from incomplete_scans, not from the status.
+    """
+    data = report("dedup-fail")
+    assert data["overall_status"] == "failed"
+    data["incomplete_scans"] = ["deduplication-llm"]
+    mapped = res.map_dedup(data)
+    m = _by_name(mapped)
+    assert mapped.overall_score is None
+    assert m["scan_complete"] is False
+    assert "dedup_gate_score" not in m
+    assert mapped.outcome.status == res.OUTCOME_INCOMPLETE
+    assert mapped.outcome.incomplete_scans == ["deduplication-llm"]
+
+
+def test_dedup_failed_similarity_report_with_incomplete_scans_is_incomplete(report):
+    """A catalog report that is both failed and incomplete is treated as incomplete."""
+    data = report("similarity-fail")
+    data["incomplete_scans"] = ["similarity"]
+    mapped = res.map_dedup(report("dedup-pass"), data)
+    assert mapped.overall_score is None
+    assert mapped.outcome.status == res.OUTCOME_INCOMPLETE
+    assert "similarity" in mapped.outcome.incomplete_scans
+
+
+def test_dedup_failed_report_without_incomplete_scans_stays_a_gate_failure(report):
+    """A complete duplicate report keeps the gate at 0 with the failed verdict."""
+    data = report("dedup-fail")
+    assert data["incomplete_scans"] == []
+    mapped = res.map_dedup(data)
+    m = _by_name(mapped)
+    assert mapped.overall_score == 0.0
+    assert m["dedup_gate_score"] == 0.0
+    assert m["scan_complete"] is True
+    assert mapped.outcome.status == res.OUTCOME_FAILED
+
+
+def test_dedup_incomplete_never_reports_zero_counts(report):
+    """An incomplete run emits no gate_score, so 'no findings' is never inferable."""
+    data = report("dedup-pass")
+    data["overall_status"] = "incomplete"
+    data["incomplete_scans"] = ["context-optimization"]
+    mapped = res.map_dedup(data)
+    names = {r.metric_name for r in mapped.results}
+    assert "dedup_gate_score" not in names
+    assert "duplicate_count" not in names
+
+
+# ── reference caveats ──────────────────────────────────────────────────────────
+
+
+def test_security_caveat_warning_is_counted_not_hidden(report):
+    """A fully inspected scan with missing references reports the count and still passes."""
+    mapped = res.map_findings(report("security-caveat-pass"))
+    m = _by_name(mapped)
+    assert mapped.overall_score == 1.0
+    assert m["reference_missing_count"] == 1
+    assert mapped.metadata["reference_caveats"] == 1
+
+
+def test_security_without_caveats_emits_no_reference_metric(report):
+    """A fully inspected scan with no missing references reports no reference metric."""
+    mapped = res.map_findings(report("security-pass"))
+    assert "reference_missing_count" not in _by_name(mapped)

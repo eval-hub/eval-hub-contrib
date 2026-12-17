@@ -1,0 +1,175 @@
+{
+ "version": "1.4.0",
+ "target_path": null,
+ "overall_passed": true,
+ "overall_status": "passed",
+ "incomplete_scans": [],
+ "total_validators": 1,
+ "total_skipped": 0,
+ "total_advisory_skipped": 0,
+ "total_errors": 0,
+ "total_warnings": 0,
+ "severity_counts": {
+  "critical": 0,
+  "high": 0,
+  "medium": 0,
+  "low": 0
+ },
+ "finding_counts": {
+  "raw_occurrences": 0,
+  "distinct_occurrences": 0,
+  "unique_findings": 0,
+  "duplicates_removed": 0,
+  "occurrences_grouped": 0,
+  "raw_by_severity": {
+   "critical": 0,
+   "high": 0,
+   "medium": 0,
+   "low": 0,
+   "info": 0
+  },
+  "unique_by_severity": {
+   "critical": 0,
+   "high": 0,
+   "medium": 0,
+   "low": 0,
+   "info": 0
+  }
+ },
+ "finding_groups": [],
+ "message_counts": {
+  "informational": 0,
+  "independent_errors": 0,
+  "independent_warnings": 0
+ },
+ "skills": [
+  {
+   "name": "good-skill",
+   "passed": true,
+   "issue_count": 0
+  }
+ ],
+ "contributors": [
+  {
+   "author": "Unknown",
+   "items": [
+    {
+     "name": "good-skill",
+     "passed": true,
+     "issue_count": 0
+    }
+   ],
+   "total_items": 1,
+   "passed_count": 1,
+   "failed_count": 0,
+   "total_issues": 0
+  }
+ ],
+ "top_issues": [],
+ "results": [
+  {
+   "validator": "Context Deduplication",
+   "description": "Detect redundant content within a skill directory",
+   "passed": true,
+   "status": "passed",
+   "skipped": false,
+   "skip_reason": null,
+   "incomplete_scans": [],
+   "summary": {
+    "files_scanned": 0,
+    "checks_performed": 3,
+    "errors": 0,
+    "warnings": 0,
+    "critical_count": 0,
+    "high_count": 0,
+    "medium_count": 0,
+    "low_count": 0
+   },
+   "finding_counts": {
+    "raw_occurrences": 0,
+    "distinct_occurrences": 0,
+    "unique_findings": 0,
+    "duplicates_removed": 0,
+    "occurrences_grouped": 0,
+    "raw_by_severity": {
+     "critical": 0,
+     "high": 0,
+     "medium": 0,
+     "low": 0,
+     "info": 0
+    },
+    "unique_by_severity": {
+     "critical": 0,
+     "high": 0,
+     "medium": 0,
+     "low": 0,
+     "info": 0
+    }
+   },
+   "findings": [],
+   "success_details": [
+    {
+     "check": "file_collection",
+     "message": "Collected 1 file(s)",
+     "metadata": {
+      "file_count": 1
+     }
+    },
+    {
+     "check": "chunking",
+     "message": "Extracted 5 chunk(s)",
+     "metadata": {
+      "chunk_count": 5
+     }
+    },
+    {
+     "check": "context_dedup",
+     "message": "No redundant content detected (threshold: 0.8)",
+     "metadata": null
+    }
+   ],
+   "legacy": {
+    "errors": [],
+    "warnings": [],
+    "messages": [
+     "[OK] file_collection: Collected 1 file(s)",
+     "[OK] chunking: Extracted 5 chunk(s)",
+     "[OK] context_dedup: No redundant content detected (threshold: 0.8)"
+    ]
+   },
+   "publication_target": {
+    "skill_name": "good-skill",
+    "skill_digest": "sha256:0a874a0df74094bf639df0491b683d8bc86317d9b0a342c58828aadf764630cd",
+    "skill_digest_algorithm": "skill-evaluator-source-tree/2"
+   },
+   "publication_evidence": {
+    "schema_version": 1,
+    "producer": "skillevaluator.tier2",
+    "tier": 2,
+    "check_id": "context-optimization"
+   }
+  }
+ ],
+ "benchmark_policy": {
+  "tier2_required": true,
+  "tier3_required": true
+ },
+ "publication_status": "incomplete",
+ "publication": {
+  "status": "incomplete",
+  "eligible": false,
+  "reasons": [
+   "Recognized built-in Tier 1 evidence is missing.",
+   "Tier 3 lacks publication-complete execution evidence."
+  ],
+  "tier3": {
+   "status": "not_run",
+   "evidence_complete": false,
+   "execution_status": "not_run",
+   "verdict": "not_run",
+   "reason": "Tier 3 lacks publication-complete execution evidence."
+  }
+ },
+ "evaluated_source": null,
+ "generated_at": "2026-12-12T06:04:18.386669+00:00"
+}

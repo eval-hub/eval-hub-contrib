@@ -1,0 +1,235 @@
+{
+ "version": "1.4.0",
+ "target_path": null,
+ "overall_passed": false,
+ "overall_status": "failed",
+ "incomplete_scans": [],
+ "total_validators": 1,
+ "total_skipped": 0,
+ "total_advisory_skipped": 0,
+ "total_errors": 1,
+ "total_warnings": 0,
+ "severity_counts": {
+  "critical": 0,
+  "high": 1,
+  "medium": 0,
+  "low": 0
+ },
+ "finding_counts": {
+  "raw_occurrences": 1,
+  "distinct_occurrences": 1,
+  "unique_findings": 1,
+  "duplicates_removed": 0,
+  "occurrences_grouped": 0,
+  "raw_by_severity": {
+   "critical": 0,
+   "high": 1,
+   "medium": 0,
+   "low": 0,
+   "info": 0
+  },
+  "unique_by_severity": {
+   "critical": 0,
+   "high": 1,
+   "medium": 0,
+   "low": 0,
+   "info": 0
+  }
+ },
+ "finding_groups": [
+  {
+   "finding_id": "SEF-f99342c372d3b4a55987",
+   "category": "RUBRIC_EVAL",
+   "severity": "high",
+   "check_name": "llm_unavailable",
+   "message": "[REDACTED]",
+   "suggestion": "[REDACTED]",
+   "metadata": null,
+   "validators": [
+    "RUBRIC_EVAL"
+   ],
+   "occurrences": [
+    {
+     "occurrence_id": "SEO-4e033a9a3c147197c4b7",
+     "validator": "RUBRIC_EVAL",
+     "file_path": "SKILL.md",
+     "line_number": null
+    }
+   ],
+   "occurrence_count": 1
+  }
+ ],
+ "message_counts": {
+  "informational": 0,
+  "independent_errors": 0,
+  "independent_warnings": 0
+ },
+ "skills": [
+  {
+   "name": "good-skill",
+   "passed": false,
+   "issue_count": 1
+  }
+ ],
+ "contributors": [
+  {
+   "author": "Unknown",
+   "items": [
+    {
+     "name": "good-skill",
+     "passed": false,
+     "issue_count": 1
+    }
+   ],
+   "total_items": 1,
+   "passed_count": 0,
+   "failed_count": 1,
+   "total_issues": 1
+  }
+ ],
+ "top_issues": [
+  {
+   "message": "[REDACTED]",
+   "severity": "high",
+   "total_count": 1,
+   "skills_affected": [
+    "good-skill"
+   ],
+   "category": "RUBRIC_EVAL",
+   "suggestion": "Configure a public LLM provider to enable LLM rubric evaluation"
+  }
+ ],
+ "results": [
+  {
+   "validator": "RUBRIC_EVAL",
+   "description": "LLM-as-Judge qualitative evaluation across 9 criteria (description clarity, instruction quality, trigger simulation, etc.)",
+   "passed": false,
+   "status": "failed",
+   "skipped": false,
+   "skip_reason": null,
+   "incomplete_scans": [],
+   "summary": {
+    "files_scanned": 0,
+    "checks_performed": 0,
+    "errors": 1,
+    "warnings": 0,
+    "critical_count": 0,
+    "high_count": 1,
+    "medium_count": 0,
+    "low_count": 0
+   },
+   "finding_counts": {
+    "raw_occurrences": 1,
+    "distinct_occurrences": 1,
+    "unique_findings": 1,
+    "duplicates_removed": 0,
+    "occurrences_grouped": 0,
+    "raw_by_severity": {
+     "critical": 0,
+     "high": 1,
+     "medium": 0,
+     "low": 0,
+     "info": 0
+    },
+    "unique_by_severity": {
+     "critical": 0,
+     "high": 1,
+     "medium": 0,
+     "low": 0,
+     "info": 0
+    }
+   },
+   "findings": [
+    {
+     "finding_id": "SEF-f99342c372d3b4a55987",
+     "occurrence_id": "SEO-4e033a9a3c147197c4b7",
+     "category": "RUBRIC_EVAL",
+     "severity": "high",
+     "check_name": "llm_unavailable",
+     "message": "LLM judge unavailable; rubric evaluation did not run: LLM connection failed. Check provider connectivity and endpoint configuration.",
+     "file_path": "<FIXTURES>/good-skill/SKILL.md",
+     "line_number": null,
+     "line_content": null,
+     "suggestion": "Configure a public LLM provider to enable LLM rubric evaluation",
+     "metadata": null
+    }
+   ],
+   "success_details": [],
+   "legacy": {
+    "errors": [
+     "[REDACTED]"
+    ],
+    "warnings": [],
+    "messages": []
+   },
+   "tier1_required_checks": [
+    "code-integrity",
+    "license",
+    "lint",
+    "pii",
+    "quality",
+    "schema",
+    "security",
+    "unicode",
+    "version"
+   ],
+   "tier1_unscanned_paths": [],
+   "rubric_eval": {
+    "execution_status": "failed",
+    "overall_score": null,
+    "overall_pass": false,
+    "summary": "[REDACTED]",
+    "judge_summary": "LLM judge unavailable \u2014 rubric evaluation skipped",
+    "judge_score": 0,
+    "judge_overall_pass": false,
+    "skill_name": "good-skill",
+    "checks": [],
+    "llm_model_used": "judge-model",
+    "llm_provider": "openai-compatible"
+   },
+   "publication_target": {
+    "skill_name": "good-skill",
+    "skill_digest": "sha256:0a874a0df74094bf639df0491b683d8bc86317d9b0a342c58828aadf764630cd",
+    "skill_digest_algorithm": "skill-evaluator-source-tree/2"
+   },
+   "publication_evidence": {
+    "schema_version": 1,
+    "producer": "skillevaluator.tier1",
+    "tier": 1,
+    "check_id": "rubric"
+   }
+  }
+ ],
+ "benchmark_policy": {
+  "tier2_required": true,
+  "tier3_required": true
+ },
+ "publication_status": "fail",
+ "publication": {
+  "status": "fail",
+  "eligible": false,
+  "reasons": [
+   "A validator failed."
+  ],
+  "tier3": {
+   "status": "not_run",
+   "evidence_complete": false,
+   "execution_status": "not_run",
+   "verdict": "not_run",
+   "reason": "Tier 3 lacks publication-complete execution evidence."
+  }
+ },
+ "evaluated_source": null,
+ "rubric_eval": {
+  "execution_status": "failed",
+  "overall_score": null,
+  "overall_pass": false,
+  "summary": "LLM judge unavailable; rubric evaluation did not run: LLM connection failed. Check provider connectivity and endpoint configuration.",
+  "judge_summary": "LLM judge unavailable \u2014 rubric evaluation skipped",
+  "judge_score": 0,
+  "judge_overall_pass": false,
+  "skill_name": "good-skill",
+  "checks": []
+ },
+ "generated_at": "2026-12-12T06:08:25.073258+00:00"
+}

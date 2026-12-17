@@ -1,9 +1,25 @@
 # Job file for `evalhub eval run --config examples/skill-eval.yaml`.
-# Replace the provider id, repository, ref and sub_path. `model` is required by the job schema but unused.
+#
+# Evaluates ONE skill with ALL five benchmarks, including the two LLM-backed ones:
+#   - skill-quality   (deterministic; static scoring of correctness/discoverability/reliability/efficiency)
+#   - skill-security  (deterministic; SkillSpector static scan, --no-llm)
+#   - skill-pii       (deterministic; regex scan for personal data and credentials)
+#   - skill-rubric    (LLM judge; the job's model.* IS the judge)
+#   - skill-dedup     (LLM + embeddings; flags semantic redundancy)
+#
+# `model` is used ONLY by the two LLM-backed benchmarks. Point it at a judge you
+# trust (internal MaaS/EnMaaS is a good default) and keep the API key in a
+# Kubernetes Secret referenced by model.auth.secret_ref — never in this file.
+# Static benchmarks ignore the model entirely.
+#
+# Replace: provider_id (the id returned by `evalhub providers create`), repository,
+# ref and sub_path. `s3`/`hf`/`pvc` work instead of `git` (see docs/running.md).
 name: skill-gate
 model:
-  url: http://unused/v1
-  name: unused
+  url: https://maas.apps.example.com/v1                       # OpenAI-compatible base URL
+  name: publishers/example-maas/models/qwen-judge
+  auth:
+    secret_ref: judge-api-key                                # Kubernetes Secret in the job namespace
 benchmarks:
   - id: skill-quality
     provider_id: skillevaluator
@@ -25,6 +41,27 @@ benchmarks:
         sub_path: skills/changelog-formatter
   - id: skill-pii
     provider_id: skillevaluator
+    test_data_ref:
+      git:
+        url: https://github.com/example-org/agent-skills.git
+        ref: main
+        sub_path: skills/changelog-formatter
+  - id: skill-rubric
+    provider_id: skillevaluator
+    parameters:
+      min_score: 70
+      # judge_model: publishers/example-maas/models/qwen-judge   # override model.name
+    test_data_ref:
+      git:
+        url: https://github.com/example-org/agent-skills.git
+        ref: main
+        sub_path: skills/changelog-formatter
+  - id: skill-dedup
+    provider_id: skillevaluator
+    parameters:
+      embedding_model: publishers/example-maas/models/bge-m3   # required
+      # embedding_base_url: https://maas.apps.example.com/v1   # local jobs only; default: the judge's base URL (cluster jobs reject this override)
+      # catalog_path: catalog.json        # optional: ALSO check inter-skill duplication
     test_data_ref:
       git:
         url: https://github.com/example-org/agent-skills.git

@@ -5,6 +5,7 @@ import os
 import stat
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import create_autospec
 
 import pytest
@@ -109,14 +110,19 @@ def adapter_for(tmp_path):
     """Build an adapter whose JobSpec uses ``benchmark_id`` and ``parameters``."""
 
     def build(
-        benchmark_id: str, parameters: dict | None = None, exports: dict | None = None
+        benchmark_id: str,
+        parameters: dict | None = None,
+        exports: dict | None = None,
+        model: dict | None = None,
     ):
-        """Create an adapter for ``benchmark_id`` with the given parameters and exports."""
+        """Create an adapter for ``benchmark_id`` with the given parameters, exports and model."""
         spec = json.loads((ADAPTER_DIR / "meta" / "job.json").read_text())
         spec["benchmark_id"] = benchmark_id
         spec["parameters"] = parameters or {}
         if exports:
             spec["exports"] = exports
+        if model:
+            spec["model"] = model
         path = tmp_path / "job.json"
         path.write_text(json.dumps(spec))
         return SkillEvaluatorAdapter(job_spec_path=str(path))
@@ -131,3 +137,63 @@ def have_live_clis() -> bool:
     except _runner.RunnerError:
         return False
     return bool(os.environ.get("SKILLEVALUATOR_SKILLSPECTOR_PATH"))
+
+
+@pytest.fixture()
+def stub_cli_router(tmp_path, monkeypatch):
+    """Factory for a stub CLI that replays a canned report per subcommand.
+
+    The stub reads ``sys.argv[1]`` (the subcommand: ``quality-check``,
+    ``rubric-eval``, ``context-optimization-check``, ``similarity-check`` ...)
+    and writes the matching golden report into the ``-o`` directory. Every
+    invocation is appended as one JSON line to ``<tmp>/skillevaluator-stub-router.log``
+    with its argv and environment variable names, so tests can assert what ran.
+    """
+
+    def make(
+        reports: dict[str, str],
+        *,
+        exit_codes: dict[str, int] | None = None,
+        report_overrides: dict[str, dict] | None = None,
+    ):
+        payload = {sub: load_report(name) for sub, name in reports.items()}
+        if report_overrides:
+            payload.update(report_overrides)
+        codes = exit_codes or {}
+        log_path = tmp_path / "skillevaluator-stub-router.log"
+        stub = tmp_path / "skillevaluator-stub-router"
+        script = f"""#!/usr/bin/env python3
+import json, os, sys
+payload = json.loads({json.dumps(json.dumps(payload))})
+codes = json.loads({json.dumps(json.dumps(codes))})
+LOG = {json.dumps(str(log_path))}
+if sys.argv[1:] == ['--version']:
+    print('skillevaluator, version 9.9.9')
+    sys.exit(0)
+sub = sys.argv[1]
+with open(LOG, 'a', encoding='utf-8') as handle:
+    handle.write(json.dumps({{'argv': sys.argv[1:], '_env_keys': sorted(os.environ)}}) + chr(10))
+if sub not in payload:
+    print('unexpected subcommand: ' + sub, file=sys.stderr)
+    sys.exit(2)
+data = payload[sub]
+out = sys.argv[sys.argv.index('-o') + 1]
+os.makedirs(out, exist_ok=True)
+with open(os.path.join(out, 'report.json'), 'w') as handle:
+    json.dump(data, handle)
+sys.exit(codes.get(sub, 0))
+"""
+        stub.write_text(script)
+        stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+        monkeypatch.setenv("SKILLEVALUATOR_BIN", str(stub))
+        return SimpleNamespace(path=stub, log=log_path)
+
+    return make
+
+
+def read_stub_log(stub):
+    """Return the list of invocations recorded by a router stub (``SimpleNamespace``)."""
+    path = getattr(stub, "log", None)
+    if path is None or not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]

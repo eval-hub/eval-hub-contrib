@@ -7,6 +7,8 @@ to fail CI when an upstream bump changes the report schema. Deselected
 automatically when the CLIs are not installed.
 """
 
+import os
+
 import pytest
 from conftest import FIXTURES, have_live_clis
 from evalhub.adapter import JobStatus
@@ -54,9 +56,20 @@ def _stage(monkeypatch, tmp_path, copy_from=None, bad=False):
     return skill
 
 
-def _run(adapter_for, mock_callbacks, benchmark, **params):
-    """Run one benchmark through the adapter with the real CLIs."""
-    adapter = adapter_for(benchmark, params)
+def _run(
+    adapter_for, mock_callbacks, benchmark, model=None, monkeypatch=None, **params
+):
+    """Run one benchmark through the adapter with the real CLIs.
+
+    When ``monkeypatch`` is given, the configured ``SKILL_EVAL_LLM_API_KEY`` is
+    exposed to the adapter as ``OPENAI_API_KEY`` (the variable the adapter reads)
+    and restored after the test. ``_judge_model()``'s URL and model stay as configured.
+    """
+    if monkeypatch is not None:
+        key = os.environ.get("SKILL_EVAL_LLM_API_KEY")
+        if key:
+            monkeypatch.setenv("OPENAI_API_KEY", key)
+    adapter = adapter_for(benchmark, params, model=model)
     return adapter.run_benchmark_job(adapter.job_spec, mock_callbacks)
 
 
@@ -126,3 +139,115 @@ def test_real_cli_downloads_no_scanner_for_any_benchmark(
         assert results.evaluation_metadata["outcome"] != "incomplete", benchmark
     assert not (home / ".local" / "share" / "skillevaluator").exists()
     assert not any(p.is_file() for p in home.rglob("*gitleaks*"))
+
+
+# ── LLM-backed benchmarks ──────────────────────────────────────────────────────
+
+_LLM_ENV = ("SKILL_EVAL_LLM_BASE_URL", "SKILL_EVAL_LLM_API_KEY", "SKILL_EVAL_LLM_MODEL")
+_EMBEDDING_ENV = ("SKILL_EVAL_EMBEDDING_MODEL",)
+
+
+def _judge_model() -> dict | None:
+    import os
+
+    if not all(os.environ.get(name) for name in _LLM_ENV):
+        return None
+    return {
+        "url": os.environ["SKILL_EVAL_LLM_BASE_URL"],
+        "name": os.environ["SKILL_EVAL_LLM_MODEL"],
+    }
+
+
+def _have_judge() -> bool:
+    return _judge_model() is not None
+
+
+def _have_embeddings() -> bool:
+    import os
+
+    return all(os.environ.get(name) for name in _EMBEDDING_ENV)
+
+
+@pytest.mark.skipif(
+    not _have_judge(), reason="judge endpoint not configured (SKILL_EVAL_LLM_*)"
+)
+def test_real_cli_rubric_passes_a_good_skill(
+    adapter_for, mock_callbacks, monkeypatch, tmp_path
+):
+    """The real CLI scores the benign fixture skill through the configured judge."""
+    _stage(monkeypatch, tmp_path, copy_from=FIXTURES / "skills" / "good-skill")
+    results = _run(
+        adapter_for,
+        mock_callbacks,
+        "skill-rubric",
+        model=_judge_model(),
+        monkeypatch=monkeypatch,
+        min_score=50,
+    )
+    m = {r.metric_name: r.metric_value for r in results.results}
+    assert 0.0 < results.overall_score <= 1.0
+    assert m["rubric_passed"] is True
+    assert m["checks_total"] == 9
+    assert results.evaluation_metadata["judge_model"]
+
+
+@pytest.mark.skipif(
+    not (_have_judge() and _have_embeddings()),
+    reason="judge or embeddings endpoint not configured (SKILL_EVAL_LLM_*, SKILL_EVAL_EMBEDDING_MODEL)",
+)
+def test_real_cli_dedup_detects_redundant_skill(
+    adapter_for, mock_callbacks, monkeypatch, tmp_path
+):
+    """A skill reusing one paragraph everywhere fails the dedup gate."""
+    root = tmp_path / "test_data"
+    skill = root / "redundant-skill"
+    skill.mkdir(parents=True)
+    paragraph = (
+        "To use this skill you must always ensure that the environment is prepared "
+        "correctly before proceeding. Verify credentials, check connectivity, confirm "
+        "the target namespace exists, validate the configuration file, and ensure that "
+        "all prerequisite tools are installed and available in the PATH.\n"
+    )
+    (skill / "SKILL.md").write_text(
+        "---\nname: redundant-skill\ndescription: deliberately redundant fixture\n---\n\n"
+        "# Redundant\n\n## Usage\n\n"
+        + paragraph
+        + "\n## Configuration\n\n"
+        + paragraph
+        + "\n## Troubleshooting\n\n"
+        + paragraph
+    )
+    monkeypatch.setattr(_skill_source, "TEST_DATA_DIR", str(root))
+    results = _run(
+        adapter_for,
+        mock_callbacks,
+        "skill-dedup",
+        model=_judge_model(),
+        monkeypatch=monkeypatch,
+        embedding_model=os.environ["SKILL_EVAL_EMBEDDING_MODEL"],
+    )
+    m = {r.metric_name: r.metric_value for r in results.results}
+    assert results.overall_score == 0.0
+    assert m["dedup_gate_score"] == 0.0
+    assert m["duplicate_count"] >= 1
+
+
+@pytest.mark.skipif(
+    not (_have_judge() and _have_embeddings()),
+    reason="judge or embeddings endpoint not configured (SKILL_EVAL_LLM_*, SKILL_EVAL_EMBEDDING_MODEL)",
+)
+def test_real_cli_dedup_passes_a_clean_skill(
+    adapter_for, mock_callbacks, monkeypatch, tmp_path
+):
+    """A clean skill passes the dedup gate."""
+    _stage(monkeypatch, tmp_path, copy_from=FIXTURES / "skills" / "good-skill")
+    results = _run(
+        adapter_for,
+        mock_callbacks,
+        "skill-dedup",
+        model=_judge_model(),
+        monkeypatch=monkeypatch,
+        embedding_model=os.environ["SKILL_EVAL_EMBEDDING_MODEL"],
+    )
+    assert results.overall_score == 1.0
+    assert results.evaluation_metadata["outcome"] == "passed"

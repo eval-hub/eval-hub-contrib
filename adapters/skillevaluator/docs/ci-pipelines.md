@@ -28,7 +28,7 @@ and others fail ends `PARTIALLY_FAILED`, and the CLI still exits 0. With the def
 JSON.
 
 So gate on the per-benchmark results. `gate-results.sh` reads the JSON and exits 1 unless every benchmark
-completed, every `gate_score` is 1.0, `meets_min_score` is true and no scan is incomplete. It fails closed on
+completed, every `gate_score`/`dedup_gate_score` is 1.0, `meets_min_score` is true, `rubric_passed` is true and no scan is incomplete. It fails closed on
 empty or invalid input, and prints only benchmark ids, message codes and metric names, never finding text.
 
 ## GitHub Actions

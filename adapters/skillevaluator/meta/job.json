@@ -4,8 +4,8 @@
   "benchmark_id": "skill-quality",
   "benchmark_index": 0,
   "model": {
-    "url": "http://localhost:8080/v1",
-    "name": "unused-static-analysis"
+    "url": "https://maas.example.test/v1",
+    "name": "judge-model"
   },
   "parameters": {
     "min_score": 70

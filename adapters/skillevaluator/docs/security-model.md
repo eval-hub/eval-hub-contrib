@@ -2,7 +2,13 @@
 
 Skills are untrusted input.
 
-- Nothing in the skill is executed by these benchmarks; all checks are static analysis.
+- Nothing in the skill is executed by these benchmarks: Tier 1 is static analysis, and the judge benchmarks
+  (`skill-rubric`, `skill-dedup`) only send the skill **text** to the judge/embeddings endpoint configured on
+  the job. Skill code is never run.
+- `skill-rubric` and `skill-dedup` call the judge/embeddings endpoint taken from the job (`model.url`,
+  `model.auth.secret_ref`). The skill text is sent there. Choose endpoints whose data-handling rules you
+  accept (an internal MaaS/EnMaaS gateway is a good default); deny other egress from the job pod. Static
+  benchmarks keep working with no egress.
 - The skill path is validated to stay inside `/test_data` (no `..`, no symlink escapes) and symlinked or hidden
   directories are not traversed during discovery. Every entry inside the skill tree is also checked: a file or
   directory symlink that resolves outside `/test_data` fails the job, because the scanners quote matched lines
@@ -12,12 +18,13 @@ Skills are untrusted input.
 - Finding text and matched lines quote skill content, so they are never put in metrics, logs or failure messages.
   Only counts and the scanner's own rule names are exposed; the full report is kept as the OCI artifact when
   `exports.oci` is set.
-- No network access is needed: `security-scan` runs with `--no-llm`, and Semgrep (not used by these benchmarks) is
-  configured upstream with metrics off. Deny egress to the job pod.
-- No scanner is downloaded at run time. SkillEvaluator's `validate` command fetches a pinned Gitleaks (8.30.0 in
-  v1.0.1) for its code-integrity secrets scan, and fetches SkillSpector when none is configured. These benchmarks run
-  `quality-check`, `security-scan` and `pii-scan` only, with SkillSpector installed in the image, so nothing is
-  fetched and a pod without egress produces no `incomplete` result. `pii-scan` covers credentials in skill text; it is
+- Static benchmarks need no network access: `security-scan` runs with `--no-llm`, and Semgrep (not used by these
+  benchmarks) is configured upstream with metrics off. Judge benchmarks need egress to the configured endpoints
+  only. Deny all other egress from the job pod.
+- No scanner is downloaded at run time. SkillEvaluator's `validate` command fetches a pinned Gitleaks for its
+  code-integrity secrets scan, and fetches SkillSpector when none is configured. These benchmarks run
+  `quality-check`, `security-scan --no-llm`, `pii-scan`, `rubric-eval` and the Tier 2 checks, with SkillSpector
+  installed in the image, so nothing is fetched and the static benchmarks produce no `incomplete` result offline. `pii-scan` covers credentials in skill text; it is
   not a Gitleaks run. `test_real_cli_downloads_no_scanner_for_any_benchmark` fails if an upgrade changes this.
 - The image runs read-only as a non-root user, including with an arbitrary UID.
 - Credentials for private skill sources are referenced through `secret_ref`, never placed in the job request.

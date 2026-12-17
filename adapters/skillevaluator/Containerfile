@@ -22,8 +22,11 @@ COPY --from=tools /opt/skillspector /opt/skillspector
 COPY main.py _results.py _runner.py _skill_source.py ./
 COPY meta/job.json /meta/job.json
 
-# The CLI is driven by subprocess. Tier 1 static checks make no network calls
-# (security-scan runs with --no-llm); deny egress to the job pod as well.
+# The CLI is driven by subprocess. Tier 1 static checks (skill-quality,
+# skill-security, skill-pii) make no network calls. skill-rubric and
+# skill-dedup DO call the judge and embeddings endpoints configured on the job
+# (job model for the judge); mount only the endpoints you trust, and deny
+# other egress from the job pod.
 ENV PYTHONUNBUFFERED=1 \
     EVALHUB_MODE=k8s \
     SKILLEVALUATOR_BIN=/opt/skillevaluator/bin/skillevaluator \

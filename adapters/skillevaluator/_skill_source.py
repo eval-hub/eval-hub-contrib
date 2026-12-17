@@ -146,3 +146,56 @@ def resolve_skill_path(
             f"{len(found)} skills found under {test_data_dir} ({names}{suffix}); set parameters.skill_path to choose one"
         )
     return found[0]
+
+
+#: Cap on a prebuilt dedup catalog staged for similarity-check (bytes).
+MAX_CATALOG_BYTES = 64 * 1024 * 1024
+
+
+def resolve_catalog_file(
+    parameters: dict[str, Any], *, test_data_dir: str | None = None
+) -> Path | None:
+    """Locate the optional prebuilt dedup catalog staged at /test_data.
+
+    The catalog is a JSON file produced offline with
+    ``skillevaluator similarity-check <collection> --save-catalog <file>`` and
+    staged with the skill (same PVC/S3 object). It is treated like skill
+    content: it must live inside ``/test_data`` and is never opened here.
+
+    Returns ``None`` when ``parameters.catalog_path`` is unset.
+    """
+    raw = parameters.get("catalog_path")
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or not raw.strip():
+        raise SkillSourceError("parameters.catalog_path must be a non-empty string")
+    test_data_dir = test_data_dir or TEST_DATA_DIR
+    root = Path(test_data_dir).resolve()
+    if not root.is_dir():
+        raise SkillSourceError(f"{test_data_dir} is not mounted")
+
+    candidate = Path(raw.strip())
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    # resolve() follows symlinks, so a symlink must be rejected before it. This also
+    # covers in-root symlinks to in-root files, which containment alone would accept.
+    if candidate.is_symlink():
+        raise SkillSourceError(f"catalog is a symlink: {raw}")
+    resolved = candidate.resolve()
+    if not _is_within(resolved, root):
+        raise SkillSourceError(f"catalog path escapes {root}: {raw}")
+    if not resolved.is_file():
+        raise SkillSourceError(f"catalog is not a regular file: {raw}")
+    try:
+        size = resolved.stat().st_size
+    except OSError as exc:
+        raise SkillSourceError(
+            f"catalog cannot be stat'ed: {exc.__class__.__name__}"
+        ) from exc
+    if size > MAX_CATALOG_BYTES:
+        raise SkillSourceError(
+            f"catalog is larger than {MAX_CATALOG_BYTES} bytes: {raw}"
+        )
+    if size == 0:
+        raise SkillSourceError(f"catalog is empty: {raw}")
+    return resolved

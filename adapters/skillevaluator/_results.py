@@ -1,7 +1,7 @@
-"""Map SkillEvaluator Tier 1 JSON reports onto EvalHub metrics.
+"""Map SkillEvaluator JSON reports onto EvalHub metrics.
 
 Pure functions only (no I/O, no subprocess), so the report contract can be
-pinned with golden fixtures. The report envelope shared by every Tier 1 command
+pinned with golden fixtures. The report envelope shared by every command
 is::
 
     overall_status      "passed" | "failed" | "incomplete"
@@ -269,13 +269,274 @@ def map_findings(report: dict[str, Any]) -> Mapped:
     )
     results.append(_bool_metric("scan_complete", True))
     results.append(_bool_metric("gate_passed", outcome.status == OUTCOME_PASSED))
+    metadata = {
+        "finding_rules": _rule_counts(report),
+        "incomplete_scans": outcome.incomplete_scans,
+    }
+    caveats = _reference_caveat_count(report)
+    if caveats is not None:
+        results.append(_int_metric("reference_missing_count", caveats))
+        metadata["reference_caveats"] = caveats
 
     return Mapped(
         results=results,
         overall_score=score,
         outcome=outcome,
+        metadata=metadata,
+    )
+
+
+_REFERENCE_CAVEAT = re.compile(r"(\d+) reference\(s\) to files")
+# Judge failures recorded by the pinned CLI: unreachable/bad provider responses
+# (llm_unavailable) and well-formed HTTP replies whose content fails rubric
+# validation (llm_invalid_response). Neither is a statement about the skill.
+_JUDGE_FAILURE_CHECKS = frozenset({"llm_unavailable", "llm_invalid_response"})
+
+
+class JudgeUnavailableError(RuntimeError):
+    """The LLM judge could not produce a verdict; not a statement about the skill."""
+
+
+def _llm_unavailable_reason(report: dict[str, Any]) -> str | None:
+    """Return the judge-unavailable finding message, if the report carries one."""
+    for result in report.get("results") or []:
+        if not isinstance(result, dict):
+            continue
+        for finding in result.get("findings") or []:
+            if (
+                isinstance(finding, dict)
+                and finding.get("check_name") in _JUDGE_FAILURE_CHECKS
+            ):
+                return _clean(finding.get("message")) or "judge model unavailable"
+    return None
+
+
+def _reference_caveat_count(report: dict[str, Any]) -> int | None:
+    """Number of non-fatal references to files the skill does not bundle, if reported.
+
+    SkillEvaluator accepts a fully inspected SkillSpector scan whose only gap is
+    missing references (``complete_with_caveats``) and keeps them as warnings.
+    The count is parsed from the upstream warning text; the skill's own text
+    is never copied. ``None`` when no caveat warning is present.
+    """
+    total = 0
+    found = False
+    for result in report.get("results") or []:
+        if not isinstance(result, dict):
+            continue
+        legacy = result.get("legacy")
+        warnings = legacy.get("warnings") if isinstance(legacy, dict) else None
+        for warning in warnings or []:
+            if not isinstance(warning, str):
+                continue
+            match = _REFERENCE_CAVEAT.search(warning)
+            if match:
+                found = True
+                total += int(match.group(1))
+    return total if found else None
+
+
+def map_rubric(report: dict[str, Any], *, min_score: int) -> Mapped:
+    """``rubric-eval``: judge-scored rubric (0-100 -> 0..1) plus per-criterion pass counts.
+
+    A judge that cannot produce a verdict is raised as :class:`JudgeUnavailableError`
+    rather than recorded as a failing skill: the job fails with ``judge_unavailable``
+    and no score is produced.
+    """
+    outcome = classify(report)
+    reason = _llm_unavailable_reason(report)
+    if reason is not None:
+        raise JudgeUnavailableError(f"skill-rubric: judge model unavailable: {reason}")
+
+    rubric: dict[str, Any] | None = None
+    for result in report.get("results") or []:
+        if isinstance(result, dict) and isinstance(result.get("rubric_eval"), dict):
+            rubric = result["rubric_eval"]
+            break
+    if rubric is None:
+        raise ReportSchemaError("report has no rubric_eval object")
+    if rubric.get("execution_status") != "succeeded":
+        raise ReportSchemaError(
+            f"rubric_eval.execution_status is {_clean(rubric.get('execution_status'))!r}, expected 'succeeded'"
+        )
+
+    raw = rubric.get("overall_score")
+    if (
+        isinstance(raw, bool)
+        or not isinstance(raw, (int, float))
+        or not 0 <= raw <= 100
+    ):
+        raise ReportSchemaError("rubric_eval.overall_score is not a number in 0..100")
+    judge_raw = rubric.get("judge_score")
+    if (
+        isinstance(judge_raw, bool)
+        or not isinstance(judge_raw, (int, float))
+        or not 0 <= judge_raw <= 100
+    ):
+        raise ReportSchemaError("rubric_eval.judge_score is not a number in 0..100")
+    overall_pass = rubric.get("overall_pass")
+    if not isinstance(overall_pass, bool):
+        raise ReportSchemaError("rubric_eval.overall_pass is not a boolean")
+    checks = rubric.get("checks")
+    if not isinstance(checks, list):
+        raise ReportSchemaError("rubric_eval.checks is not a list")
+    checks_passed = sum(
+        1 for check in checks if isinstance(check, dict) and check.get("pass") is True
+    )
+
+    counts = _severity_counts(report)
+    issues = sum(counts.values())
+    results = [
+        _float_metric("rubric_score", raw / 100.0),
+        _bool_metric("rubric_passed", overall_pass),
+        _float_metric("judge_score", judge_raw / 100.0),
+        _int_metric("checks_passed", checks_passed),
+        _int_metric("checks_total", len(checks)),
+        _bool_metric("meets_min_score", raw >= min_score),
+        _int_metric("issue_count", issues),
+    ]
+    return Mapped(
+        results=results,
+        overall_score=round(raw / 100.0, 6),
+        outcome=outcome,
         metadata={
-            "finding_rules": _rule_counts(report),
-            "incomplete_scans": outcome.incomplete_scans,
+            "judge_model": _clean(rubric.get("llm_model_used", "")),
+            "judge_provider": _clean(rubric.get("llm_provider", "")),
+            "min_score": min_score,
+            "checks_passed": checks_passed,
         },
+    )
+
+
+def _finding_group_count(
+    report: dict[str, Any], check_names: set[str] | None = None
+) -> int:
+    count = 0
+    for group in report.get("finding_groups") or []:
+        if not isinstance(group, dict):
+            continue
+        if check_names is None or _clean(group.get("check_name")) in check_names:
+            count += 1
+    return count
+
+
+def _max_finding_score(report: dict[str, Any]) -> float | None:
+    best: float | None = None
+    for group in report.get("finding_groups") or []:
+        if not isinstance(group, dict):
+            continue
+        metadata = group.get("metadata")
+        score = metadata.get("score") if isinstance(metadata, dict) else None
+        if isinstance(score, bool) or not isinstance(score, (int, float)):
+            continue
+        if not 0 <= score <= 1:
+            continue
+        best = float(score) if best is None else max(best, float(score))
+    return best
+
+
+def _chunk_count(report: dict[str, Any]) -> int | None:
+    for result in report.get("results") or []:
+        if not isinstance(result, dict):
+            continue
+        for detail in result.get("success_details") or []:
+            if not isinstance(detail, dict) or detail.get("check") != "chunking":
+                continue
+            metadata = detail.get("metadata")
+            count = metadata.get("chunk_count") if isinstance(metadata, dict) else None
+            if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
+                return count
+    return None
+
+
+def map_dedup(
+    context_report: dict[str, Any],
+    similarity_report: dict[str, Any] | None = None,
+) -> Mapped:
+    """Tier 2 dedup: within-skill semantic redundancy and, optionally, inter-skill similarity.
+
+    ``context_report`` is required and answers "does this one skill repeat itself?"
+    ``similarity_report`` is optional and answers "does this skill duplicate a skill
+    already in a catalog?"; it is only produced when the caller passes a catalog.
+
+    The verdict is the tool's own (``overall_status``); ``dedup_gate_score`` is
+    ``1.0`` when every executed check passed, ``0.0`` otherwise, and absent when
+    any executed check is incomplete or unavailable.
+    """
+    ctx_outcome = classify(context_report)
+    sim_outcome = classify(similarity_report) if similarity_report is not None else None
+    catalog_checked = similarity_report is not None
+
+    def _incomplete() -> Mapped:
+        incomplete_scans = list(ctx_outcome.incomplete_scans)
+        reasons = list(ctx_outcome.reasons)
+        if sim_outcome is not None:
+            incomplete_scans += list(sim_outcome.incomplete_scans)
+            reasons += list(sim_outcome.reasons)
+        return Mapped(
+            results=[
+                _bool_metric("scan_complete", False),
+                _bool_metric("catalog_checked", catalog_checked),
+            ],
+            overall_score=None,
+            outcome=Outcome(OUTCOME_INCOMPLETE, incomplete_scans, reasons),
+            metadata={
+                "finding_rules": _rule_counts(context_report),
+                "incomplete_scans": incomplete_scans,
+            },
+        )
+
+    # The pinned CLI reports a blocking duplicate as overall_status="failed" even when another
+    # check came back incomplete, so a nonempty incomplete_scans is authoritative for
+    # completeness on its own: never score such a report, whatever its status says.
+    ctx_incomplete = ctx_outcome.status == OUTCOME_INCOMPLETE or bool(
+        ctx_outcome.incomplete_scans
+    )
+    sim_incomplete = sim_outcome is not None and (
+        sim_outcome.status == OUTCOME_INCOMPLETE or bool(sim_outcome.incomplete_scans)
+    )
+    if ctx_incomplete or sim_incomplete:
+        return _incomplete()
+
+    ctx_passed = ctx_outcome.status == OUTCOME_PASSED
+    duplicate_count = _finding_group_count(context_report, {"duplicate"})
+    sim_passed = sim_outcome is None or sim_outcome.status == OUTCOME_PASSED
+    gate = 1.0 if (ctx_passed and sim_passed) else 0.0
+
+    results = [
+        _float_metric("dedup_gate_score", gate),
+        _bool_metric("scan_complete", True),
+        _bool_metric("catalog_checked", catalog_checked),
+        _int_metric("duplicate_count", duplicate_count),
+    ]
+    metadata: dict[str, Any] = {
+        "finding_rules": _rule_counts(context_report),
+        "incomplete_scans": [],
+    }
+    chunks = _chunk_count(context_report)
+    if chunks is not None:
+        metadata["chunk_count"] = chunks
+
+    if similarity_report is not None:
+        similarity_counts = _severity_counts(similarity_report)
+        match_count = _finding_group_count(similarity_report)
+        duplicate_match_count = _finding_group_count(
+            similarity_report, {"EXACT_DUPLICATE"}
+        )
+        best = _max_finding_score(similarity_report)
+        results.append(
+            _float_metric("similarity_gate_score", 1.0 if sim_passed else 0.0)
+        )
+        results.append(_int_metric("match_count", match_count))
+        results.append(_int_metric("duplicate_match_count", duplicate_match_count))
+        if best is not None:
+            results.append(_float_metric("max_similarity_score", best))
+        metadata["similarity_finding_rules"] = _rule_counts(similarity_report)
+        metadata["similarity_severity_counts"] = similarity_counts
+
+    return Mapped(
+        results=results,
+        overall_score=gate,
+        outcome=Outcome(OUTCOME_PASSED if gate == 1.0 else OUTCOME_FAILED),
+        metadata=metadata,
     )

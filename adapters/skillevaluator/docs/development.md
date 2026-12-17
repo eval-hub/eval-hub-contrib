@@ -14,6 +14,12 @@
 
 - SkillEvaluator documents a CLI and a versioned JSON report, not a Python API, so the adapter drives the CLI and
   parses the report. An unexpected report shape fails the job loudly instead of producing a plausible score.
+- `skill-rubric` and `skill-dedup` need the `skillevaluator[tier2]` extra (openai, anthropic, litellm) in the
+  image; Tier 1 benchmarks still never call the network. The judge is the job's model by default; an unavailable
+  judge fails the job with `judge_unavailable` and never with a failing score.
+- `skill-dedup` runs `context-optimization-check` always and adds `similarity-check --type skill --catalog` only
+  when `parameters.catalog_path` stages a prebuilt catalog file inside `/test_data` (build it offline with
+  `skillevaluator similarity-check <collection> --save-catalog <file>`).
 - SkillSpector is not published on PyPI, and SkillEvaluator is only published there for some releases. Both are
   installed from a pinned release commit into their own virtualenv in the image
   (`requirements-skillevaluator.txt`, `requirements-skillspector.txt`), so the two are pinned the same way and
@@ -26,13 +32,16 @@
 ## Tests
 
 ```sh
-make test-skillevaluator        # offline: stubbed CLI replays golden reports (tests/fixtures/reports)
+make test-skillevaluator        # offline: stubbed CLIs replay golden reports (tests/fixtures/reports)
 make test-skillevaluator-live   # real pinned CLIs; needs git and network; guards the report contract
 ```
 
-The gate script test needs `jq` and is skipped without it. The golden reports are real CLI output with finding
-text redacted and paths normalised. The malicious-looking skill used by the live tests is generated into a temp
-directory at test time and never committed.
+The offline suite stubs the CLI with a per-subcommand router (`stub_cli_router` in `conftest.py`): each
+invocation is answered with the matching golden report and appended to a log the tests assert on. The live suite
+runs the real pinned CLIs against the benign fixture skill, a generated malicious skill (never committed), and,
+when `SKILL_EVAL_LLM_*` / `SKILL_EVAL_EMBEDDING_MODEL` are set, the LLM-backed benchmarks. The gate script test
+needs `jq` and is skipped without it. The golden reports are real CLI output with finding text redacted and
+paths normalised.
 
 CI also enforces lint (`ruff==0.17.4`) and docstring coverage of at least 80% (`interrogate`, tests included).
 
@@ -64,16 +73,20 @@ CI also enforces lint (`ruff==0.17.4`) and docstring coverage of at least 80% (`
    Accept only `passed` for this clean fixture. `incomplete` means the scanner could not run offline, which is
    exactly what this check exists to catch, and `failed` on a clean skill is also a regression.
 3. If the report shape changed, regenerate `tests/fixtures/reports/*.json` from real output (redact `message`,
-   `line_content`, `suggestion` and `[CATEGORY-SEVERITY]` lines; normalise paths) and update `_results.py`.
+   `line_content`, `suggestion`, `[CATEGORY-SEVERITY]` lines and `metadata.reasoning`; normalise paths) and
+   update `_results.py`.
 4. Re-run the container checks in `.github/workflows/test-skillevaluator.yml`.
 
 ## Roadmap
 
-- **LLM stages**: `rubric-eval` (judge on any OpenAI-compatible endpoint) and Tier 2 deduplication (needs an
-  embeddings endpoint).
+- ~~**LLM stages**~~ done in 0.2.0: `rubric-eval` (judge on any OpenAI-compatible endpoint via the job model)
+  and Tier 2 deduplication (`skill-dedup`, embeddings endpoint parameter).
+- ~~**Parse SkillSpector coverage**~~ done in 0.2.0 by bumping the SkillEvaluator pin to v1.4.0: a scan whose
+  bundle is fully inspected and whose only gap is references to files the skill does not bundle is accepted
+  with a warning instead of failing (`complete_with_caveats`). The adapter surfaces the count as
+  `reference_missing_count`. Genuinely partial scans (parse limits, missing scanners) still fail with
+  `scan_incomplete`.
 - **Tier 3 live evaluation** (`skillevaluator-live`, separate provider): with/without-skill agent runs, five
   dimensions, Skill Lift, pass@k. Needs a sandbox that works in a pod (upstream's default is Docker).
-- **Parse SkillSpector coverage**: read its coverage and reason codes so harmless partial scans can pass with a
-  warning while real tool failures still fail.
 - **Code integrity checks** (Semgrep, Gitleaks, Bandit) as a separate benchmark.
 - An evaluation collection pairing this adapter with a malicious-skill benchmark.

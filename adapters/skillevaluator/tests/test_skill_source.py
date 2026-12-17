@@ -173,3 +173,90 @@ def test_discovery_depth_is_bounded(tmp_path):
     _skill(deep)
     with pytest.raises(src.SkillSourceError, match="no skill"):
         src.resolve_skill_path({}, test_data_dir=str(tmp_path))
+
+
+# ── catalog file resolution ────────────────────────────────────────────────────
+
+
+def test_no_catalog_returns_none(tmp_path):
+    """No catalog_path parameter means intra-skill dedup only."""
+    assert src.resolve_catalog_file({}, test_data_dir=str(tmp_path)) is None
+
+
+def test_catalog_must_be_nonempty_string(tmp_path):
+    """A blank catalog_path parameter fails loudly."""
+    with pytest.raises(src.SkillSourceError, match="catalog_path"):
+        src.resolve_catalog_file({"catalog_path": "   "}, test_data_dir=str(tmp_path))
+
+
+def test_catalog_must_exist(tmp_path):
+    """A catalog path pointing at nothing fails before the CLI runs."""
+    with pytest.raises(src.SkillSourceError, match="not a regular file"):
+        src.resolve_catalog_file(
+            {"catalog_path": "absent.json"}, test_data_dir=str(tmp_path)
+        )
+
+
+def test_catalog_must_stay_inside_test_data(tmp_path):
+    """A catalog outside /test_data is rejected even if it exists."""
+    outside = tmp_path.parent / "outside-catalog.json"
+    outside.write_text("{}")
+    root = tmp_path / "data"
+    root.mkdir()
+    with pytest.raises(src.SkillSourceError, match="escapes"):
+        src.resolve_catalog_file(
+            {"catalog_path": str(outside)}, test_data_dir=str(root)
+        )
+
+
+def test_catalog_must_not_be_a_directory(tmp_path):
+    """A directory as catalog fails instead of being silently ignored."""
+    (tmp_path / "catalogdir").mkdir()
+    with pytest.raises(src.SkillSourceError, match="not a regular file"):
+        src.resolve_catalog_file(
+            {"catalog_path": "catalogdir"}, test_data_dir=str(tmp_path)
+        )
+
+
+def test_catalog_symlink_out_of_root_is_rejected(tmp_path):
+    """A symlinked catalog pointing outside /test_data fails."""
+    outside = tmp_path.parent / "outside-catalog.json"
+    outside.write_text("{}")
+    root = tmp_path / "data"
+    root.mkdir()
+    link = root / "catalog.json"
+    link.symlink_to(outside)
+    with pytest.raises(src.SkillSourceError, match="symlink"):
+        src.resolve_catalog_file(
+            {"catalog_path": "catalog.json"}, test_data_dir=str(root)
+        )
+
+
+def test_catalog_in_root_symlink_is_rejected(tmp_path):
+    """An in-root symlink to an in-root regular file is rejected before resolution."""
+    root = tmp_path / "data"
+    root.mkdir()
+    (root / "real.json").write_text("{}")
+    (root / "catalog.json").symlink_to(root / "real.json")
+    with pytest.raises(src.SkillSourceError, match="symlink"):
+        src.resolve_catalog_file(
+            {"catalog_path": "catalog.json"}, test_data_dir=str(root)
+        )
+
+
+def test_catalog_empty_file_is_rejected(tmp_path):
+    """An empty catalog file fails instead of being passed to the CLI."""
+    (tmp_path / "catalog.json").write_text("")
+    with pytest.raises(src.SkillSourceError, match="empty"):
+        src.resolve_catalog_file(
+            {"catalog_path": "catalog.json"}, test_data_dir=str(tmp_path)
+        )
+
+
+def test_catalog_happy_path(tmp_path):
+    """A regular non-empty file inside /test_data resolves."""
+    (tmp_path / "catalog.json").write_text('{"schema_version": 1}')
+    resolved = src.resolve_catalog_file(
+        {"catalog_path": "catalog.json"}, test_data_dir=str(tmp_path)
+    )
+    assert resolved == (tmp_path / "catalog.json").resolve()
