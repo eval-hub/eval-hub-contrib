@@ -118,9 +118,29 @@ jobs:
         run: |
           set -euo pipefail
           BRANCH="chore/update-deps-locks"
+          BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
           # A stable branch name keeps one open PR: while it is open, the
           # force-push below brings it up to date instead of stacking a second
-          # PR on top of an unreviewed one.
+          # PR on top of an unreviewed one. That is only safe while every commit
+          # on the remote branch beyond main is one the workflow wrote: a
+          # maintainer may have pushed a fix onto the open PR (a declaration
+          # bump, an overrides change), and the refresh must not erase it.
+          git fetch --depth=50 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null || true
+          if git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null; then
+            FOREIGN=$(git log --format='%ae' "HEAD..refs/remotes/origin/$BRANCH" | grep -vxF "$BOT_EMAIL" || true)
+            if [ -n "$FOREIGN" ]; then
+              MSG="update-deps-locks: $BRANCH carries commits not authored by the workflow
+              (for example a maintainer's fix pushed onto the open PR), so this run
+              refused to force-push over them. Merge or rebase the open PR, or delete
+              the branch, then re-run the workflow."
+              PR_NUMBER=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+              if [ -n "${PR_NUMBER:-}" ]; then
+                gh pr comment "$PR_NUMBER" --body "$MSG"
+              fi
+              echo "$MSG" >&2
+              exit 1
+            fi
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
