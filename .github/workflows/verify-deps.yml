@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'adapters/**/requirements.txt'
+      - 'adapters/**/requirements-overrides.txt'
       - 'adapters/**/*.lock'
       - 'adapters/**/aipcc.yaml'
       - 'scripts/deps.py'
@@ -22,6 +23,7 @@ on:
     branches: [main]
     paths:
       - 'adapters/**/requirements.txt'
+      - 'adapters/**/requirements-overrides.txt'
       - 'adapters/**/*.lock'
       - 'adapters/**/aipcc.yaml'
       - 'scripts/deps.py'
