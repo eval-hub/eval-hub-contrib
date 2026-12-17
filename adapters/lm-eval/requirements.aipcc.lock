@@ -137,8 +137,8 @@ evaluate==0.4.6 \
     --hash=sha256:bebf8656d5cb4e05626b12044dec859a669cd8c4ef79276d447be33d2da86df6
     # via
     #   lm-eval
-filelock==4.3.3 \
-    --hash=sha256:b345f0d18cb04cd55325df599fd7a54998643f40b275cbb4881814e5e4f67195
+filelock==4.5.3 \
+    --hash=sha256:157751915e7bba6c57b53433d5fe8c1f661d0bbc7d3d53c0c57ab630a61a2439
     # via
     #   datasets
     #   huggingface-hub
@@ -174,38 +174,38 @@ h11==0.16.0 \
     # via
     #   httpcore
     #   httpcore2
-hf-xet==1.8.0 ; platform_machine == "x86_64" or platform_machine == "aarch64" \
-    --hash=sha256:31572a00ede4d404fc41d2b348a4aa664e011771bbd9decf7acbae8619714a09 \
-    --hash=sha256:42576b9bbffa117aae969d81c00852b4d574114283ba890464fadb405cf0774d \
-    --hash=sha256:715d319fb5da823af5c506268a8a2dbf4d31741a1cf85fc6405b12277e8cbb39 \
-    --hash=sha256:a8376455543318d555564f2d58e3dadd456071130678d208ffee3854b625ba28
+hf-xet==1.8.2 ; platform_machine == "x86_64" or platform_machine == "aarch64" \
+    --hash=sha256:78cc2062a29d03f216d1c25931b0ca1a175bd5785a9c6fc8b47554404af5cb02 \
+    --hash=sha256:b5eca3391ed50525d36cacf7addafc2de79e587b3469b5859e7f337cf68de56b \
+    --hash=sha256:c02223e382830371384c6ccb9b92b481fa2f7492b546d157f080148a26767888 \
+    --hash=sha256:d3ba3ecbd578061939bd6d3ad927bd8d9c4c22ea5bd0f78677401531a2325f79
     # via
     #   huggingface-hub
 httpcore==1.0.9 \
     --hash=sha256:b59e28c75717c4fcae87682302106837ff0b75ed1c598445cf21e50068bea322
     # via
     #   httpx
-httpcore2==2.18.0 \
-    --hash=sha256:554964d4c291404bd1d7c7bd3ebbcc0d06b8acd1ca95a4eaa3bbc4b52f9458b8
+httpcore2==2.18.1 \
+    --hash=sha256:654399401eabc78e662501705434b4039850ffe07d69d589308b4d59ccd4f2fc
     # via
     #   httpx2
 httpx==0.29.0 \
     --hash=sha256:fd6b01b0e100daa0fcf6917576b427ba0684d1d08702e96ab709a9d4412dcba4
     # via
     #   eval-hub-sdk
-httpx2==2.18.0 \
-    --hash=sha256:fd90c9020144f4c8aea35bc6bd81fe0dd63aa215376b6540a4a47fb72f048674
+httpx2==2.18.1 \
+    --hash=sha256:d6782542af9e024c434b09d4f526be65520af2b4c8c445017810467bd39fcc62
     # via
     #   huggingface-hub
-huggingface-hub==2.6.0 \
-    --hash=sha256:d09ec83dc494ee5f2fbb0fc854280672e49bd89de94922ed85dae32d1c845a93
+huggingface-hub==2.7.0 \
+    --hash=sha256:005ed30fa5e05bd1f2ce1a6c3ec1ead1840e4b3b1edae8183ca535340933bbf6
     # via
     #   datasets
     #   evaluate
     #   tokenizers
     #   transformers
-idna==3.21 \
-    --hash=sha256:a08890b3977c181569623f5536d3a24bb43331add651a24dce6777b75ed8d14a
+idna==3.22 \
+    --hash=sha256:13144c6970edda6e37817f6a082e09d356d061d4f1c8170ffce794b29e2ed402
     # via
     #   anyio
     #   httpx
@@ -317,8 +317,8 @@ multiprocess==0.70.16 \
     # via
     #   datasets
     #   evaluate
-narwhals==2.30.0 \
-    --hash=sha256:933c358f43b841643ebec06e041d0cc7d9f656302b391c0c9ee1aef426f8067f
+narwhals==2.31.0 \
+    --hash=sha256:05c1aca3395bc3d0265b81b04684fc11445671880552e2c2bcf2f4ab95c30769
     # via
     #   scikit-learn
 nltk==3.10.4 \
@@ -416,11 +416,11 @@ propcache==0.5.4 \
     # via
     #   aiohttp
     #   yarl
-protobuf==7.36.2 \
-    --hash=sha256:3fee511340c9a579857117a5a374e44ab03ed794b0c6e48849d33238b86c4624 \
-    --hash=sha256:4ed66504e59ee1f2391d40babeb7a162c281ed6f1bb8759e9439051f80fec268 \
-    --hash=sha256:b9bd00e502ad24d8e8be000584b07e30e5bd8eb56d249fd3e910a1f32db5a42f \
-    --hash=sha256:fa55ac78125affffd0093a5494254b852d1d9d4d54d1c77cbc63c0f6ea7b0b5a
+protobuf==7.37.0 \
+    --hash=sha256:6f464fc435bac2f2a92fc9d64d7bd0af94c34d4881350de98470bebf4eb6f39f \
+    --hash=sha256:9091e2cf0e17cc014738c2014a20aabc859fd253ba737ba55f033d3acb2b649b \
+    --hash=sha256:b58eebabf5f88ed15698d41f79db31af485fdb94636cbc5b7c25a884b01d8eec \
+    --hash=sha256:e9054b2a5099c8b4deea11a2a150cdb5f18ab20a94b37f4d3937052c2f286f49
     # via
     #   googleapis-common-protos
     #   opentelemetry-proto
@@ -486,11 +486,11 @@ referencing==0.37.0 \
     # via
     #   jsonschema
     #   jsonschema-specifications
-regex==2026.12.2 \
-    --hash=sha256:31eae0e516d00fa75a14f4eb0ef872c3c2ee1a5223b30ce92ff2563e5cf9fcde \
-    --hash=sha256:9be8fdc37ec8fe6c2f6dc41340a8aef52c91ba4e1e8580011b55cbe9c9ce571a \
-    --hash=sha256:a7bab0beecfc9d09188ace4750ec23c85da72d8019413d72759159a8af74c40f \
-    --hash=sha256:d7c4c061cb755c8b1cb0f8341a941d7497983e0a7f962374e50334ea799977b9
+regex==2026.12.10 \
+    --hash=sha256:2100e503d9cf0d2829c3f0fff1cda69523cd1f8f05366986e9cfd34ff4228727 \
+    --hash=sha256:26a317da4ed0356218ab8b2e1709594a464b3b8f740ac6539c868588e8fef45a \
+    --hash=sha256:569e3ad3c80a5ece044038c5a1d0ec482e995d03aa41039d9092fbf7961b06d9 \
+    --hash=sha256:ae44d502e4b94f7df2e87299a866bf43886b457eee50bea9674f47eba86d9018
     # via
     #   nltk
     #   sacrebleu
@@ -539,11 +539,11 @@ safetensors==0.8.0 \
     --hash=sha256:7d081efe5a5a4e2b7f8f59bc30622001e8659d04be85834c8c0939f1cf5ee897
     # via
     #   transformers
-scikit-learn==1.9.1 \
-    --hash=sha256:032627e9c7e07bd5d4174c90637c5fd4cc916265a4b4c66d4ae6cdf0e93ef03e \
-    --hash=sha256:8f67834d23fbb981e20a040aded8f32fa0679494cf8fe493361a98a223966c58 \
-    --hash=sha256:af734e501b953a0d013c7f573d6d0302bd12176e82bc73eaf3e4fe6e1e707d7a \
-    --hash=sha256:dd6b56df43fcc986b94834bc707468061c8176f4dd6cd3e37e2082a8b87d2eb2
+scikit-learn==1.10.0 \
+    --hash=sha256:0da916a1689a20682dbe2630493b069a6e4d9723bf9fdf2d6714e426817d896f \
+    --hash=sha256:2a91f9c96202d9fde11574529dd4df3a5bc84e102cd2b2ea4f2aeee0ecda892c \
+    --hash=sha256:5c5c623a20a385b0366e273885f189a837f3e3c7c473c9032ef8b4149599c36c \
+    --hash=sha256:d5369fb768ff721be6007da265073c9bd6f7b66b2d42938da04e9e81f2080b76
     # via
     #   lm-eval
 scipy==1.18.1 \

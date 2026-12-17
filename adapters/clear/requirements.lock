@@ -11,37 +11,30 @@
 
 --index-url https://pypi.org/simple
 
-agent-lifecycle-toolkit==0.12.0
+agent-lifecycle-toolkit==0.9.0
     # via
     #   clear-eval
-aiofiles==24.1.0
+aiofiles==25.1.0
     # via
-    #   agent-lifecycle-toolkit
     #   nicegui
 aiohappyeyeballs==2.7.1
     # via
     #   aiohttp
 aiohttp==3.14.5
     # via
-    #   aiohttp-retry
-    #   kubernetes
     #   langchain-community
     #   litellm
     #   nicegui
     #   python-socketio
-aiohttp-retry==2.9.1
-    # via
-    #   kubernetes
 aiosignal==1.4.0
     # via
     #   aiohttp
-altair==6.3.0
+altair==6.4.0
     # via
     #   streamlit
 annotated-doc==0.0.7
     # via
     #   fastapi
-    #   typer
 annotated-types==0.8.0
     # via
     #   pydantic
@@ -63,36 +56,27 @@ attrs==26.1.0
     #   aiohttp
     #   jsonschema
     #   referencing
-bcrypt==5.0.0
-    # via
-    #   chromadb
 bidict==0.24.1
     # via
     #   python-socketio
-black==26.10.1
-    # via
-    #   agent-lifecycle-toolkit
-boto3==1.44.13
+boto3==1.45.2
     # via
     #   litellm
-botocore==1.44.13
+botocore==1.45.2
     # via
     #   boto3
     #   clear-eval
     #   s3transfer
-build==1.6.1
-    # via
-    #   chromadb
-cachetools==8.0.3
+cachetools==7.3.6
     # via
     #   ibm-watsonx-ai
+    #   litellm
 certifi==2026.11.20
     # via
     #   -r adapters/clear/requirements.txt
     #   httpcore
     #   httpx
     #   ibm-watsonx-ai
-    #   kubernetes
     #   langchain-core
     #   langchain-openai
     #   litellm
@@ -100,18 +84,13 @@ certifi==2026.11.20
 charset-normalizer==3.5.3
     # via
     #   requests
-chromadb==1.5.9
-    # via
-    #   langchain-chroma
 clear-eval==2.0.5
     # via
     #   -r adapters/clear/requirements.txt
 click==8.5.1
     # via
-    #   black
     #   huggingface-hub
     #   litellm
-    #   nltk
     #   olot
     #   streamlit
     #   uvicorn
@@ -124,40 +103,25 @@ contourpy==1.4.0
 cycler==0.12.1
     # via
     #   matplotlib
-defusedxml==0.7.1
-    # via
-    #   nltk
 distro==1.9.0
     # via
     #   langsmith
-docker==7.2.0
-    # via
-    #   llm-sandbox
-docstring-parser==0.18.0
-    # via
-    #   agent-lifecycle-toolkit
-docutils==0.23
+docutils==0.23.1
     # via
     #   nicegui
-durationpy==0.12
-    # via
-    #   kubernetes
 eval-hub-sdk==1.0.7
     # via
     #   -r adapters/clear/requirements.txt
-fastapi==0.165.0
+fastapi==0.168.2
     # via
     #   nicegui
 fastuuid==0.14.0
     # via
     #   litellm
-filelock==4.3.2
+filelock==4.6.1
     # via
     #   huggingface-hub
     #   litellm
-flatbuffers==25.12.19
-    # via
-    #   onnxruntime
 fonttools==4.69.1
     # via
     #   matplotlib
@@ -168,15 +132,11 @@ frozenlist==1.8.0
 fsspec==2026.9.0
     # via
     #   huggingface-hub
-genson==1.4.0
-    # via
-    #   agent-lifecycle-toolkit
 googleapis-common-protos==1.76.0
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
-grpcio==1.85.4
+grpcio==1.86.1
     # via
-    #   chromadb
     #   opentelemetry-exporter-otlp-proto-grpc
 h11==0.16.0
     # via
@@ -188,7 +148,7 @@ h11==0.16.0
 h2==4.4.1
     # via
     #   httpx
-hf-xet==1.8.0
+hf-xet==1.8.2
     # via
     #   huggingface-hub
 hpack==4.2.0
@@ -197,7 +157,7 @@ hpack==4.2.0
 httpcore==1.0.9
     # via
     #   httpx
-httpcore2==2.16.2
+httpcore2==2.18.1
     # via
     #   httpx2
 httptools==0.9.0
@@ -205,7 +165,6 @@ httptools==0.9.0
     #   uvicorn
 httpx==0.28.1
     # via
-    #   chromadb
     #   eval-hub-sdk
     #   ibm-watsonx-ai
     #   langchain-core
@@ -214,15 +173,14 @@ httpx==0.28.1
 httpx-sse==0.4.3
     # via
     #   langchain-community
-httpx2==2.16.2
+httpx2==2.18.1
     # via
     #   huggingface-hub
     #   langsmith
     #   nicegui
     #   openai
-huggingface-hub==2.5.0
+huggingface-hub==2.8.0
     # via
-    #   langchain-huggingface
     #   litellm
     #   smolagents
     #   tokenizers
@@ -239,12 +197,12 @@ ibm-cos-sdk-core==2.14.3
 ibm-cos-sdk-s3transfer==2.14.3
     # via
     #   ibm-cos-sdk
-ibm-watsonx-ai==1.9.1
+ibm-watsonx-ai==1.9.2
     # via
     #   agent-lifecycle-toolkit
     #   clear-eval
     #   langchain-ibm
-idna==3.20
+idna==3.22
     # via
     #   anyio
     #   httpx
@@ -259,9 +217,6 @@ importlib-metadata==8.9.0
     # via
     #   eval-hub-sdk
     #   litellm
-importlib-resources==7.1.0
-    # via
-    #   chromadb
 itsdangerous==2.2.0
     # via
     #   nicegui
@@ -274,7 +229,7 @@ jinja2==3.1.6
     #   nicegui
     #   pydeck
     #   smolagents
-jiter==0.19.0
+jiter==0.20.1
     # via
     #   openai
 jmespath==1.0.1
@@ -285,22 +240,21 @@ jmespath==1.0.1
     #   ibm-cos-sdk-core
 joblib==1.6.0
     # via
-    #   nltk
     #   scikit-learn
-json-repair==0.64.9
+json-repair==0.64.10
     # via
     #   langchain-ibm
-jsonpatch==1.48
+jsonpatch==1.49
     # via
     #   langchain-core
 jsonpointer==3.12
     # via
     #   jsonpatch
+    #   langchain-core
 jsonschema==4.26.0
     # via
     #   agent-lifecycle-toolkit
     #   altair
-    #   chromadb
     #   litellm
     #   oras
 jsonschema-specifications==2025.9.1
@@ -309,30 +263,21 @@ jsonschema-specifications==2025.9.1
 kiwisolver==1.5.1
     # via
     #   matplotlib
-kubernetes==37.0.3
-    # via
-    #   chromadb
-langchain==1.5.2
+langchain==1.7.0
     # via
     #   clear-eval
-langchain-chroma==1.2.0
-    # via
-    #   agent-lifecycle-toolkit
 langchain-classic==1.1.0
     # via
     #   langchain-community
 langchain-community==0.4.2
     # via
-    #   agent-lifecycle-toolkit
     #   clear-eval
-langchain-core==1.8.5
+langchain-core==1.9.5
     # via
     #   agent-lifecycle-toolkit
     #   langchain
-    #   langchain-chroma
     #   langchain-classic
     #   langchain-community
-    #   langchain-huggingface
     #   langchain-ibm
     #   langchain-openai
     #   langchain-text-splitters
@@ -340,13 +285,10 @@ langchain-core==1.8.5
     #   langgraph-checkpoint
     #   langgraph-prebuilt
     #   langgraph-sdk
-langchain-huggingface==1.3.0
-    # via
-    #   agent-lifecycle-toolkit
 langchain-ibm==1.1.2
     # via
     #   clear-eval
-langchain-openai==1.8.5
+langchain-openai==1.8.10
     # via
     #   clear-eval
 langchain-protocol==0.0.22
@@ -355,41 +297,37 @@ langchain-protocol==0.0.22
     #   langgraph-sdk
 langchain-text-splitters==1.2.0
     # via
-    #   agent-lifecycle-toolkit
     #   langchain-classic
-langgraph==1.2.24
+langgraph==1.3.4
     # via
     #   clear-eval
     #   langchain
-langgraph-checkpoint==4.3.2
+langgraph-checkpoint==4.4.1
     # via
     #   langgraph
     #   langgraph-prebuilt
 langgraph-prebuilt==1.1.3
     # via
     #   langgraph
-langgraph-sdk==0.4.14
+langgraph-sdk==0.4.17
     # via
     #   langgraph
-langsmith==0.16.3
+langsmith==0.18.0
     # via
     #   langchain-classic
     #   langchain-community
     #   langchain-core
-litellm==1.111.1
+litellm==1.114.0
     # via
     #   agent-lifecycle-toolkit
     #   clear-eval
-llm-sandbox==0.3.46
-    # via
-    #   agent-lifecycle-toolkit
 lomond==0.3.3
     # via
     #   ibm-watsonx-ai
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
     # via
     #   rich
-markdown2==2.5.5
+markdown2==2.5.6
     # via
     #   nicegui
 markupsafe==3.0.4
@@ -402,18 +340,17 @@ matplotlib==3.11.2
 mdurl==0.1.2
     # via
     #   markdown-it-py
-mmh3==5.3.1
+meteorjson==3.13.0
     # via
-    #   chromadb
-multidict==7.2.1
+    #   langgraph-sdk
+    #   langsmith
+    #   nicegui
+multidict==7.3.0
     # via
     #   aiohttp
     #   nicegui
     #   yarl
-mypy-extensions==1.2.0
-    # via
-    #   black
-narwhals==2.29.0
+narwhals==2.31.0
     # via
     #   altair
     #   plotly
@@ -424,102 +361,73 @@ nest-asyncio==1.6.0
 networkx==3.7
     # via
     #   clear-eval
-nicegui==4.1.0
+nicegui==4.2.0
     # via
     #   clear-eval
-nltk==3.10.4
-    # via
-    #   agent-lifecycle-toolkit
 numpy==2.5.5
     # via
-    #   agent-lifecycle-toolkit
-    #   chromadb
     #   clear-eval
     #   contourpy
-    #   langchain-chroma
     #   langchain-community
     #   matplotlib
-    #   onnxruntime
     #   pandas
     #   pydeck
     #   scikit-learn
     #   scipy
     #   seaborn
     #   streamlit
-oauthlib==4.0.1
-    # via
-    #   kubernetes
-    #   requests-oauthlib
 olot==1.2.2
     # via
     #   eval-hub-sdk
-onnxruntime==1.32.0
-    # via
-    #   chromadb
-openai==3.60.0
+openai==3.72.0
     # via
     #   agent-lifecycle-toolkit
     #   clear-eval
     #   langchain-openai
     #   litellm
-opentelemetry-api==1.45.2
+opentelemetry-api==1.46.2
     # via
-    #   chromadb
     #   eval-hub-sdk
     #   fastapi
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-exporter-otlp-common==0.66b2
+opentelemetry-exporter-otlp-common==0.67b2
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-common==1.45.2
+opentelemetry-exporter-otlp-proto-common==1.46.2
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-grpc==1.45.2
+opentelemetry-exporter-otlp-proto-grpc==1.46.2
     # via
-    #   chromadb
     #   eval-hub-sdk
-opentelemetry-proto==1.45.2
+opentelemetry-proto==1.46.2
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-sdk==1.45.2
+opentelemetry-sdk==1.46.2
     # via
-    #   chromadb
     #   eval-hub-sdk
     #   opentelemetry-exporter-otlp-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-semantic-conventions==0.66b2
+opentelemetry-semantic-conventions==0.67b2
     # via
     #   opentelemetry-sdk
 oras==0.2.44
     # via
     #   eval-hub-sdk
-orjson==3.13.0
-    # via
-    #   chromadb
-    #   langgraph-sdk
-    #   langsmith
-    #   nicegui
 ormsgpack==1.13.1
     # via
     #   langgraph-checkpoint
-overrides==7.7.0
-    # via
-    #   chromadb
 packaging==26.4
     # via
     #   altair
-    #   black
-    #   build
     #   huggingface-hub
     #   ibm-watsonx-ai
     #   langchain-core
     #   langsmith
     #   litellm
     #   matplotlib
-    #   onnxruntime
     #   plotly
     #   streamlit
 pandas==2.3.3
@@ -529,93 +437,68 @@ pandas==2.3.3
     #   ibm-watsonx-ai
     #   seaborn
     #   streamlit
-pathspec==1.1.1
-    # via
-    #   black
 pillow==13.0.0
     # via
     #   matplotlib
     #   smolagents
     #   streamlit
-pip==26.3
+pip==26.3.1
     # via
     #   -r adapters/clear/requirements.txt
-platformdirs==4.14.9
-    # via
-    #   black
 plotly==7.2.0
     # via
     #   clear-eval
-podman==5.8.0
-    # via
-    #   llm-sandbox
 propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
-protobuf==7.36.2
+protobuf==7.37.0
     # via
     #   googleapis-common-protos
-    #   onnxruntime
     #   opentelemetry-proto
     #   streamlit
 pyarrow==26.0.1
     # via
     #   clear-eval
     #   streamlit
-pybase64==1.5.2
-    # via
-    #   chromadb
 pydantic==2.14.4
     # via
     #   -r adapters/clear/requirements.txt
     #   agent-lifecycle-toolkit
-    #   chromadb
     #   eval-hub-sdk
     #   fastapi
-    #   kubernetes
     #   langchain
     #   langchain-classic
     #   langchain-core
     #   langgraph
     #   langsmith
     #   litellm
-    #   llm-sandbox
     #   olot
     #   openai
     #   pydantic-settings
-    #   typer
 pydantic-core==2.50.5
     # via
     #   nicegui
     #   pydantic
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
     # via
-    #   chromadb
     #   eval-hub-sdk
     #   langchain-community
     #   litellm
-pydeck==0.9.3
+pydeck==0.9.4
     # via
     #   streamlit
 pygments==2.21.0
     # via
     #   nicegui
     #   rich
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via
     #   matplotlib
-pypika==0.51.1
-    # via
-    #   chromadb
-pyproject-hooks==1.3.3
-    # via
-    #   build
 python-dateutil==2.9.0.post0
     # via
     #   botocore
     #   ibm-cos-sdk-core
-    #   kubernetes
     #   matplotlib
     #   pandas
 python-dotenv==1.2.4
@@ -626,28 +509,23 @@ python-dotenv==1.2.4
     #   pydantic-settings
     #   smolagents
     #   uvicorn
-python-engineio==4.15.1
+python-engineio==4.15.3
     # via
     #   python-socketio
-python-multipart==0.0.34
+python-multipart==0.0.36
     # via
     #   nicegui
     #   streamlit
-python-socketio==5.18.1
+python-socketio==5.20.0
     # via
     #   nicegui
-pytokens==0.4.1
-    # via
-    #   black
 pytz==2026.6
     # via
     #   pandas
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via
-    #   chromadb
     #   clear-eval
     #   huggingface-hub
-    #   kubernetes
     #   langchain-classic
     #   langchain-community
     #   langchain-core
@@ -657,58 +535,44 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
-regex==2026.11.25
+regex==2026.12.10
     # via
-    #   nltk
     #   tiktoken
 requests==2.34.2
     # via
-    #   docker
     #   ibm-cos-sdk-core
     #   ibm-watsonx-ai
-    #   kubernetes
     #   langchain-classic
     #   langchain-community
     #   langsmith
     #   oras
-    #   podman
-    #   requests-oauthlib
     #   requests-toolbelt
     #   smolagents
     #   streamlit
     #   tiktoken
-requests-oauthlib==2.0.0
-    # via
-    #   kubernetes
 requests-toolbelt==1.0.0
     # via
     #   langsmith
 rich==15.0.0
     # via
-    #   chromadb
     #   smolagents
-    #   typer
 rpds-py==2026.9.1
     # via
     #   jsonschema
     #   referencing
-s3transfer==0.19.3
+s3transfer==0.19.4
     # via
     #   boto3
-scikit-learn==1.9.1
+scikit-learn==1.10.0
     # via
     #   clear-eval
 scipy==1.18.1
     # via
-    #   agent-lifecycle-toolkit
     #   clear-eval
     #   scikit-learn
 seaborn==0.13.2
     # via
     #   clear-eval
-shellingham==1.5.4
-    # via
-    #   typer
 simple-websocket==1.1.0
     # via
     #   python-engineio
@@ -716,14 +580,14 @@ six==1.17.0
     # via
     #   lomond
     #   python-dateutil
-smolagents==1.26.0
+smolagents==1.26.1
     # via
     #   agent-lifecycle-toolkit
 sniffio==1.3.1
     # via
     #   langsmith
     #   openai
-sqlalchemy==2.1.9
+sqlalchemy==2.1.10
     # via
     #   langchain-classic
     #   langchain-community
@@ -732,7 +596,7 @@ starlette==1.10.0
     #   fastapi
     #   nicegui
     #   streamlit
-streamlit==1.67.0
+streamlit==1.68.0
     # via
     #   clear-eval
 tabulate==0.10.0
@@ -740,7 +604,6 @@ tabulate==0.10.0
     #   ibm-watsonx-ai
 tenacity==9.2.1
     # via
-    #   chromadb
     #   langchain-community
     #   langchain-core
 threadpoolctl==3.8.0
@@ -755,25 +618,15 @@ tinycss2==1.5.1
     #   nicegui
 tokenizers==0.23.3
     # via
-    #   chromadb
-    #   langchain-huggingface
     #   litellm
-tomli==2.2.1
+tqdm==4.70.2
     # via
-    #   agent-lifecycle-toolkit
-tqdm==4.70.1
-    # via
-    #   chromadb
     #   clear-eval
     #   huggingface-hub
-    #   nltk
 truststore==0.10.5
     # via
     #   httpcore2
     #   httpx2
-typer==0.29.3
-    # via
-    #   chromadb
 typing-extensions==4.16.0
     # via
     #   agent-lifecycle-toolkit
@@ -781,12 +634,10 @@ typing-extensions==4.16.0
     #   aiosignal
     #   altair
     #   anyio
-    #   chromadb
     #   fastapi
     #   grpcio
     #   httpx2
     #   huggingface-hub
-    #   kubernetes
     #   langchain-core
     #   langchain-protocol
     #   langsmith
@@ -812,26 +663,22 @@ typing-inspection==0.4.5
 tzdata==2026.6
     # via
     #   pandas
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   botocore
-    #   docker
     #   eval-hub-sdk
     #   ibm-cos-sdk-core
     #   ibm-watsonx-ai
-    #   kubernetes
-    #   podman
     #   requests
-uuid-utils==0.20.0
+uuid-utils==1.3.0
     # via
     #   langchain-core
     #   langsmith
-uvicorn==0.55.0
+uvicorn==0.58.0
     # via
-    #   chromadb
     #   nicegui
     #   streamlit
-uvloop==0.23.0
+uvloop==0.24.0
     # via
     #   uvicorn
 watchdog==7.1.1
@@ -843,9 +690,6 @@ watchfiles==1.3.0
 webencodings==0.6.1
     # via
     #   tinycss2
-websocket-client==1.9.2
-    # via
-    #   kubernetes
 websockets==17.4
     # via
     #   langgraph-sdk
@@ -865,6 +709,6 @@ yarl==1.25.1
 zipp==4.1.2
     # via
     #   importlib-metadata
-zstandard==0.25.0
+zstandard==0.26.0
     # via
     #   langsmith
