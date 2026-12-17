@@ -48,6 +48,14 @@ moved, carrying the `make deps-report` diff in its body. A failure fails the
 run rather than producing a partial PR. It proposes; it never merges: moving a
 version stays an explicit, reviewed decision.
 
+The proposal PR is opened with the workflow's token, which GitHub's recursion
+guard keeps from triggering pull_request workflows, so the run dispatches
+`verify-deps.yml` and each changed adapter's test workflow against the branch
+itself (`workflow_dispatch` is exempt from the guard) and links those runs in
+the PR body. That is how a lock refresh gets the same gates any other PR gets;
+if the repository ever provides a GitHub App or PAT token for it, the dispatch
+step can be dropped in favour of the PR triggering the gates directly.
+
 `make deps-verify` regenerates into a temporary directory and compares bytes. It
 fails on a declaration changed without regenerating, on a lock whose bytes differ
 from the generator output (including line endings), and on a committed **direct**
