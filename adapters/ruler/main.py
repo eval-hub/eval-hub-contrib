@@ -336,6 +336,22 @@ class RulerAdapter(FrameworkAdapter):
             )
             completed_at = datetime.now(UTC)
 
+            empty_completions, truncated_completions = self._count_incomplete(
+                [
+                    p
+                    for ctx_results in raw_results.values()
+                    for preds in ctx_results.values()
+                    for p in preds
+                ]
+            )
+            if empty_completions or truncated_completions:
+                logger.warning(
+                    f"{empty_completions}/{num_evaluated} completions were empty and "
+                    f"{truncated_completions}/{num_evaluated} stopped at the token limit; "
+                    "scores include these as misses (see empty_completions and "
+                    "truncated_completions in the job metadata)."
+                )
+
             eval_card = self._build_eval_card(
                 benchmark_id=config.benchmark_id,
                 evaluation_results=evaluation_results,
@@ -417,6 +433,8 @@ class RulerAdapter(FrameworkAdapter):
                     "model_template": model_template,
                     "random_seed": random_seed,
                     "dataset_hash": dataset_hash,
+                    "empty_completions": empty_completions,
+                    "truncated_completions": truncated_completions,
                 },
                 oci_artifact=oci_artifact,
                 eval_card=eval_card,
@@ -767,15 +785,26 @@ class RulerAdapter(FrameworkAdapter):
         n_samples = len(samples)
         log_interval = max(1, batch_size)
 
+        empty_completions = 0
+        truncated_completions = 0
+
         for i, sample in enumerate(samples):
+            # The data generators split the task's answer cue (for example
+            # " Answer:") out of ``input`` into ``answer_prefix``. Official RULER
+            # (scripts/pred/call_api.py) sends the two joined, so do the same;
+            # with a chat endpoint the cue lands at the end of the user turn.
+            prompt: str = sample["input"] + sample.get("answer_prefix", "")
             try:
                 response = api_client.chat.completions.create(
                     model=model_name,
-                    messages=[{"role": "user", "content": sample["input"]}],
+                    messages=[{"role": "user", "content": prompt}],
                     max_tokens=tokens_to_generate,
                     temperature=0.0,
                 )
-                pred_text: str = response.choices[0].message.content or ""
+                choice = response.choices[0]
+                content = choice.message.content
+                finish_reason = getattr(choice, "finish_reason", None)
+                pred_text: str = content or ""
             except Exception as exc:
                 # The shared OpenAI client handles retries. A remaining failure
                 # must fail the job rather than become an empty, scored answer.
@@ -795,12 +824,23 @@ class RulerAdapter(FrameworkAdapter):
                     )
                 raise RuntimeError(error_msg) from exc
 
+            # A successful response can still carry no answer, for example a
+            # reasoning model that spends the whole token budget in its reasoning
+            # field and returns ``content=None``. It is still scored (as a miss),
+            # but counted so a score of 0.0 can be told apart from wrong answers.
+            is_empty = not pred_text.strip()
+            is_truncated = finish_reason == "length"
+            empty_completions += is_empty
+            truncated_completions += is_truncated
+
             predictions.append(
                 {
                     "index": sample["index"],
-                    "input": sample["input"],
+                    "input": prompt,
                     "outputs": sample["outputs"],
                     "pred": pred_text,
+                    "finish_reason": finish_reason,
+                    "empty_completion": is_empty,
                 }
             )
             completed = i + 1
@@ -821,6 +861,15 @@ class RulerAdapter(FrameworkAdapter):
                             ),
                         )
                     )
+
+        if empty_completions or truncated_completions:
+            logger.warning(
+                f"{pred_file.stem}: {empty_completions}/{n_samples} empty completions, "
+                f"{truncated_completions}/{n_samples} stopped at the token limit "
+                f"(tokens_to_generate={tokens_to_generate}). Empty completions score as "
+                "misses; reasoning models may need a larger tokens_to_generate or a "
+                "non-thinking mode."
+            )
 
         pred_file.parent.mkdir(parents=True, exist_ok=True)
         with open(pred_file, "w") as fh:
@@ -890,9 +939,13 @@ class RulerAdapter(FrameworkAdapter):
             metric_fn = eval_tasks[base_task_type]["metric_fn"]
 
             per_ctx_scores: dict[int, float] = {}
+            task_empty = task_truncated = 0
             for ctx_len, preds in ctx_results.items():
                 if not preds:
                     continue
+                empty, truncated = self._count_incomplete(preds)
+                task_empty += empty
+                task_truncated += truncated
                 predictions = [p["pred"] for p in preds]
                 references = [p["outputs"] for p in preds]
                 raw_score: float = metric_fn(predictions, references)
@@ -916,6 +969,8 @@ class RulerAdapter(FrameworkAdapter):
                             "context_length": ctx_len,
                             "metric": "string_match",
                             "raw_score_pct": raw_score,
+                            "empty_completions": empty,
+                            "truncated_completions": truncated,
                         },
                     )
                 )
@@ -932,11 +987,26 @@ class RulerAdapter(FrameworkAdapter):
                             "task_id": task_id,
                             "category": self._get_category(task_id),
                             "per_context_length": per_ctx_scores,
+                            "empty_completions": task_empty,
+                            "truncated_completions": task_truncated,
                         },
                     )
                 )
 
         return evaluation_results
+
+    @staticmethod
+    def _count_incomplete(preds: list[dict]) -> tuple[int, int]:
+        """Return (empty_completions, truncated_completions) for a prediction list.
+
+        ``empty`` counts responses with no answer text (``content`` of None or
+        blank). ``truncated`` counts responses that stopped at the token limit
+        (``finish_reason == "length"``), whether or not they contain text. The
+        two overlap when a truncated response is empty.
+        """
+        empty = sum(1 for p in preds if p.get("empty_completion"))
+        truncated = sum(1 for p in preds if p.get("finish_reason") == "length")
+        return empty, truncated
 
     def _compute_ci(
         self,
