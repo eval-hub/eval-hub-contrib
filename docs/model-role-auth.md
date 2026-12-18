@@ -19,8 +19,8 @@ this change.
 | FollowBench, ToolEval | `judge` | `judge_model`, default `model.name` |
 | CLEAR | `judge` | `eval_model_name`, `provider` |
 | ATIF | `judge` | `model.name` |
-| Promptfoo generation | `generation_provider` | `generation_provider`, default target provider ID |
-| Promptfoo grading | `judge` | `judge_model`, default generation provider ID |
+| Promptfoo generation | `generation_provider` | `generation_provider`; required for promptfoo-redteam, default target provider ID otherwise |
+| Promptfoo grading | `judge` | `judge_model`, default `generation_provider` (or target provider ID outside redteam) |
 | PyRIT | `attacker`, `scorer` | `attacker_provider`, `scorer_provider`, default `model.name` |
 | Ragas (existing #243) | `judge`, `embedding` | `judge_model`, `embedding_model` |
 

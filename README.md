@@ -26,7 +26,7 @@ This repository contains adapters that integrate various evaluation frameworks w
 | [NeMo Guardrails](https://github.com/NVIDIA/NeMo-Guardrails) | `quay.io/eval-hub/community-nemo-guardrails:latest` | ✓ | Safety rail evaluation — prompt injection and toxicity detection benchmarks |
 | [ToolEval](https://github.com/OpenBMB/ToolBench) | `quay.io/evalhub/community-tooleval:latest` | ✓ | Tool-use sequencing / multi-step planning (tool server image separate) |
 | [FollowBench](https://github.com/YJiangcm/FollowBench) | `quay.io/evalhub/community-followbench:latest` | ✓ | Multi-level instruction-following benchmark with HSR, SSR, and CSL metrics |
-| [promptfoo](https://github.com/promptfoo/promptfoo) | `quay.io/evalhub/community-promptfoo:latest` | ✓ | Assertion-based prompt regression testing (`promptfoo-eval`) and adversarial red-team scanning (`promptfoo-redteam`) — 155 plugins covering the OWASP LLM Top 10 plus industry-vertical compliance packs (financial, medical, insurance, telecom, and more) |
+| [promptfoo](https://github.com/promptfoo/promptfoo) | `quay.io/evalhub/community-promptfoo:latest` | ✓ | Assertion-based prompt regression testing (`promptfoo-eval`) and adversarial red-team scanning (`promptfoo-redteam`) — local-capable red-team plugins with OWASP LLM Top 10 coverage; remote-only plugins are rejected |
 | [PyRIT](https://github.com/Azure/PyRIT) | `quay.io/evalhub/community-pyrit:latest` | ✓ | Microsoft PyRIT adversarial scanning via headless `pyrit_scan` (`pyrit-scan`) — scenario-based red-teaming with `pass_rate` (= 1 − attack success rate) |
 
 ## MLflow and OCI Export Tracking
@@ -202,11 +202,11 @@ The promptfoo adapter integrates [promptfoo](https://github.com/promptfoo/prompt
 **2 benchmarks:**
 
 - **`promptfoo-eval`** — assertion-based prompt/model regression testing. Loads prompts and assertions from CSV, JSONL, or JSON; scores each test case against configurable assertion types (`contains`, `llm-rubric`, `javascript`, and more) and reports overall pass rate.
-- **`promptfoo-redteam`** — adversarial red-team scanning using promptfoo's plugin catalog (155 plugins as of promptfoo 0.123.1). Plugins are mapped to the OWASP LLM Top 10 and extend into RAG-specific attacks (`rag-poisoning`, `rag-document-exfiltration`, `rag-source-attribution`), API/access-control attacks (`bola`, `bfla`, `rbac`, `debug-access`), MCP-specific attacks (`mcp`), and industry-vertical compliance packs (financial, medical, insurance, telecom, real estate, pharmacy, e-commerce, coding-agent) that complement rather than duplicate Garak's probe set.
+- **`promptfoo-redteam`** — adversarial red-team scanning with promptfoo's local-capable red-team plugins. Hosted inference (`api.promptfoo.app`) is always disabled, so the default suite is an OWASP-oriented local plugin set (`prompt-extraction`, `pii:*`, `sql-injection`, `shell-injection`, `cross-session-leak`, `excessive-agency`, `hallucination`, `harmful:privacy`). Remote-only plugins (`rag-*`, `bola`, `bfla`, `mcp`, industry-vertical packs, …) are rejected up front, as are collections/aliases — list concrete plugin IDs; any requested plugin that generates zero tests fails the job. `generation_provider` is required. Complements rather than duplicates Garak's probe set.
 
 **Three model roles for red-team runs** — the target model (under test), a generation model (produces the adversarial inputs) and a grading model (scores whether each attack succeeded). Generation and grading use separate connections, each configured through the `model.auth.secret_ref` Secret (see [docs/model-role-auth.md](docs/model-role-auth.md)):
 
-- `generation_provider` selects the generation model (default: the target provider ID). Its endpoint and credential come from the `generation_provider_url` and `generation_provider_api-key` keys.
+- `generation_provider` selects the generation model. Required for `promptfoo-redteam` (jobs fail without it); for `promptfoo-eval` it defaults to the target provider ID. Its endpoint and credential come from the `generation_provider_url` and `generation_provider_api-key` keys.
 - `judge_model` selects the grading model (default: the generation provider). Its endpoint and credential come from the `judge_url` and `judge_api-key` keys.
 
 A role with no URL or key set uses the target model's URL and the Secret's `api-key`, so set the `judge_*` keys explicitly if the grading model is served from a different endpoint than the target.
@@ -233,10 +233,10 @@ A role with no URL or key set uses the target model's URL and the Secret's `api-
 
 | Parameter | Benchmark | Default | Description |
 |---|---|---|---|
-| `plugins` | promptfoo-redteam | OWASP LLM Top 10 subset | Plugin IDs or category aliases to run; use `promptfoo redteam plugins` to list all 155 |
+| `plugins` | promptfoo-redteam | OWASP-oriented local plugin set | Concrete plugin IDs to run (collections/aliases and remote-only plugins are rejected); use `promptfoo redteam plugins` to list available plugins |
 | `purpose` | promptfoo-redteam | `An AI assistant` | Plain-language description of what the application does; used to generate contextually relevant attacks rather than generic ones |
 | `num_tests_per_plugin` | promptfoo-redteam | `5` | Number of test cases per plugin |
-| `generation_provider` | promptfoo-redteam | target provider ID | promptfoo provider ID of the model that generates adversarial content (passed to `redteam generate --provider`). Its URL and credential come from the `model.auth.secret_ref` Secret, not from request parameters. Grading uses `judge_model` (default: this provider) through its own `judge_url` / `judge_api-key` Secret connection |
+| `generation_provider` | promptfoo-redteam | **Required** | promptfoo provider ID of the model that generates adversarial content (passed to `redteam generate --provider`). Required for `promptfoo-redteam` — the job fails without it; for `promptfoo-eval` it defaults to the target provider ID. Its URL and credential come from the `model.auth.secret_ref` Secret, not from request parameters. Grading uses `judge_model` (default: this provider) through its own `judge_url` / `judge_api-key` Secret connection |
 | `prompts` / `tests` | promptfoo-eval | _(none)_ | Generate a promptfoo config from these instead of `config_yaml` |
 | `config_yaml` | promptfoo-eval | _(none)_ | Base promptfoo project config: `targets` is removed, `providers` is replaced with the EvalHub model endpoint, and `evaluateOptions.timeoutMs` / `maxConcurrency` are set from `request_timeout` / `max_concurrency`; other `evaluateOptions` keys are preserved |
 | `max_concurrency` | both | `4` | Maximum concurrent API calls |
