@@ -29,12 +29,12 @@ beautifulsoup4==4.15.0 \
     --hash=sha256:77680c0dcb3dcd496c20ced477582e2f9c307ec5b9b73dcc8e5acc7e8f65d8ee
     # via
     #   gdown
-boto3==1.44.19 \
-    --hash=sha256:212034077a18feae885a3aba86e51e1ab7ba441899e2c6c1d174c392e1930ec2
+boto3==1.45.2 \
+    --hash=sha256:35ac566587d5daf014374b3abe0814f0ca45a1c5b7438e899c6ca1922b08b833
     # via
     #   -r adapters/evalhub-post-processor/requirements.txt
-botocore==1.44.19 \
-    --hash=sha256:fedba44265941f43dbb16f6180bfc5d69b2079e34e842666c8bb36070ffe7647
+botocore==1.45.2 \
+    --hash=sha256:b3b3d79454cfa7c8dad986e4b0bc90d46fb4e56802af9875f707a3fcaefba912
     # via
     #   boto3
     #   s3transfer
@@ -61,8 +61,8 @@ eval-hub-sdk==1.0.7 \
     --hash=sha256:ffafdbeaf1c3eb4418e50a2467525f816bac46860b90c804347879bef86ad7a6
     # via
     #   -r adapters/evalhub-post-processor/requirements.txt
-filelock==4.3.3 \
-    --hash=sha256:b345f0d18cb04cd55325df599fd7a54998643f40b275cbb4881814e5e4f67195
+filelock==4.6.1 \
+    --hash=sha256:3e345cb6081968b69dc36b2059f7f6d4c3af587d2cb3d6b6bdbec59653b2227a
     # via
     #   gdown
     #   huggingface-hub
@@ -74,30 +74,30 @@ fsspec==2026.9.0 \
     --hash=sha256:a99129ba2d61ae9036fd1b4343f279e15a8799f1b7245fd959d037bd4754671f
     # via
     #   huggingface-hub
-gdown==6.5.2 \
-    --hash=sha256:a8db21d8cae999b303b9539d27af34a6e6d3205115ac7fc03cef2a90f89f64f8
+gdown==7.0.0 \
+    --hash=sha256:af942d3db8e1cde418422beb74c984f4baa46e87694e0a8007d8dfea6950cb29
     # via
     #   ppi-python
 googleapis-common-protos==1.76.0 \
     --hash=sha256:6486c1374148ca704e166f4e25044c2d6af4bcf50914f361bbe154db613d8615
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
-grpcio==1.86.0 \
-    --hash=sha256:02917c53673cc8574a9327f789f896b54382e8c5ef5a00b9ba7a4be3c192f8cf \
-    --hash=sha256:78d9e0d645d1942fcc0d53212d6f11bbfc1b9d205cda8c63a3bb89909b1e9cf7 \
-    --hash=sha256:8905fccbe711ed5bf1083577d3ecdac6520fbef8627ef3c68d8e3e52437b70df \
-    --hash=sha256:eee76377c2a9305b9796e45e13cffe657cde6c639a497b34ba2f134182fdbfc3
+grpcio==1.86.1 \
+    --hash=sha256:44705292985f546a5411cc27a12e404ec9bdf83f03bb869c972e8cce44c0242c \
+    --hash=sha256:cadab501132fa4d2ac17e6123099cf13be14adc59c8abf092c219170783c14c8 \
+    --hash=sha256:cb16101e213f92deee223e0160d6cbcf969d8759663c254b86e0f6d2a6cc0d10 \
+    --hash=sha256:f9154c8270359a0b45fad9b36f4c137b669a4df9ba87fc90c3b0f10b206d4769
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
 h11==0.16.0 \
     --hash=sha256:5909426ffeaf28506962b9a6c1bc923f6a00865dc35f6168dabe9a5d65267ed4
     # via
     #   httpcore
-hf-xet==1.8.0 ; platform_machine == "x86_64" or platform_machine == "aarch64" \
-    --hash=sha256:31572a00ede4d404fc41d2b348a4aa664e011771bbd9decf7acbae8619714a09 \
-    --hash=sha256:42576b9bbffa117aae969d81c00852b4d574114283ba890464fadb405cf0774d \
-    --hash=sha256:715d319fb5da823af5c506268a8a2dbf4d31741a1cf85fc6405b12277e8cbb39 \
-    --hash=sha256:a8376455543318d555564f2d58e3dadd456071130678d208ffee3854b625ba28
+hf-xet==1.8.2 ; platform_machine == "x86_64" or platform_machine == "aarch64" \
+    --hash=sha256:78cc2062a29d03f216d1c25931b0ca1a175bd5785a9c6fc8b47554404af5cb02 \
+    --hash=sha256:b5eca3391ed50525d36cacf7addafc2de79e587b3469b5859e7f337cf68de56b \
+    --hash=sha256:c02223e382830371384c6ccb9b92b481fa2f7492b546d157f080148a26767888 \
+    --hash=sha256:d3ba3ecbd578061939bd6d3ad927bd8d9c4c22ea5bd0f78677401531a2325f79
     # via
     #   huggingface-hub
 httpcore==1.0.9 \
@@ -114,8 +114,8 @@ huggingface-hub==1.33.0 \
     --hash=sha256:64651b2d3e6ce696a0f5b7ed7dd935f535798dc9ee5d121e65de33902146eca2
     # via
     #   -r adapters/evalhub-post-processor/requirements.txt
-idna==3.21 \
-    --hash=sha256:a08890b3977c181569623f5536d3a24bb43331add651a24dce6777b75ed8d14a
+idna==3.22 \
+    --hash=sha256:13144c6970edda6e37817f6a082e09d356d061d4f1c8170ffce794b29e2ed402
     # via
     #   anyio
     #   httpx
@@ -156,8 +156,8 @@ llvmlite==0.50.0 \
     --hash=sha256:d2e5b28c5edce34e1a6ff7a48e23c0dba9a2b4650b427e2b61a99b065cc12bb0
     # via
     #   numba
-narwhals==2.30.0 \
-    --hash=sha256:933c358f43b841643ebec06e041d0cc7d9f656302b391c0c9ee1aef426f8067f
+narwhals==2.31.0 \
+    --hash=sha256:05c1aca3395bc3d0265b81b04684fc11445671880552e2c2bcf2f4ab95c30769
     # via
     #   formulaic
     #   scikit-learn
@@ -187,38 +187,38 @@ olot==1.2.2 \
     --hash=sha256:052f531b002cec7ed296c529aa4dd97592d170cf73edc49ec8c6a24a11c6de7a
     # via
     #   eval-hub-sdk
-opentelemetry-api==1.46.1 \
-    --hash=sha256:e7198c06a53a92cc76ef4ad7769f7260088aa86a1be8346f70c6d9bb4b7d3815
+opentelemetry-api==1.46.2 \
+    --hash=sha256:351d458a1383f95ce56e5be011394344e317a06cb78f1008fa2410ec30d99b58
     # via
     #   eval-hub-sdk
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-exporter-otlp-common==0.67b1 \
-    --hash=sha256:bf40f9891085dbb263d578a04d30fe79251ad3eeff0642a236f90fc6a372947d
+opentelemetry-exporter-otlp-common==0.67b2 \
+    --hash=sha256:13f190a0d4c8ef84ef03296351af8c285e083dc660aaa94f0effc94ea23396d3
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-common==1.46.1 \
-    --hash=sha256:85736643836df8ea1df45a641c6139006d23a421b828590aa22a6fd7f3c7ad4f
+opentelemetry-exporter-otlp-proto-common==1.46.2 \
+    --hash=sha256:c4669c6406f9b484ef9994fcd1d68aafba53a6073548b7de7894372f166bb521
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-grpc==1.46.1 \
-    --hash=sha256:9fafa892de5586f82d1ede308c18fb8639e6e25142dd4e925864408a0288c5a0
+opentelemetry-exporter-otlp-proto-grpc==1.46.2 \
+    --hash=sha256:1e80f356942a8cd35ce12a96ec8067edc6ca164bab7b6115c6f61e49b58f288b
     # via
     #   eval-hub-sdk
-opentelemetry-proto==1.46.1 \
-    --hash=sha256:3226787af5994b79abe5d7cf30ada8b77a6aec286eaca9de998f9c9c8a6d2f44
+opentelemetry-proto==1.46.2 \
+    --hash=sha256:0a239b393232e2876ed834a115b3b6d20db7101ceebd5eb60bb6fedd8fac0241
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-sdk==1.46.1 \
-    --hash=sha256:3fc9e8402995fa4298876d85e6e61e5462c4ee947c45bde5e94527d6f675a164
+opentelemetry-sdk==1.46.2 \
+    --hash=sha256:82c8821f4ef962c5bd682e1b3e997f90a670e0235dfb25b1fa7ebca4f2926f71
     # via
     #   eval-hub-sdk
     #   opentelemetry-exporter-otlp-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-semantic-conventions==0.67b1 \
-    --hash=sha256:e789b3e3c33498ce6e95f61e3456628b93e308277086d963f6e8e3d656672b7b
+opentelemetry-semantic-conventions==0.67b2 \
+    --hash=sha256:6d4621b25575c5be32394e71a20b16d5544514e586867e63fff885bb038b1751
     # via
     #   opentelemetry-sdk
 oras==0.2.44 \
@@ -249,11 +249,11 @@ ppi-python==0.2.3 \
     --hash=sha256:3cc35bdbf4c5aec37de8db3906075b9d7497933b9418a9c31257dce83f68c003
     # via
     #   -r adapters/evalhub-post-processor/requirements.txt
-protobuf==7.36.2 \
-    --hash=sha256:3fee511340c9a579857117a5a374e44ab03ed794b0c6e48849d33238b86c4624 \
-    --hash=sha256:4ed66504e59ee1f2391d40babeb7a162c281ed6f1bb8759e9439051f80fec268 \
-    --hash=sha256:b9bd00e502ad24d8e8be000584b07e30e5bd8eb56d249fd3e910a1f32db5a42f \
-    --hash=sha256:fa55ac78125affffd0093a5494254b852d1d9d4d54d1c77cbc63c0f6ea7b0b5a
+protobuf==7.37.0 \
+    --hash=sha256:6f464fc435bac2f2a92fc9d64d7bd0af94c34d4881350de98470bebf4eb6f39f \
+    --hash=sha256:9091e2cf0e17cc014738c2014a20aabc859fd253ba737ba55f033d3acb2b649b \
+    --hash=sha256:b58eebabf5f88ed15698d41f79db31af485fdb94636cbc5b7c25a884b01d8eec \
+    --hash=sha256:e9054b2a5099c8b4deea11a2a150cdb5f18ab20a94b37f4d3937052c2f286f49
     # via
     #   googleapis-common-protos
     #   opentelemetry-proto
@@ -285,8 +285,8 @@ pysocks==1.7.1 \
     --hash=sha256:a93b4be311b5b948929cff7b9bbe498ae2e84f5f0678164a640b5b0be4000790
     # via
     #   requests
-python-dateutil==2.9.0.post0 \
-    --hash=sha256:21ac874bb106a90ff80ef341dd135141d989618b441d0e51a82f32fb075b6b4c
+python-dateutil==4.0.0 \
+    --hash=sha256:7b6c1752615eba82c2a8db74b935dd27bc0209b32f1a6393c24d16687ee4f42d
     # via
     #   botocore
     #   pandas
@@ -294,11 +294,11 @@ python-dotenv==1.2.4 \
     --hash=sha256:9aced3d11822fc2dbb9db1bffc1decd0564c838f3dff136992e1aa883baf9561
     # via
     #   pydantic-settings
-pyyaml==6.0.4 \
-    --hash=sha256:1f43160f950096ddbf797545277a57c89a3ed4e69912cc7a80763077a20e6b84 \
-    --hash=sha256:53e25fcb67bc0e05c7db6e98f95b4dc72907982b6f35314da5952f6b33cf7895 \
-    --hash=sha256:a81386d68fa1c48b0e93f28558477bc1ff466822033b0658524d59a5d5a507a1 \
-    --hash=sha256:fe0d761bfd8eff7aa4c52ea4d7dff2682ddf9fac140861b3a74919e2c3fea854
+pyyaml==6.0.5 \
+    --hash=sha256:0ee631a5663ddced44ee80707f657badb71746a043a72ad0586e88994ae96a81 \
+    --hash=sha256:17db691195de548aefca3715253a1f74c6e9482caead28d2d2a3472d4c96ef18 \
+    --hash=sha256:b54277095e06f48d5e06a0ae0112d3d51505dd8ce7623aa35495dab30b23703b \
+    --hash=sha256:c5359e2f73b416ad23dd6c7a96e9c37bccc0f5e0d4a423c7f3cc99bdda088648
     # via
     #   huggingface-hub
 referencing==0.37.0 \
@@ -319,15 +319,15 @@ rpds-py==2026.9.1 \
     # via
     #   jsonschema
     #   referencing
-s3transfer==0.19.3 \
-    --hash=sha256:a41f253d73b84f62c47f60a893402de2dcb5208ef5a58e008b286d24ea8a23f8
+s3transfer==0.19.4 \
+    --hash=sha256:7df2b090589233d86b3e0abc7f7a8e57bb213fa6588fe7769007748a3861aaa7
     # via
     #   boto3
-scikit-learn==1.9.1 \
-    --hash=sha256:032627e9c7e07bd5d4174c90637c5fd4cc916265a4b4c66d4ae6cdf0e93ef03e \
-    --hash=sha256:8f67834d23fbb981e20a040aded8f32fa0679494cf8fe493361a98a223966c58 \
-    --hash=sha256:af734e501b953a0d013c7f573d6d0302bd12176e82bc73eaf3e4fe6e1e707d7a \
-    --hash=sha256:dd6b56df43fcc986b94834bc707468061c8176f4dd6cd3e37e2082a8b87d2eb2
+scikit-learn==1.10.0 \
+    --hash=sha256:0da916a1689a20682dbe2630493b069a6e4d9723bf9fdf2d6714e426817d896f \
+    --hash=sha256:2a91f9c96202d9fde11574529dd4df3a5bc84e102cd2b2ea4f2aeee0ecda892c \
+    --hash=sha256:5c5c623a20a385b0366e273885f189a837f3e3c7c473c9032ef8b4149599c36c \
+    --hash=sha256:d5369fb768ff721be6007da265073c9bd6f7b66b2d42938da04e9e81f2080b76
     # via
     #   ppi-python
 scipy==1.18.1 \
@@ -339,12 +339,8 @@ scipy==1.18.1 \
     #   formulaic
     #   scikit-learn
     #   statsmodels
-six==1.17.0 \
-    --hash=sha256:d0fea194c3813bd785de9ec350864656a5566f5be278f314794963f831649051
-    # via
-    #   python-dateutil
-soupsieve==4.1.4 \
-    --hash=sha256:3b3fbd491e2d65f3bd13272542ecd36ade24e6f80e891ee4b08f44a7b7988efb
+soupsieve==4.1.5 \
+    --hash=sha256:c8a709807ad793157a8ff65669e51d69f46a71b791b2677b726ab3b3da2d563e
     # via
     #   beautifulsoup4
 statsmodels==0.15.0 \
@@ -358,8 +354,8 @@ threadpoolctl==3.8.0 \
     --hash=sha256:7ba3c0202a827a3befecf72853010e974cfa0a19941947a4a4b636cceb9bd2e3
     # via
     #   scikit-learn
-tqdm==4.70.1 \
-    --hash=sha256:3a5758ef148f07ea4a5f62214371fd035c44d0ddf4e2403555003aaeb2499370
+tqdm==4.70.2 \
+    --hash=sha256:ff2d8bf77aba9400a32e1bf3753f120d9ecfde75189862bc72a9adc6bd27b9e0
     # via
     #   gdown
     #   huggingface-hub
@@ -385,8 +381,12 @@ typing-inspection==0.4.5 \
     # via
     #   pydantic
     #   pydantic-settings
-urllib3==2.8.0 \
-    --hash=sha256:82ee533e8a49f8239e310d9926b4330470208f844e7a0fa6e1da2001185cc1b7
+tzdata==2026.6 \
+    --hash=sha256:3e828e4683301ef76a54a07ddaa069f957b3bf70aa61b78045725998cb62aa29
+    # via
+    #   python-dateutil
+urllib3==2.8.1 \
+    --hash=sha256:7b1a2b3b0b7e3d73e5c3f0f1c2df0c5e95a389e9ca47f3c2b1f2c8c55668398c
     # via
     #   botocore
     #   eval-hub-sdk

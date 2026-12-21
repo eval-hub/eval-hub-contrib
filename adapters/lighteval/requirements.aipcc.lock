@@ -159,8 +159,8 @@ dill==0.4.1 \
     # via
     #   datasets
     #   multiprocess
-diskcache==5.6.3 \
-    --hash=sha256:3c5516a64ee8f1f1ce1ec4337b4bc4e4df11529277f68ac693cc357dc72189ee
+diskcache==5.6.4 \
+    --hash=sha256:66627706ca4daa297eefcfaf764ce9d2983259bc4412700f027f6252c8e913b8
     # via
     #   litellm
 distro==1.9.0 \
@@ -175,8 +175,8 @@ eval-hub-sdk==1.0.7 \
     --hash=sha256:ffafdbeaf1c3eb4418e50a2467525f816bac46860b90c804347879bef86ad7a6
     # via
     #   -r adapters/lighteval/requirements.txt
-fastapi==0.168.0 \
-    --hash=sha256:7143467fdf2d28c3c0f7feeca443dafdc76f951eccdf9729f3f03627ef6d85ea
+fastapi==0.168.1 \
+    --hash=sha256:debcb6980a938c016d5889290e378122278df4eae850fa05eff0f20ea1abb393
     # via
     #   inspect-ai
 fastuuid==0.14.0 \
@@ -186,8 +186,8 @@ fastuuid==0.14.0 \
     --hash=sha256:734769878c876eba42ba5da8c9350b5426a19a1f902ccd992b9339e9cfc8a78b
     # via
     #   litellm
-filelock==4.5.3 \
-    --hash=sha256:157751915e7bba6c57b53433d5fe8c1f661d0bbc7d3d53c0c57ab630a61a2439
+filelock==4.6.1 \
+    --hash=sha256:3e345cb6081968b69dc36b2059f7f6d4c3af587d2cb3d6b6bdbec59653b2227a
     # via
     #   datasets
     #   huggingface-hub
@@ -222,11 +222,11 @@ googleapis-common-protos==1.76.0 \
     --hash=sha256:6486c1374148ca704e166f4e25044c2d6af4bcf50914f361bbe154db613d8615
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
-grpcio==1.86.0 \
-    --hash=sha256:02917c53673cc8574a9327f789f896b54382e8c5ef5a00b9ba7a4be3c192f8cf \
-    --hash=sha256:78d9e0d645d1942fcc0d53212d6f11bbfc1b9d205cda8c63a3bb89909b1e9cf7 \
-    --hash=sha256:8905fccbe711ed5bf1083577d3ecdac6520fbef8627ef3c68d8e3e52437b70df \
-    --hash=sha256:eee76377c2a9305b9796e45e13cffe657cde6c639a497b34ba2f134182fdbfc3
+grpcio==1.86.1 \
+    --hash=sha256:44705292985f546a5411cc27a12e404ec9bdf83f03bb869c972e8cce44c0242c \
+    --hash=sha256:cadab501132fa4d2ac17e6123099cf13be14adc59c8abf092c219170783c14c8 \
+    --hash=sha256:cb16101e213f92deee223e0160d6cbcf969d8759663c254b86e0f6d2a6cc0d10 \
+    --hash=sha256:f9154c8270359a0b45fad9b36f4c137b669a4df9ba87fc90c3b0f10b206d4769
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
 h11==0.16.0 \
@@ -280,8 +280,8 @@ importlib-metadata==8.9.0 \
     # via
     #   eval-hub-sdk
     #   litellm
-inspect-ai==0.3.297 \
-    --hash=sha256:ed9077016731f57c3166dbc6e9457301b60c5bf73d3e6b4510412fb80f711c5a
+inspect-ai==0.3.298 \
+    --hash=sha256:91ccb935a51a4a1c6ccaae78928f9863ef2e972c5605354b55f35cbd95dd869d
     # via
     #   lighteval
 jinja2==3.1.6 \
@@ -289,11 +289,11 @@ jinja2==3.1.6 \
     # via
     #   litellm
     #   torch
-jiter==0.19.0 \
-    --hash=sha256:0156faf04f49f426548fda3758a5f484595488deef12697002a01d8667b4a082 \
-    --hash=sha256:7b05f8e168d5ea8ba2a30eea5c1d6853026e0298b541d2a7694f7b4d7153f3f6 \
-    --hash=sha256:987729901dc0d01d15dedf35dc267e9c90ef07626cbc75293f1356d34e03c6ac \
-    --hash=sha256:d922eefd27bbad1d1c846e6049658433122e25f835c8ba4e1d121e1eb3310d36
+jiter==0.20.1 \
+    --hash=sha256:856a59a2782ea0314db26b2d56eb2c126ffa4c4ff64cbc46cf6b7396b8973f38 \
+    --hash=sha256:a0586fab3327da8f997c2f4c039a132c1044ef23ca57cac1dee6f72e95ee20b4 \
+    --hash=sha256:a2a6553c41340bf7561005db8633eb304c6d413921c8cbe6ceffa58d13cd1851 \
+    --hash=sha256:db924495eb76c221fd46b6e6625c3f8110c63d9437b2959dd578f6b7aa18f1d7
     # via
     #   openai
 jmespath==1.1.0 \
@@ -311,12 +311,12 @@ jsonlines==4.0.0 \
     --hash=sha256:249c87e882f8795f4ce70be86d131f343379dd9ccc4fc3aacd56a4b0c202cb37
     # via
     #   inspect-ai
-jsonpatch==1.48 \
-    --hash=sha256:fb3982c9dd2d675010e60e9b3e07bda72b6a113e31804c2ee07489a064f3758f
+jsonpatch==1.49 \
+    --hash=sha256:59e7c6544c058afcfa14372eeca392ec0cb39420fad72f1db4d733d826a95f2e
     # via
     #   inspect-ai
-jsonpath-ng==1.17.0 \
-    --hash=sha256:21fc48933f1e3af953669721eb64574caa206fc62a3fc4b6cd39b60f2ba74866
+jsonpath-ng==1.18.0 \
+    --hash=sha256:1ad72e983d7b1e658bbe6d390ab2a354ace449c34258f04a570653e6bdf9a2b0
     # via
     #   inspect-ai
 jsonpointer==3.12 \
@@ -349,8 +349,8 @@ lighteval==0.13.0 \
     --hash=sha256:8d0ac622b24231be9a20875009a98047b80469e529969236d5add7a401f79d94
     # via
     #   -r adapters/lighteval/requirements.txt
-linkify-it-py==2.2.1 \
-    --hash=sha256:c7f6f4227d1792bf6896b63a05dc2116464ae163cb6732569baf25c56c0cd6b9
+linkify-it-py==2.2.2 \
+    --hash=sha256:b9e88d7732391495ec728ef635ce66def2fa34a4facaf7ca2cee4e461990bdda
     # via
     #   markdown-it-py
 litellm==1.102.2 \
@@ -367,8 +367,8 @@ lxml==6.2.1 \
     --hash=sha256:aa3afba1d1813afab2fd1e26b6f9a245690359c023b53dfe576432547f4905f7
     # via
     #   sacrebleu
-markdown-it-py==4.3.0 \
-    --hash=sha256:365842b7facc3a9228ad7f85d272c32b1df7eaf971237142b5aa0347dc69e540
+markdown-it-py==4.4.0 \
+    --hash=sha256:e53810d0bcb12652b5db01cb3bcb1abf905f6394d8858dba9a67c7b4e8fe86e3
     # via
     #   inspect-ai
     #   mdit-py-plugins
@@ -387,8 +387,8 @@ mbstrdecoder==1.1.5 \
     #   dataproperty
     #   pytablewriter
     #   typepy
-mdit-py-plugins==0.7.0 \
-    --hash=sha256:67c3c7efda6c8e5a531b20993390c53aabe9e6d46474e87fc12a01017b078f1b
+mdit-py-plugins==0.8.0 \
+    --hash=sha256:3d6f188432967a64d705a83a236e8aec14b4e351861bf17e7832a7bb03ac98bf
     # via
     #   textual
 mdurl==0.1.2 \
@@ -406,11 +406,11 @@ mpmath==1.3.0 \
     --hash=sha256:6b77d46449d40fe3686e4638e599412b20ba2fc91f1a3eff008b15f233b464b4
     # via
     #   sympy
-multidict==7.2.1 \
-    --hash=sha256:bf27ac2d83d8d3b7a6ca83133c7a545a46255da3c3d1b90a52c4fd2c5337095c \
-    --hash=sha256:cf5a1195140c613e560391a0fffdd4e6d8985b15ea5708402065a50ec473f3fa \
-    --hash=sha256:e17c0576d5a2d426785be641a12d88ff506bdc2a09416eda52d8727ba56b2e1d \
-    --hash=sha256:ec0d396169a699c54940e7610f8d5c77440b12b0859dbcf4e113fcd03e19a497
+multidict==7.3.0 \
+    --hash=sha256:4ae07cb3fce82952a87d555c3cebf9dba6c6b422b0156ae02ed1a2df4085571a \
+    --hash=sha256:87d238da9c68a2cbb63e50c3705c75a572cf3cf7048d7cb8976d2b5a89e2c2d3 \
+    --hash=sha256:97a3f8925d5325b531b4dc75ec2ca28aaab720fa1a6d5976ad7c435094fd1d1b \
+    --hash=sha256:a8f36848622116e1b1c9a95b4fcac32899eb6d1bee9bcb5369910089300f275d
     # via
     #   aiobotocore
     #   aiohttp
@@ -462,39 +462,39 @@ openai==2.54.0 \
     # via
     #   lighteval
     #   litellm
-opentelemetry-api==1.46.1 \
-    --hash=sha256:e7198c06a53a92cc76ef4ad7769f7260088aa86a1be8346f70c6d9bb4b7d3815
+opentelemetry-api==1.46.2 \
+    --hash=sha256:351d458a1383f95ce56e5be011394344e317a06cb78f1008fa2410ec30d99b58
     # via
     #   eval-hub-sdk
     #   fastapi
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-exporter-otlp-common==0.67b1 \
-    --hash=sha256:bf40f9891085dbb263d578a04d30fe79251ad3eeff0642a236f90fc6a372947d
+opentelemetry-exporter-otlp-common==0.67b2 \
+    --hash=sha256:13f190a0d4c8ef84ef03296351af8c285e083dc660aaa94f0effc94ea23396d3
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-common==1.46.1 \
-    --hash=sha256:85736643836df8ea1df45a641c6139006d23a421b828590aa22a6fd7f3c7ad4f
+opentelemetry-exporter-otlp-proto-common==1.46.2 \
+    --hash=sha256:c4669c6406f9b484ef9994fcd1d68aafba53a6073548b7de7894372f166bb521
     # via
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-grpc==1.46.1 \
-    --hash=sha256:9fafa892de5586f82d1ede308c18fb8639e6e25142dd4e925864408a0288c5a0
+opentelemetry-exporter-otlp-proto-grpc==1.46.2 \
+    --hash=sha256:1e80f356942a8cd35ce12a96ec8067edc6ca164bab7b6115c6f61e49b58f288b
     # via
     #   eval-hub-sdk
-opentelemetry-proto==1.46.1 \
-    --hash=sha256:3226787af5994b79abe5d7cf30ada8b77a6aec286eaca9de998f9c9c8a6d2f44
+opentelemetry-proto==1.46.2 \
+    --hash=sha256:0a239b393232e2876ed834a115b3b6d20db7101ceebd5eb60bb6fedd8fac0241
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-sdk==1.46.1 \
-    --hash=sha256:3fc9e8402995fa4298876d85e6e61e5462c4ee947c45bde5e94527d6f675a164
+opentelemetry-sdk==1.46.2 \
+    --hash=sha256:82c8821f4ef962c5bd682e1b3e997f90a670e0235dfb25b1fa7ebca4f2926f71
     # via
     #   eval-hub-sdk
     #   opentelemetry-exporter-otlp-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-semantic-conventions==0.67b1 \
-    --hash=sha256:e789b3e3c33498ce6e95f61e3456628b93e308277086d963f6e8e3d656672b7b
+opentelemetry-semantic-conventions==0.67b2 \
+    --hash=sha256:6d4621b25575c5be32394e71a20b16d5544514e586867e63fff885bb038b1751
     # via
     #   opentelemetry-sdk
 oras==0.2.44 \
@@ -528,13 +528,13 @@ pip==26.3.1 \
     --hash=sha256:4faea523325d28a8f242c049b720119a449aa6f6802b688731bdb9c779962d83
     # via
     #   -r adapters/lighteval/requirements.txt
-platformdirs==4.14.10 \
-    --hash=sha256:32ca2a09156f8159959cdece8671e21d623309a3be193b3fd60f34c869bda764
+platformdirs==4.15.1 \
+    --hash=sha256:1459f7342fbe7331b005db956276936226010e5d7a22c8c9a1579b3cd657a9e3
     # via
     #   inspect-ai
     #   textual
-portalocker==4.4.2 \
-    --hash=sha256:0b272193c262e675a490589c8ceb5be3d2143bdb5532a874e0d403e30a318ce6
+portalocker==4.5.0 \
+    --hash=sha256:cf8b5b9029761798ed23325e090995720940232fef52e3307ee1cb4b7b629abf
     # via
     #   sacrebleu
 propcache==0.5.4 \
@@ -627,11 +627,11 @@ pytz==2026.6 \
     --hash=sha256:5d6fab26f7515d0d658098bcbfbb4184d8a99754637f8c5c9b9a69c2b4cac379
     # via
     #   typepy
-pyyaml==6.0.4 \
-    --hash=sha256:1f43160f950096ddbf797545277a57c89a3ed4e69912cc7a80763077a20e6b84 \
-    --hash=sha256:53e25fcb67bc0e05c7db6e98f95b4dc72907982b6f35314da5952f6b33cf7895 \
-    --hash=sha256:a81386d68fa1c48b0e93f28558477bc1ff466822033b0658524d59a5d5a507a1 \
-    --hash=sha256:fe0d761bfd8eff7aa4c52ea4d7dff2682ddf9fac140861b3a74919e2c3fea854
+pyyaml==6.0.5 \
+    --hash=sha256:0ee631a5663ddced44ee80707f657badb71746a043a72ad0586e88994ae96a81 \
+    --hash=sha256:17db691195de548aefca3715253a1f74c6e9482caead28d2d2a3472d4c96ef18 \
+    --hash=sha256:b54277095e06f48d5e06a0ae0112d3d51505dd8ce7623aa35495dab30b23703b \
+    --hash=sha256:c5359e2f73b416ad23dd6c7a96e9c37bccc0f5e0d4a423c7f3cc99bdda088648
     # via
     #   accelerate
     #   datasets
@@ -682,8 +682,8 @@ s3fs==2026.6.0 \
     --hash=sha256:8b35739ac2c97aa01b9acdc10c8aa938aabbfd5a57911b9a1e5d47ea6304e55a
     # via
     #   inspect-ai
-s3transfer==0.19.3 \
-    --hash=sha256:a41f253d73b84f62c47f60a893402de2dcb5208ef5a58e008b286d24ea8a23f8
+s3transfer==0.19.4 \
+    --hash=sha256:7df2b090589233d86b3e0abc7f7a8e57bb213fa6588fe7769007748a3861aaa7
     # via
     #   boto3
 sacrebleu==2.6.0 \
@@ -712,8 +712,8 @@ scipy==1.18.1 \
     --hash=sha256:eeb51be546f480348d7712866cce8eb02a0006187c32f0a1ae2028f11700d7a9
     # via
     #   scikit-learn
-semver==3.2.1 \
-    --hash=sha256:10519645921f89097e630532d74f10038b48e831b410639a977247d3d1f2668b
+semver==3.2.2 \
+    --hash=sha256:656e595cc21c298aadd3e0baa862417fce098ce7889f0c8e97bbce87072cd43e
     # via
     #   inspect-ai
 sentencepiece==0.2.3 \
@@ -823,8 +823,8 @@ torch==2.13.0 \
     # via
     #   accelerate
     #   lighteval
-tqdm==4.70.1 \
-    --hash=sha256:3a5758ef148f07ea4a5f62214371fd035c44d0ddf4e2403555003aaeb2499370
+tqdm==4.70.2 \
+    --hash=sha256:ff2d8bf77aba9400a32e1bf3753f120d9ecfde75189862bc72a9adc6bd27b9e0
     # via
     #   datasets
     #   huggingface-hub
@@ -841,8 +841,8 @@ typepy==1.3.5 \
     #   dataproperty
     #   pytablewriter
     #   tabledata
-typer==0.29.3 \
-    --hash=sha256:25f397acfd65f75a96eacf49bfdebef946ad0368f37c3b7f4cde89da48df9762
+typer==0.29.4 \
+    --hash=sha256:9a55837fc0f7e18f257432fd57f11ad144885c8eb76e64a9d1c90b656aaf851d
     # via
     #   lighteval
     #   transformers
@@ -880,14 +880,14 @@ universal-pathlib==0.3.11 \
     --hash=sha256:cd02c9fe34959547bfa6dcbdb9915fcffa68586fd9633c06659177765d06a988
     # via
     #   inspect-ai
-urllib3==2.8.0 \
-    --hash=sha256:82ee533e8a49f8239e310d9926b4330470208f844e7a0fa6e1da2001185cc1b7
+urllib3==2.8.1 \
+    --hash=sha256:7b1a2b3b0b7e3d73e5c3f0f1c2df0c5e95a389e9ca47f3c2b1f2c8c55668398c
     # via
     #   botocore
     #   eval-hub-sdk
     #   requests
-uvicorn==0.56.0 \
-    --hash=sha256:ae9fde8ed4dd52f7c95bba1e9bec6149a044ee3e3aaf90094aabcd444a48935b
+uvicorn==0.58.0 \
+    --hash=sha256:11b71239332ac892ad00b07a2d5a8784526faffa94bdba3ddb43f34e390bbcb0
     # via
     #   inspect-ai
 wrapt==2.5.2 \

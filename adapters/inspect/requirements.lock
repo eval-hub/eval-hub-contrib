@@ -39,7 +39,7 @@ annotated-doc==0.0.7
 annotated-types==0.8.0
     # via
     #   pydantic
-anthropic==2.22.0
+anthropic==2.23.0
     # via
     #   petri-bloom
 antlr4-python3-runtime==4.11.1
@@ -113,7 +113,7 @@ cryptography==51.0.1
 datasets==5.2.0
     # via
     #   inspect-evals
-debugpy==1.8.22
+debugpy==1.8.23
     # via
     #   inspect-ai
 deepdiff==9.3.0
@@ -145,11 +145,11 @@ email-validator==2.4.0
 eval-hub-sdk==1.0.7
     # via
     #   -r adapters/inspect/requirements.txt
-fastapi==0.168.2
+fastapi==0.168.3
     # via
     #   inspect-ai
     #   inspect-scout
-filelock==4.6.1
+filelock==4.7.0
     # via
     #   datasets
     #   huggingface-hub
@@ -167,7 +167,7 @@ fsspec==2026.6.0
 google-auth==2.63.7
     # via
     #   google-genai
-google-genai==3.11.1
+google-genai==3.12.0
     # via
     #   petri-bloom
 googleapis-common-protos==1.76.0
@@ -248,7 +248,7 @@ jinja2==3.1.6
     # via
     #   inspect-evals
     #   inspect-scout
-jiter==0.20.1
+jiter==0.21.0
     # via
     #   anthropic
     #   openai
@@ -287,10 +287,10 @@ jsonschema-specifications==2025.9.1
 lazy-importer==0.1.0
     # via
     #   importlib-metadata
-libcst==1.9.0
+libcst==1.10.0
     # via
     #   inspect-scout
-linkify-it-py==2.2.2
+linkify-it-py==2.2.3
     # via
     #   markdown-it-py
 markdown-it-py==4.4.0
@@ -402,7 +402,7 @@ pillow==13.0.0
 pip==26.3.1
     # via
     #   -r adapters/inspect/requirements.txt
-platformdirs==4.15.1
+platformdirs==4.16.0
     # via
     #   inspect-ai
     #   inspect-swe
@@ -411,7 +411,7 @@ propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
-protobuf==7.37.0
+protobuf==7.37.1
     # via
     #   googleapis-common-protos
     #   opentelemetry-proto
@@ -419,7 +419,7 @@ psutil==7.2.2
     # via
     #   inspect-ai
     #   inspect-scout
-pyarrow==26.0.1
+pyarrow==27.0.0
     # via
     #   datasets
     #   inspect-scout
@@ -483,7 +483,7 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
-regex==2026.12.10
+regex==2026.12.19
     # via
     #   nltk
     #   tiktoken
@@ -534,13 +534,13 @@ sniffio==1.3.1
     #   inspect-ai
     #   inspect-swe
     #   openai
-soupsieve==4.1.5
+soupsieve==4.1.6
     # via
     #   beautifulsoup4
 sse-starlette==4.0.1
     # via
     #   inspect-scout
-starlette==1.10.0
+starlette==1.11.2
     # via
     #   fastapi
     #   sse-starlette
