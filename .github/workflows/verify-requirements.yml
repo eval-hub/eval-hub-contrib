@@ -76,7 +76,7 @@ jobs:
 
       - name: Verify ${{ matrix.file }}
         if: steps.changed.outputs.changed == 'true'
-        uses: ruivieira/basic-ops-tasks@34a6e7eb351f32cff738aaacd3afe62428f6e272 # basic-ops-tasks main, python-index mode
+        uses: ruivieira/basic-ops-tasks@843e721d84a40a34ea08ef286db902307d4bfce2 # basic-ops-tasks main, python-index mode
         with:
           mode: python-index
           requirements-file: ${{ matrix.file }}
