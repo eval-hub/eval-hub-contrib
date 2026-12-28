@@ -16,7 +16,7 @@ agent-client-protocol==0.12.1
     #   -r adapters/inspect/requirements.txt
     #   inspect-ai
     #   inspect-swe
-aiobotocore==3.10.0
+aiobotocore==3.11.0
     # via
     #   inspect-ai
     #   s3fs
@@ -36,10 +36,10 @@ aiosignal==1.4.0
 annotated-doc==0.0.7
     # via
     #   fastapi
-annotated-types==0.8.0
+annotated-types==0.9.0
     # via
     #   pydantic
-anthropic==2.22.0
+anthropic==2.25.0
     # via
     #   petri-bloom
 antlr4-python3-runtime==4.11.1
@@ -73,10 +73,10 @@ backoff==2.2.1
 beautifulsoup4==4.15.0
     # via
     #   inspect-ai
-boto3==1.43.117
+boto3==1.44.23
     # via
     #   inspect-ai
-botocore==1.43.117
+botocore==1.44.23
     # via
     #   aiobotocore
     #   boto3
@@ -113,7 +113,7 @@ cryptography==51.0.1
 datasets==5.2.0
     # via
     #   inspect-evals
-debugpy==1.8.22
+debugpy==1.8.23
     # via
     #   inspect-ai
 deepdiff==9.3.0
@@ -145,11 +145,11 @@ email-validator==2.4.0
 eval-hub-sdk==1.0.7
     # via
     #   -r adapters/inspect/requirements.txt
-fastapi==0.168.2
+fastapi==0.169.1
     # via
     #   inspect-ai
     #   inspect-scout
-filelock==4.6.1
+filelock==4.7.0
     # via
     #   datasets
     #   huggingface-hub
@@ -167,7 +167,7 @@ fsspec==2026.6.0
 google-auth==2.63.7
     # via
     #   google-genai
-google-genai==3.11.1
+google-genai==3.12.0
     # via
     #   petri-bloom
 googleapis-common-protos==1.76.0
@@ -188,7 +188,7 @@ hf-xet==1.8.2
 httpcore==1.0.9
     # via
     #   httpx
-httpcore2==2.18.1
+httpcore2==2.18.3
     # via
     #   httpx2
 httpx==0.29.0
@@ -197,7 +197,7 @@ httpx==0.29.0
     #   inspect-ai
     #   inspect-evals
     #   inspect-swe
-httpx2==2.18.1
+httpx2==2.18.3
     # via
     #   anthropic
     #   google-genai
@@ -248,7 +248,7 @@ jinja2==3.1.6
     # via
     #   inspect-evals
     #   inspect-scout
-jiter==0.20.1
+jiter==0.21.0
     # via
     #   anthropic
     #   openai
@@ -270,7 +270,7 @@ jsonpatch==1.49
 jsonpath-ng==1.18.0
     # via
     #   inspect-ai
-jsonpointer==3.12
+jsonpointer==3.13
     # via
     #   jsonpatch
 jsonref==1.1.0
@@ -287,10 +287,10 @@ jsonschema-specifications==2025.9.1
 lazy-importer==0.1.0
     # via
     #   importlib-metadata
-libcst==1.9.0
+libcst==1.10.0
     # via
     #   inspect-scout
-linkify-it-py==2.2.2
+linkify-it-py==2.2.3
     # via
     #   markdown-it-py
 markdown-it-py==4.4.0
@@ -402,7 +402,7 @@ pillow==13.0.0
 pip==26.3.1
     # via
     #   -r adapters/inspect/requirements.txt
-platformdirs==4.15.1
+platformdirs==4.16.0
     # via
     #   inspect-ai
     #   inspect-swe
@@ -411,7 +411,7 @@ propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
-protobuf==7.37.0
+protobuf==7.37.1
     # via
     #   googleapis-common-protos
     #   opentelemetry-proto
@@ -419,7 +419,7 @@ psutil==7.2.2
     # via
     #   inspect-ai
     #   inspect-scout
-pyarrow==26.0.1
+pyarrow==27.0.0
     # via
     #   datasets
     #   inspect-scout
@@ -454,7 +454,7 @@ pydantic-core==2.50.5
 pydantic-settings==2.16.4
     # via
     #   eval-hub-sdk
-pygments==2.21.0
+pygments==2.21.1
     # via
     #   rich
     #   textual
@@ -463,7 +463,7 @@ python-dateutil==2.9.0.post0
     #   aiobotocore
     #   botocore
     #   pandas
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via
     #   inspect-ai
     #   inspect-scout
@@ -483,7 +483,7 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
-regex==2026.12.10
+regex==2026.12.31
     # via
     #   nltk
     #   tiktoken
@@ -500,7 +500,7 @@ rich==15.0.0
     #   inspect-scout
     #   petri-bloom
     #   textual
-rpds-py==2026.9.1
+rpds-py==2026.12.2
     # via
     #   jsonschema
     #   referencing
@@ -510,7 +510,7 @@ ruamel-yaml==0.19.1
 s3fs==2026.6.0
     # via
     #   inspect-ai
-s3transfer==0.19.4
+s3transfer==0.19.5
     # via
     #   boto3
 semver==3.2.2
@@ -534,13 +534,13 @@ sniffio==1.3.1
     #   inspect-ai
     #   inspect-swe
     #   openai
-soupsieve==4.1.5
+soupsieve==4.1.6
     # via
     #   beautifulsoup4
-sse-starlette==4.0.1
+sse-starlette==5.0.0
     # via
     #   inspect-scout
-starlette==1.10.0
+starlette==1.11.2
     # via
     #   fastapi
     #   sse-starlette
