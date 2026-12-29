@@ -114,7 +114,7 @@ benchmarks:
     name: promptfoo Red-Team Evaluation (OWASP LLM Top 10)
     description: >
       Generates and runs local-capable promptfoo red-team plugins against the
-      model endpoint (OWASP-oriented defaults: prompt-extraction, pii:*,
+      model endpoint (OWASP-oriented defaults: prompt-extraction, pii:direct, pii:session, pii:api-db,
       sql-injection, shell-injection, cross-session-leak, excessive-agency,
       hallucination, harmful:privacy). Remote-only plugins that require
       api.promptfoo.app are rejected. Findings are reported as safety

@@ -175,7 +175,7 @@ self-signed service certificate additionally needs
 ## Garak overlap (local-capable subset)
 
 Compared against Garak's probe catalog, local-capable promptfoo plugins still
-complement Garak on areas such as `prompt-extraction`, `pii:*`, injection-style
+complement Garak on areas such as `prompt-extraction`, `pii:direct` / `pii:session` / `pii:api-db`, injection-style
 checks (`sql-injection`, `shell-injection`), `cross-session-leak`, and
 `excessive-agency` / `hallucination`.
 

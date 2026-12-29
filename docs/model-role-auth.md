@@ -24,6 +24,16 @@ this change.
 | PyRIT | `attacker`, `scorer` | `attacker_provider`, `scorer_provider`, default `model.name` |
 | Ragas (existing #243) | `judge`, `embedding` | `judge_model`, `embedding_model` |
 
+**Promptfoo `promptfoo-eval` grading exception.** The adapter passes `--grader`
+to `promptfoo eval` only when the job is a `promptfoo-redteam` run, when
+`parameters.judge_model` is set, or when a `judge_api-key` exists in the job's
+`model.auth.secret_ref` Secret. Otherwise no `--grader` is passed, and an
+`llm-rubric` assertion uses promptfoo's default grader, which is not necessarily
+the target provider and may be unreachable on a self-hosted or air-gapped
+deployment. Set `judge_model` explicitly (with `judge_url` / `judge_api-key` in
+the Secret) when the grading model must be the target model or any other
+specific provider.
+
 Ragas retains #243's existing standalone override behavior; this extension changes
 the other adapters listed above. Dataset, Hugging Face, tool-server, MLflow, and
 artifact-storage credentials are separate concerns.
